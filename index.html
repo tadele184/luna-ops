@@ -149,6 +149,9 @@
   .kpis b { display: block; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
   .kpis span { font-size: 11px; opacity: .85; font-weight: 700; }
   .pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 20px; background: var(--bg); color: var(--ink2); vertical-align: middle; }
+  .pill.red { background: #fdecec; color: var(--red); }
+  .task { display: flex; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 0; font: inherit; color: inherit; }
+  .task:first-of-type { border-top: 0; } .task .ti { font-size: 22px; width: 36px; } .task .tb { flex: 1; } .task .tb b { display: block; font-size: 14.5px; } .task .tb span { font-size: 12px; color: var(--ink2); font-weight: 600; } .task .go { color: var(--ink3); font-size: 20px; margin-left: 8px; }
   .pill.blue { background: var(--blue-50); color: var(--blue); } .pill.amber { background: var(--amber-50); color: var(--amber); } .pill.green { background: var(--green-50); color: var(--green); }
   .hero .pill { background: rgba(255,255,255,.95); }
   .pipe { display: flex; }
@@ -3053,12 +3056,28 @@ var XL = (function () {
       var keep = RS; RS = TS; $("tbody").innerHTML = reportHTML(j, false, true); RS = keep;
     }).catch(function (e) { if ($("tbody")) $("tbody").innerHTML = '<div class="card"><div class="empty">' + esc(errText(e)) + "</div></div>"; });
   }
+  // v20: one row per form of this person: done, due or overdue for its date, one tap to open it
+  function taskState(k) {
+    var d = X.dd[k], ds = datesOf(k), miss = ds.filter(function (x) { return x < d && x >= addDays(d, -2) && !saved(k, x); });
+    if (saved(k, d)) return { d: d, cls: "green", t: "Done", sub: "Saved for " + dlabel(d) + (miss.length ? " · " + miss.length + " earlier day" + (miss.length > 1 ? "s" : "") + " missing" : "") };
+    if (miss.length) return { d: d, cls: "red", t: "Overdue", sub: miss.map(dlabel).join(", ") + " and " + dlabel(d) + " not entered" };
+    return { d: d, cls: "amber", t: "Pending", sub: "Due for " + dlabel(d) };
+  }
+  function myTasks() {
+    var ks = myForms(); if (!ks.length || X.old) return "";
+    var rows = ks.map(function (k) { return [k, taskState(k)]; }), open = rows.filter(function (r) { return r[1].t !== "Done"; }).length;
+    return '<div class="card"><div class="h">' + (X.su ? "Data entry status" : "My tasks today") + '<span class="sub">' + (open ? open + " to do" : '<b class="ok-t">all done</b>') + "</span></div>" + rows.map(function (r) {
+      var f = FORMS[r[0]], st = r[1];
+      return '<button class="task" data-task="' + r[0] + '"><span class="ti">' + f.icon + '</span><span class="tb"><b>' + esc(f.name) + "</b><span>" + esc(st.sub) + '</span></span><span class="pill ' + st.cls + '">' + st.t + '</span><span class="go">›</span></button>';
+    }).join("") + "</div>";
+  }
   function overview() {
     var h = "", box = pending();
     if (window.LunaApp && !window.LunaApp.setPush) h += '<a class="banner upd" href="https://github.com/tadele184/luna-ops/releases/download/app/LUNA-Ops.apk"><b>📲 New Luna app for calls</b><span>Tap here, then Open and Update. Your data stays.</span></a>';
     if (X.old) h += '<div class="banner">The server code must be updated to version 18 (the new forms). Admin: paste the new code in Apps Script, Run setup, then Deploy a New version.</div>';
     if (X.su && !X.old && !(parseFloat(X.v) >= 19)) h += '<div class="banner">Offal Yield and Packing Material need the server update (version 19). Admin: paste the new Code.gs in Apps Script, Run setup, then Deploy a New version.</div>';
     if (box.length) h += '<div class="banner">' + box.length + " entr" + (box.length === 1 ? "y" : "ies") + ' not sent yet<button id="sendNow">Send now</button></div>';
+    h += myTasks();
     // slaughter day cards
     h += '<div class="carousel">';
     [X.t, addDays(X.t, 1)].forEach(function (d, i) {
@@ -3110,6 +3129,7 @@ var XL = (function () {
     $("tbody").innerHTML = h;
     onChip($("tbody"), "day", function (d) { openForm(function () { dayOpen(d); }); });
     onChip($("tbody"), "goteam", function () { show("team"); });
+    onChip($("tbody"), "task", function (k) { openForm(OPEN[k]); });
     $("refresh").onclick = function () { haptic(); sendPending().then(function () { refresh(true); }); };
     $("share").onclick = sharePlan;
     if ($("sendNow")) $("sendNow").onclick = function () { busy(true, "Sending…"); sendPending().then(function () { busy(false); show(TAB); }); };
