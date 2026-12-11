@@ -1,0 +1,38 @@
+# Builds the Windows installer (LUNA-Ops-Setup.exe) and publishes it to the release "windows":
+#   https://github.com/tadele184/luna-ops/releases/download/windows/LUNA-Ops-Setup.exe
+# The installed app checks the same release for a newer version (latest.yml). Runs when the windows/ folder changes.
+name: Windows app
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml", "icon-512.png"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Icon
+        shell: bash
+        run: mkdir -p windows/build && cp icon-512.png windows/build/icon.png
+      - name: Build the installer
+        working-directory: windows
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+          ls -la dist
+      - name: Publish to the "windows" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./windows/package.json').version")
+          gh release view windows >/dev/null 2>&1 || gh release create windows --title "LUNA Ops for Windows" --notes "Windows installer. Download LUNA-Ops-Setup.exe and open it." --latest=false
+          gh release edit windows --title "LUNA Ops for Windows $V" --notes "Download **LUNA-Ops-Setup.exe** and open it. Windows may say it protects your PC: click More info, then Run anyway (the installer is not code-signed). The app updates itself." --latest=false
+          gh release upload windows "windows/dist/LUNA-Ops-Setup.exe" "windows/dist/LUNA-Ops-Setup.exe.blockmap" "windows/dist/latest.yml" --clobber

@@ -1,0 +1,39 @@
+{
+  "name": "luna-ops-desktop",
+  "productName": "LUNA Ops",
+  "version": "22.0.0",
+  "description": "LUNA Ops for Windows: the LUNA Slaughterhouse operations app",
+  "author": "LUNA Slaughterhouse",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.luna.ops.desktop",
+    "productName": "LUNA Ops",
+    "copyright": "© 2026 LUNA Slaughterhouse",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "offline.html", "package.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "LUNA-Ops-Setup.exe",
+      "shortcutName": "LUNA Ops",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [{ "provider": "generic", "url": "https://github.com/tadele184/luna-ops/releases/download/windows" }]
+  }
+}
