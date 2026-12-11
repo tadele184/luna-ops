@@ -1936,7 +1936,7 @@ var XL = (function () {
       }).join("") || '<div class="empty">Loading the team…</div>';
       h += "</div>";
       if (pick) {
-        h += '<div class="card"><div class="h">PIN<span class="sub">' + esc((PEOPLE.filter(function (p) { return p.u === pick; })[0] || {}).nm || "") + '</span></div><div class="pin">' + [0, 1, 2, 3].map(function (i) { return "<span" + (i < pin.length ? ' class="f"' : "") + "></span>"; }).join("") + (pin.length > 4 ? "<b>+" + (pin.length - 4) + "</b>" : "") + "</div>" +
+        h += '<div class="card"><div class="h">PIN<span class="sub">' + esc(((PEOPLE || []).filter(function (p) { return p.u === pick; })[0] || {}).nm || "") + '</span></div><div class="pin">' + [0, 1, 2, 3].map(function (i) { return "<span" + (i < pin.length ? ' class="f"' : "") + "></span>"; }).join("") + (pin.length > 4 ? "<b>+" + (pin.length - 4) + "</b>" : "") + "</div>" +
           '<div class="err">' + esc(err || "") + '</div><div class="keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, "C", 0, "OK"].map(function (k) { return '<button class="' + (k === "C" || k === "OK" ? "k0" : "") + '" data-k="' + k + '">' + (k === "C" ? "Clear" : k === "OK" ? "<b style='color:var(--red);font-size:17px'>Enter</b>" : k) + "</button>"; }).join("") + "</div></div>";
       }
       h += '<div class="foot">' + esc(FOOTER) + "</div>";
