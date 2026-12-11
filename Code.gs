@@ -88,6 +88,29 @@ var L = (function () {
     });
   }
   var BASE_ITEMS = ITEM_ROWS.map(function (r) { return r.slice(); }), BASE_CUS = CUSTOMER_ROWS.map(function (c) { return c.slice(); });
+  // v20: one lot per slaughter day and species, e.g. L261211-CAT. A lot follows the animals from availability (the day
+  // before) through ante mortem, reservation and production to offal and dispatch. Nothing is entered for it: it is
+  // built from the forms. led = the stock ledger of that day ({product: line}).
+  function lotNo(d, g) { return "L" + String(d).slice(2).replace(/-/g, "") + "-" + g; }
+  function lots(d, get, led) {
+    var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, ok2: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
+    p.heads.forEach(function (x) { var t = o(x.g); if (x.av !== null) { t.av += x.av; t.hasLv = true; } if (x.ok !== null) { t.ok += x.ok; t.rj += x.rj; t.hasAm = true; } });
+    p.items.forEach(function (x) { var g = PGROUP[x.p]; if (!g || !x.res) return; var t = o(g); if (x.u === "KG") t.rk = r1(t.rk + x.res); else t.rp += x.res; });
+    var pb = prodByProduct(get("prod", d)); Object.keys(pb).forEach(function (k) { var g = PGROUP[k]; if (!g) return; var t = o(g); t.pp += pb[k][0]; t.pk = r1(t.pk + pb[k][1]); });
+    ((get("offal", d)) || []).forEach(function (r) {
+      var m = OFFAL[r.c], src = m ? String(m.src).split(/[+:]/).filter(function (x) { return PGROUP[x]; })[0] : null, g = src ? PGROUP[src] : null;
+      if (!g) return; var t = o(g); t.ok2 = r2(t.ok2 + (Number(r.kg) || 0));
+    });
+    Object.keys(led || {}).forEach(function (k) { var g = PGROUP[k], x = led[k]; if (!g || !x) return; var t = o(g); t.dp += x.sold[0]; t.dk = r1(t.dk + x.sold[1]); t.lk = r1(t.lk + x.dmg[1] + (x.shr || 0)); t.bk = r1(t.bk + x.bal[1]); });
+    var hasSt = !!get("stock", d);
+    return ["CAT", "SHG"].filter(function (g) { var t = out[g]; return t && (t.av || t.ok || t.rk || t.rp || t.pk || t.pp || t.dk); }).map(function (g) {
+      var t = out[g];
+      t.steps = { LA: t.hasLv, AM: t.hasAm, RS: !!(t.rk || t.rp), PR: !!(t.pk || t.pp), OF: t.ok2 > 0, DS: hasSt };
+      var miss = Object.keys(t.steps).filter(function (k) { return !t.steps[k]; });
+      t.st = miss.length ? "Open: " + miss.map(function (k) { return { LA: "availability", AM: "ante mortem", RS: "reservation", PR: "production", OF: "offal", DS: "dispatch" }[k]; }).join(", ") : "Complete";
+      return t;
+    });
+  }
   function setItems(rows, cus) {
     var okRow = function (r) { return Array.isArray(r) && /^(LA|AM|RS|PR)-(OWN|EXP|SRV)-[A-Z0-9-]+$/.test(String(r[0])) && /^(LA|AM|RS|PR)$/.test(r[1]) && /^(KG|PCS)$/.test(r[4]); };
     if (Array.isArray(rows) && rows.filter(okRow).length) {
@@ -576,7 +599,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, setMasters: setMasters, setItems: setItems, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,

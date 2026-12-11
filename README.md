@@ -189,6 +189,8 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 - **Voice reminders** (phase 4): setup adds an hourly server trigger (remindTick). In working hours (Admin > Voice reminders: from, to, every 2 hours by default, Sunday optional) each person whose form for the day is still missing gets "Dear <name>, please update the required data for <forms>. Thank you." in their Luna inbox; the Android app shows it and speaks it aloud (Text-to-Speech; install the new APK). It stops by itself once the data is in. Every reminder, failure and escalation (to managers after N reminders) is in the Reminders tab. Needs Calls and notifications (Firebase) switched on.
 - **Admin**: Team compliance (status today, last update, reminders, 7-day compliance %) and Daily closing (checks every form for the day, then moves the cut-off to it).
 
+- **Lots and traceability** (phase 5): one lot per slaughter day and species (e.g. L261211-CAT), built from the forms with nothing extra to enter. The slaughter-day view shows each lot's chain (available → passed → reserved → produced → offal → dispatched) and what is still open; Excel has a Lots & Traceability sheet with produced − dispatched − losses per lot. The audit trail stays in the Log and History tabs (every save, correction and erase, with who and when).
+
 Update: paste the new Code.gs in Apps Script, Run > setup, then Deploy > Manage deployments > Edit > New version.
 
 ## Version 19 (December 2026)
