@@ -62,18 +62,49 @@ var L = (function () {
   // which animals each product comes from
   var PGROUP = { VEAL: "CAT", MUTN: "SHG", LGOT: "SHG", SBFC: "CAT", SRIB: "CAT", SAGB: "CAT", RIBS: "CAT", OSSO: "CAT", SHG: "SHG", CAT: "CAT" };
 
-  var ITEM = {}, ITEMS = ITEM_ROWS.map(function (r) {
-    var it = { c: r[0], st: r[1], sg: r[2], nm: r[3], u: r[4], ch: r[5] === "Y", cu: r[6] === "Y", so: r[7], on: r[8] === "Y" };
-    it.p = r[0].split("-").slice(2).join("-");                       // the item part of the code: VEAL, SHP-HL, ...
-    if (r[1] === "PR" && /-(KG|PCS)$/.test(r[0])) { it.pair = true; it.base = r[0].replace(/-(KG|PCS)$/, ""); it.p = it.p.replace(/-(KG|PCS)$/, ""); }
-    it.g = r[1] === "AM" ? it.p : /^(SHP|GOT)/.test(it.p) ? "SHG" : /^(CLF|BUL)/.test(it.p) ? "CAT" : "";   // head group
-    ITEM[r[0]] = it; return it;
-  });
-  ITEMS.forEach(function (it) { if (it.pair && ITEM[it.base]) ITEM[it.base].mate = it.c; });
+  var ITEM = {}, ITEMS = [];
+  // v20: items and customers can come from the item_master and customer_master sheets (products and species added in the
+  // app). The lists are rebuilt in place, so every reference to them stays valid. An optional 10th item column is the
+  // species group (SHG goat & sheep, CAT cattle) of a product or a livestock species added in the app.
+  function buildItems() {
+    Object.keys(ITEM).forEach(function (k) { delete ITEM[k]; }); ITEMS.length = 0;
+    ITEM_ROWS.forEach(function (r) {
+      var it = { c: r[0], st: r[1], sg: r[2], nm: r[3], u: r[4], ch: r[5] === "Y", cu: r[6] === "Y", so: Number(r[7]) || 0, on: String(r[8]).toUpperCase() !== "N" };
+      it.p = r[0].split("-").slice(2).join("-");                       // the item part of the code: VEAL, SHP-HL, ...
+      if (r[1] === "PR" && /-(KG|PCS)$/.test(r[0])) { it.pair = true; it.base = r[0].replace(/-(KG|PCS)$/, ""); it.p = it.p.replace(/-(KG|PCS)$/, ""); }
+      var grp = String(r[9] || "").toUpperCase();
+      it.g = r[1] === "AM" ? it.p : /^(SHG|CAT)$/.test(grp) ? grp : /^(SHP|GOT)/.test(it.p) ? "SHG" : /^(CLF|BUL)/.test(it.p) ? "CAT" : "";   // head group
+      if ((r[1] === "RS" || r[1] === "PR") && /^(SHG|CAT)$/.test(grp) && !PGROUP[it.p]) PGROUP[it.p] = grp;
+      ITEM[r[0]] = it; ITEMS.push(it);
+    });
+    ITEMS.forEach(function (it) { if (it.pair && ITEM[it.base]) ITEM[it.base].mate = it.c; });
+    CUSTOMERS.length = 0; Object.keys(CU).forEach(function (k) { delete CU[k]; });
+    CUSTOMER_ROWS.forEach(function (c) { CUSTOMERS.push(c[1]); CU[c[0]] = c[1]; });
+    PRODUCTS.length = 0; Object.keys(PROD).forEach(function (k) { delete PROD[k]; });
+    ITEMS.forEach(function (it) {
+      if (it.st !== "PR" || it.pair || PROD[it.p]) return;
+      PROD[it.p] = { k: it.p, nm: it.sg === "SRV" ? "Service " + it.nm.toLowerCase() : it.nm, u: it.u };
+      PRODUCTS.push(PROD[it.p]);
+    });
+  }
+  var BASE_ITEMS = ITEM_ROWS.map(function (r) { return r.slice(); }), BASE_CUS = CUSTOMER_ROWS.map(function (c) { return c.slice(); });
+  function setItems(rows, cus) {
+    var okRow = function (r) { return Array.isArray(r) && /^(LA|AM|RS|PR)-(OWN|EXP|SRV)-[A-Z0-9-]+$/.test(String(r[0])) && /^(LA|AM|RS|PR)$/.test(r[1]) && /^(KG|PCS)$/.test(r[4]); };
+    if (Array.isArray(rows) && rows.filter(okRow).length) {
+      var seen = {}, list = rows.filter(function (r) { if (!okRow(r) || seen[r[0]]) return false; seen[r[0]] = 1; return true; });
+      BASE_ITEMS.forEach(function (r) { if (!seen[r[0]]) list.push(r); });     // built-in items missing from the sheet stay known (history)
+      ITEM_ROWS.length = 0; list.forEach(function (r) { ITEM_ROWS.push(r.slice(0, 10)); });
+    }
+    if (Array.isArray(cus) && cus.length) {
+      var seen2 = {}, list2 = cus.filter(function (c) { if (!c || !/^[A-Za-z0-9-]+$/.test(String(c[0])) || !String(c[1] || "").trim() || seen2[c[0]]) return false; seen2[c[0]] = 1; return true; });
+      BASE_CUS.forEach(function (c) { if (!seen2[c[0]]) list2.push(c); });
+      if (list2.length) { CUSTOMER_ROWS.length = 0; list2.forEach(function (c) { CUSTOMER_ROWS.push([String(c[0]), String(c[1]).trim()]); }); }
+    }
+    buildItems();
+  }
   // the [pieces code, kg code] of a production item
   function units(c) { var it = ITEM[c]; if (!it) return [null, null]; var b = it.pair ? ITEM[it.base] : it, m = ITEM[b.mate]; return b.u === "PCS" ? [b.c, m && m.c] : [m && m.c, b.c]; }
-  var CUSTOMERS = CUSTOMER_ROWS.map(function (c) { return c[1]; }), CU = {};
-  CUSTOMER_ROWS.forEach(function (c) { CU[c[0]] = c[1]; });
+  var CUSTOMERS = [], CU = {};
   function name(list, code) { for (var i = 0; i < list.length; i++) if (list[i][0] === code) return list[i][1]; return code; }
   function cuName(code) { return CU[code] || code || ""; }
   function chName(code) { return name(CHANNELS, code); }
@@ -328,11 +359,7 @@ var L = (function () {
   // out: {line: [pcs, kg]}}]. In = Production of that date. Balance = BBF + In - local sale - service customers - export
   // - damage (pcs and kg) - shrinkage (kg). Detained carcasses stay in the warehouse (shown, not deducted).
   var PRODUCTS = [], PROD = {};
-  ITEMS.forEach(function (it) {
-    if (it.st !== "PR" || it.pair || PROD[it.p]) return;
-    PROD[it.p] = { k: it.p, nm: it.sg === "SRV" ? "Service " + it.nm.toLowerCase() : it.nm, u: it.u };
-    PRODUCTS.push(PROD[it.p]);
-  });
+  buildItems();
   var LOCAL = [["modjo", "Modjo Sales"], ["fk", "Fresh Kitchen"], ["fc", "Fresh Corner"]];
   var EXPORT = [["exp", "Own export"]];
   var QUALITY = [["detp", "Detained during production"], ["detl", "Detained during loading"], ["dmg", "Damage / condemnation"]];
@@ -549,7 +576,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, setMasters: setMasters, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, setMasters: setMasters, setItems: setItems, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
@@ -575,7 +602,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "19.0";
+var VERSION = "20.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -587,7 +614,7 @@ var HEAD = {
   pack_entry: ["entry_date", "code", "animal", "destination", "animals", "quarters", "std_stockinet", "used_stockinet", "stockinet_diff", "std_polysheet_m", "used_polysheet_m", "polysheet_diff_m", "status", "remarks", "entered_by", "updated_at"],
   offal_master: ["code", "product", "animal", "std_kg_per_pc", "pieces_from_production", "active"],
   pack_master: ["code", "animal", "destination", "quarters_per_animal", "stockinet_per_animal", "polysheet_m_per_animal", "how_it_is_packed", "animals_from_production", "active"],
-  item_master: ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active"],
+  item_master: ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active", "species_group"],
   customer_master: ["customer_code", "customer_name", "phone", "active"],
   lookups: ["stage_code", "stage_name", "segment_code", "segment_name", "channel_code", "channel_name", "uom", "yes_no"],
   Log: ["At", "By", "Action", "Form", "Date", "Note"],
@@ -595,12 +622,14 @@ var HEAD = {
   Push: ["Username", "Channel key (do not share)"],
   Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"]
 };
-var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 9, customer_master: 4, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12 };   // these first columns are kept as plain text
+var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 4, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
   ["tekeste", "Dr. Tekeste", "Ante Mortem", "am", "yes", "no"],
-  ["sinidu", "Sinidu", "Production Order & Actual", "order, prod, stock, offal, pack", "yes", "no"],
+  ["gebeyehu", "Dr. Gebeyehu", "Ante Mortem", "am", "yes", "no"],
+  ["robel", "Dr. Robel", "Production Head", "order, prod, offal, pack", "yes", "no"],
+  ["sinidu", "Sinidu", "Livestock Dispatch", "stock", "yes", "no"],
   ["henok", "Dr. Henok", "Plant Manager", "", "yes", "no"],
   ["wada", "Wada Abe", "Viewer", "", "yes", "no"],
   ["hawi", "Hawi Gemechu", "Viewer", "", "yes", "no"]
@@ -613,14 +642,16 @@ function setup() {
   masters_();
   var us = ss.getSheetByName("Users");
   if (us.getRange(1, 9).getValues()[0][0] !== "Email") us.getRange(1, 9).setValue("Email");
-  if (us.getLastRow() < 2) {
+  var fresh = us.getLastRow() < 2;
+  if (fresh) {
     var used = {};
     var rows = DEFAULT_USERS.map(function (u) {
       var pin; do { pin = String(1000 + Math.floor(Math.random() * 9000)); } while (used[pin]); used[pin] = 1;
       return [u[0], u[1], u[2], pin, u[3], u[4], u[5], "yes"];
     });
     us.getRange(2, 1, rows.length, 8).setValues(rows);
-  }
+    setSetting_("v20roles", now_());
+  } else roles20_(us);
   var yn = SpreadsheetApp.newDataValidation().requireValueInList(["yes", "no"], true).build();
   us.getRange("F2:H200").setDataValidation(yn);
   us.setColumnWidths(1, 8, 130);
@@ -655,9 +686,12 @@ function masters_() {
   var fill = function (name, rows) {
     var sh = sheet_(name), v = sh.getDataRange().getValues(), have = {};
     for (var i = 1; i < v.length; i++) have[String(v[i][0])] = 1;
-    if (name === "item_master") rows.forEach(function (r) {          // keep the rules of each item up to date (the admin's active = N stays)
-      for (var j = 1; j < v.length; j++) if (String(v[j][0]) === r[0] && v[j].slice(1, 8).join("|") !== r.slice(1, 8).join("|")) sh.getRange(j + 1, 2, 1, 7).setValues([r.slice(1, 8)]);
-    });
+    if (name === "item_master") {                                     // keep the rules of each item up to date; names, order and active stay as set
+      if (String(sh.getRange(1, 10).getValues()[0][0]) !== "species_group") sh.getRange(1, 10).setValue("species_group").setFontWeight("bold").setBackground("#0B1F3A").setFontColor("#FFFFFF");
+      rows.forEach(function (r) {
+        for (var j = 1; j < v.length; j++) if (String(v[j][0]) === r[0]) [1, 2, 4, 5, 6].forEach(function (c) { if (String(v[j][c]) !== String(r[c])) sh.getRange(j + 1, c + 1).setValue(r[c]); });
+      });
+    }
     var add = rows.filter(function (r) { return !have[String(r[0])]; });
     if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, add[0].length).setValues(add);
     return sh;
@@ -714,6 +748,131 @@ function stdMasters_() {
     return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD[n].length).getValues().filter(function (r) { return String(r[0]).trim(); });
   };
   L.setMasters(read("offal_master"), read("pack_master"));
+  L.setItems(itemRows_(), cusRows_().map(function (c) { return [c[0], c[1]]; }));     // v20: products, species and customers added in the app
+}
+// v20: the item_master and customer_master rows as the app uses them
+function itemRows_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("item_master"); if (!sh || sh.getLastRow() < 2) return null;
+  var w = Math.min(10, sh.getLastColumn());
+  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(function (r) {
+    var t = function (i) { return String(r[i] == null ? "" : r[i]).trim(); };
+    return [t(0).toUpperCase(), t(1).toUpperCase(), t(2).toUpperCase(), t(3), t(4).toUpperCase(), t(5).toUpperCase() === "Y" ? "Y" : "N", t(6).toUpperCase() === "Y" ? "Y" : "N",
+      Number(r[7]) || 0, t(8).toUpperCase() === "N" ? "N" : "Y", w > 9 ? t(9).toUpperCase() : ""];
+  }).filter(function (r) { return r[0]; });
+}
+function cusRows_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("customer_master"); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().map(function (r) {
+    return [String(r[0]).trim(), String(r[1]).trim(), String(r[2] == null ? "" : r[2]).trim(), String(r[3]).trim().toUpperCase() === "N" ? "N" : "Y"];
+  }).filter(function (r) { return r[0] && r[1]; });
+}
+function normName_(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
+
+// v20: products, livestock species and service customers are added and edited in the app. Codes never change, so
+// all history stays linked; only names, phone numbers and active can be edited.
+function master_(q, user) {
+  var can = function (ks) { return user.admin || ks.some(function (k) { return user.k.indexOf(k) >= 0; }); };
+  var nm = String(q.nm || "").replace(/\s+/g, " ").trim(), grp = String(q.g || "").toUpperCase();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), im = sheet_("item_master"), rows = itemRows_() || [];
+    if (String(im.getRange(1, 10).getValues()[0][0]) !== "species_group") im.getRange(1, 10).setValue("species_group");
+    var maxSo = rows.reduce(function (m, r) { return Math.max(m, Number(r[7]) || 0); }, 0);
+    var newCode = function (stage) {
+      var w = nm.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/).filter(String);
+      var base = (w.length > 1 ? w.map(function (x) { return x.slice(0, 3); }).join("").slice(0, 6) : (w[0] || "ITEM").slice(0, 5)).replace(/^(KG|PCS)$/, "X$1");
+      var used = {}; rows.forEach(function (r) { used[r[0].split("-").slice(2).join("-").replace(/-(KG|PCS)$/, "")] = 1; });
+      ["SHG", "CAT"].forEach(function (x) { used[x] = 1; });
+      var c = base, i = 2; while (used[c]) c = base + (i++);
+      return c;
+    };
+    if (q.a === "masterProduct" || q.a === "masterSpecies") {
+      var prod = q.a === "masterProduct";
+      if (!can(prod ? ["order", "prod"] : ["lv"])) return { ok: false, error: prod ? "Only the production team or the admin can add a product." : "Only the livestock team or the admin can add a species." };
+      if (nm.length < 2 || nm.length > 40) return { ok: false, error: "Type a name (2 to 40 letters)." };
+      if (!/^(SHG|CAT)$/.test(grp)) return { ok: false, error: "Choose the animal group: goat & sheep or cattle." };
+      var u = String(q.unit || "PCS").toUpperCase(); if (!/^(KG|PCS)$/.test(u)) u = "PCS";
+      var st = prod ? "PR" : "LA", dup = rows.filter(function (r) { return r[1] === st && r[2] !== "SRV" && normName_(r[3]) === normName_(nm); })[0];
+      if (dup) return { ok: false, error: "\u201c" + dup[3] + "\u201d already exists" + (dup[8] === "N" ? " but is switched off. The admin can switch it on again in Admin." : ".") };
+      var code = newCode(st), o = u === "KG" ? "PCS" : "KG", so = maxSo + 10, add;
+      if (prod) add = [["RS-OWN-" + code, "RS", "OWN", nm, u, "Y", "N"], ["RS-EXP-" + code, "RS", "EXP", nm, u, "N", "N"],
+        ["PR-OWN-" + code, "PR", "OWN", nm, u, "Y", "N"], ["PR-OWN-" + code + "-" + o, "PR", "OWN", nm, o, "Y", "N"],
+        ["PR-EXP-" + code, "PR", "EXP", nm, u, "N", "N"], ["PR-EXP-" + code + "-" + o, "PR", "EXP", nm, o, "N", "N"]];
+      else add = [["LA-OWN-" + code, "LA", "OWN", nm, "PCS", "N", "N"], ["LA-SRV-" + code, "LA", "SRV", nm, "PCS", "N", "Y"]];
+      add = add.map(function (r, i) { return r.concat([so + i, "Y", grp]); });
+      im.getRange(im.getLastRow() + 1, 1, add.length, 10).setValues(add);
+      log_(user.nm, prod ? "Product added" : "Species added", "", "", nm + " (" + code + ", " + (grp === "CAT" ? "cattle" : "goat & sheep") + (prod ? ", " + u : "") + ")");
+    } else if (q.a === "masterItem") {                 // rename or switch off a product or species (all its codes)
+      if (!user.admin) return { ok: false, error: "Only the admin can change a product or species." };
+      var p = String(q.p || "").toUpperCase(), st2 = q.st === "LA" ? "LA" : "PR";
+      var hit = function (r) { return r[0].split("-").slice(2).join("-").replace(/-(KG|PCS)$/, "") === p && (st2 === "LA" ? r[1] === "LA" : r[1] === "RS" || r[1] === "PR") && r[2] !== "SRV"; };
+      var mine = rows.filter(hit); if (!mine.length) return { ok: false, error: "Not found." };
+      if (nm) {
+        if (nm.length < 2 || nm.length > 40) return { ok: false, error: "Type a name (2 to 40 letters)." };
+        var clash = rows.filter(function (r) { return !hit(r) && r[1] === (st2 === "LA" ? "LA" : "PR") && r[2] !== "SRV" && normName_(r[3]) === normName_(nm); })[0];
+        if (clash) return { ok: false, error: "\u201c" + clash[3] + "\u201d already exists." };
+      }
+      var v = im.getDataRange().getValues();
+      for (var j = 1; j < v.length; j++) {
+        var r0 = String(v[j][0]).trim().toUpperCase(); if (!mine.some(function (r) { return r[0] === r0; })) continue;
+        if (nm) im.getRange(j + 1, 4).setValue(nm);
+        if (q.on === true || q.on === false) im.getRange(j + 1, 9).setValue(q.on ? "Y" : "N");
+      }
+      log_(user.nm, st2 === "LA" ? "Species changed" : "Product changed", "", "", mine[0][3] + (nm && nm !== mine[0][3] ? " \u2192 " + nm : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
+    } else if (q.a === "masterCustomer") {             // add or edit a service customer
+      if (!can(["lv", "am", "order", "prod", "stock"])) return { ok: false, error: "Only the data entry team or the admin can change customers." };
+      var cs = sheet_("customer_master"), list = cusRows_(), c = String(q.c || "").trim(), ph = String(q.ph || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+      if (nm.length < 2 || nm.length > 50) return { ok: false, error: "Type the customer name (2 to 50 letters)." };
+      var same = list.filter(function (x) { return x[0] !== c && normName_(x[1]) === normName_(nm); })[0];
+      if (same) return { ok: false, error: "\u201c" + same[1] + "\u201d is already a customer" + (same[3] === "N" ? " (switched off; the admin can switch it on)." : ".") };
+      if (!c) {
+        var n = list.reduce(function (m, x) { var k = Number(String(x[0]).replace(/\D/g, "")); return Math.max(m, k || 0); }, 0) + 1;
+        c = "CUS-" + ("00" + n).slice(-3);
+        cs.getRange(cs.getLastRow() + 1, 1, 1, 4).setValues([[c, nm.toUpperCase(), ph, "Y"]]);
+        log_(user.nm, "Customer added", "", "", nm.toUpperCase() + " (" + c + ")");
+      } else {
+        var cv = cs.getDataRange().getValues(), row = 0, old;
+        for (var k = 1; k < cv.length; k++) if (String(cv[k][0]).trim() === c) { row = k + 1; old = cv[k]; }
+        if (!row) return { ok: false, error: "Customer not found." };
+        if ((q.on === true || q.on === false) && !user.admin) return { ok: false, error: "Only the admin can switch a customer off or on." };
+        cs.getRange(row, 2, 1, 2).setValues([[nm.toUpperCase(), ph]]);
+        if (q.on === true || q.on === false) cs.getRange(row, 4).setValue(q.on ? "Y" : "N");
+        log_(user.nm, "Customer changed", "", "", String(old[1]) + (String(old[1]) !== nm.toUpperCase() ? " \u2192 " + nm.toUpperCase() : "") + (ph !== String(old[2] || "") ? ", phone " + (ph || "removed") : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
+      }
+    } else return { ok: false, error: "Unknown request." };
+  } finally { lock.releaseLock(); }
+  stdMasters_();
+  return { ok: true, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+}
+
+// v20: the new responsibilities, set once by setup. Only the Forms cell of these five people changes (and Sinidu's role
+// title); anyone missing is added. Every other user stays exactly as they are.
+function roles20_(us) {
+  if (settingsRaw_("v20roles")) return;
+  var want = [[/getamesay/i, "lv", null, ["getamesay", "Getamesay", "Livestock Availability"]],
+    [/robel/i, "order, prod, offal, pack", null, ["robel", "Dr. Robel", "Production Head"]],
+    [/sinidu/i, "stock", "Livestock Dispatch", ["sinidu", "Sinidu", "Livestock Dispatch"]],
+    [/gebeyehu/i, "am", null, ["gebeyehu", "Dr. Gebeyehu", "Ante Mortem"]],
+    [/tekeste/i, "am", null, ["tekeste", "Dr. Tekeste", "Ante Mortem"]]];
+  var v = us.getDataRange().getValues(), pins = {}, done = [];
+  for (var i = 1; i < v.length; i++) pins[String(v[i][3])] = 1;
+  want.forEach(function (w) {
+    var found = false;
+    for (var i = 1; i < v.length; i++) {
+      if (!String(v[i][0]).trim() || !(w[0].test(String(v[i][0])) || w[0].test(String(v[i][1])))) continue;
+      found = true;
+      if (String(v[i][4]).trim() !== w[1]) { us.getRange(i + 1, 5).setValue(w[1]); done.push(String(v[i][1]) + ": " + (String(v[i][4]).trim() || "none") + " \u2192 " + w[1]); }
+      if (w[2] && String(v[i][2]).trim() !== w[2]) us.getRange(i + 1, 3).setValue(w[2]);
+    }
+    if (!found) {
+      var pin; do { pin = String(1000 + Math.floor(Math.random() * 9000)); } while (pins[pin]); pins[pin] = 1;
+      us.appendRow([w[3][0], w[3][1], w[3][2], pin, w[1], "yes", "no", "yes"]);
+      done.push(w[3][1] + " added (" + w[1] + ")");
+    }
+  });
+  done.forEach(function (d) { log_("setup", "Role changed (v20)", "", "", d); });
+  setSetting_("v20roles", now_());
 }
 // items and customers the admin switched off in the master sheets (active = N)
 function activeMaster_() {
@@ -742,6 +901,7 @@ function doPost(e) {
     if (q.a === "pin") return json_(pin_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
+    if (/^master/.test(q.a)) return json_(master_(q, user));
     if (/^admin/.test(q.a)) return json_(user.admin ? admin_(q, user) : { ok: false, error: "Only the admin can do this." });
     return json_({ ok: false, error: "Unknown request." });
   } catch (err) {
@@ -1018,7 +1178,7 @@ function ctx_(user, map) {
   var hhmm = now_().slice(11);
   return { v: VERSION, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
-    data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS() },
+    data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
 }
 
@@ -1034,7 +1194,7 @@ function export_(q, user) {
   });
   var led = L.ledger(stockDays_(map).concat(L.range(d1, d2)), getter_(map), d2).byDay, ledg = {};
   L.range(d1, d2).forEach(function (d) { ledg[d] = led[d] || {}; });
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_() };
+  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_() };
 }
 
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity

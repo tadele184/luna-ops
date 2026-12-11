@@ -176,6 +176,15 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 20 (December 2026), phase 1
+
+- **Add products and species from the app.** Production and Reservation have "+ Add product" (name, kg or pieces, cattle or goat & sheep); Livestock Availability has "+ Add species". The new item appears in every form, report and Excel export, for Own, Export and Service. Codes are made automatically and never change, so history stays linked. Duplicate names are refused.
+- **Service customers.** "+ New customer" next to the customer names in every form. Admin > Products, species & customers: search, rename, phone number, switch off. Codes (CUS-NNN) never change.
+- **Roles (set once when you run setup).** Getamesay: Livestock Availability. Dr. Robel (Production Head): Reservation, Production, Offal Yield, Packing Material. Sinidu: Livestock Dispatch. Dr. Gebeyehu and Dr. Tekeste: Ante Mortem. Only the Forms cell of these people changes (and Sinidu's role title); anyone missing is added with a new PIN (see the Users tab). Every other user stays as they were. The changes are written to the Log tab.
+- item_master has a new column `species_group` (CAT or SHG) for items added in the app.
+
+Update: paste the new Code.gs in Apps Script, Run > setup, then Deploy > Manage deployments > Edit > New version.
+
 ## Version 19 (December 2026)
 
 - **Offal Yield** form and report: pieces, actual kg and damage kg per offal product (veal trim meat, veal liver, veal

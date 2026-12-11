@@ -757,4 +757,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app --yes --cleanup-tag || true
-          gh release create app LUNA-Ops.apk --title "LUNA Slaughterhouse Android app" --notes "Download LUNA-Ops.apk on the Android phone and open it to install. Version 19: offal yield, packing material, new navy and electric blue look." --latest
+          gh release create app LUNA-Ops.apk --title "LUNA Slaughterhouse Android app" --notes "Download LUNA-Ops.apk on the Android phone and open it to install. Version 20: add products, species and service customers in the app; new team roles." --latest
