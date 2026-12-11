@@ -260,7 +260,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("note via messages: the new server copies it into MgmtNotes once and the briefing shows it", s6.sheets.MgmtNotes.data.length === 2 && b6.mnotes && b6.mnotes[d] && b6.mnotes[d].note.ch[0] === "Power cut 2 hours" && s6.sheets.Settings.data.some(r => r[0] === "mnmsg"));
   c6({ a: "ctx" }, "tadele"); ok("note via messages: copied only once", s6.sheets.MgmtNotes.data.length === 2);
   ok("note: the app writes it on any server and hides the parts from the chat", /function canMn\(\)/.test(html) && /mnOld\(\) && \(!!X\.su \|\| MN_OLD_BY/.test(html) && /function chatOnly\(list\)/.test(html) && (html.match(/TM\.list = j\.list;/g) || []).length === 0);
-  ok("briefing: laid out like a management meeting", ["Follow-up on previous actions", "Key performance indicators", "Decisions needed", "Action items (owner, due date)", "Next meeting"].every(t => html.indexOf('"' + t + '"') >= 0) && /function briefActs\(/.test(html));
+  ok("briefing: plain sentences, Dr. Robel's note in its own layout, a short follow-up list", /function briefBuild\(j\)[\s\S]*?animals passed ante mortem[\s\S]*?To follow up/.test(html) && !/"Key performance indicators"/.test(html));
 }
 {
   // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server

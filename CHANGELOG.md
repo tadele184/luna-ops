@@ -1,5 +1,10 @@
 # Changelog
 
+## 22.6.1: simple briefings (11 Dec 2026)
+- The daily and weekly briefings are now a few plain sentences: animals passed and rejected, production against
+  the reservation, dispatch and stock; offal yield per item and packing; forms not sent. Then Dr. Robel's note in
+  its own layout, and a short "To follow up" list. Share gives the same text. (App only; no server change.)
+
 ## 22.6: Dr. Robel's note in the plant's own layout (11 Dec 2026)
 - The note now reads exactly like the message the plant sends: the date (11/12/26), **Export** with numbered
   customers, lots 1.1 / 1.2 when a customer has more than one, "2 pcs local 12.4 kg" deducted and an automatic
