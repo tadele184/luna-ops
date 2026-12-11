@@ -176,6 +176,13 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 5: interactive dashboards
+
+- Reports: filter by **species** (Goat & Sheep, Cattle), **segment** (Own, Export, Service) and **service customer**, or **pick any period** (up to 3 months).
+- **What stands out**: plain-language findings for the period (produced vs reserved, rejections, dispatch, offal yield with the lowest and highest product, stockinet over-use, busiest day), compared with the period before.
+- **Drill-down**: tap a day in the chart to open that day; tap a number card to open the full report.
+- The **Excel follows the filter**: the file name and every sheet's heading say which filter was used.
+
 ## Version 21 (December 2026), phase 4: LUNA Earth theme
 
 - New default colours: slate, olive, leather tan and rust, with a **dark theme** (tap your photo > Theme: LUNA Earth, Dark, Follow the phone, or Classic for the version 20 colours). The choice is per phone. Logos are unchanged.
