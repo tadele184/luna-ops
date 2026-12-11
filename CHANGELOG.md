@@ -1,5 +1,14 @@
 # Changelog
 
+## 22.3: Dr. Robel's daily management note (11 Dec 2026)
+- **Daily management note** (Today and More, for Dr. Robel; Settings `mnoteUsers`, the Admin can also write):
+  per customer (Export or Local/FC), pieces and kg per product, "of which export kg" for a split like Luna's,
+  local goat / reject rows deducted to a net, **daily challenges** as a list, and remarks. One note per day; saving
+  again replaces it (the old one stays in the Log). Sheet `MgmtNotes`.
+- Totals: net pieces and kg per species (goat, mutton, beef, veal); overall weight gross, deductions and net, so a
+  local animal already inside a customer's weight is not counted twice.
+- Shown in the private daily briefing note and in the weekly meeting report (each day, plus the week's totals).
+
 ## 22.2: Ante mortem cases and Dr. Gebeyehu's access (11 Dec 2026)
 - **Rejected animals:** "Pregnant" is no longer a case. Several cases can be entered at once, each with its own
   number of heads (they must add up to the rejected heads). "Other" is typed freely and can be added more than once.

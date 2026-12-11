@@ -205,6 +205,70 @@ var L = (function () {
     var it = ITEM[r.ic] || {};
     return it.sg === "OWN" ? (r.ch ? chName(r.ch) : "Own") : it.sg === "SRV" ? (r.cu ? cuName(r.cu) : "Service") : sgShort(it.sg);
   }
+  // ---------------------------------------------------------------- Dr. Robel's daily management note (dispatch summary)
+  // note = { secs: [{ cu: "Luna", t: "EXP" | "FC", rows: [{ p: product code, pcs, kg, xk: of which export kg, ded: true }] }], rm }
+  // A deduction row (local / reject) is taken off its customer's net. Totals by pieces are NET pieces per species;
+  // the overall weight is shown gross, deductions and net, so nothing is counted twice.
+  var MN_PRODUCTS = [["GOAT", "Goat", "Goat"], ["MUTN", "Mutton", "Mutton"], ["SBFC", "Special Beef FC", "Beef"], ["AGED", "Aged beef", "Beef"], ["BEEF", "Beef", "Beef"], ["VEAL", "Veal", "Veal"], ["LGOT", "Local goat", "Goat"], ["REJ", "Reject", ""]];
+  var MN_SPECIES = ["Goat", "Mutton", "Beef", "Veal"];
+  function mnProd(c) { for (var i = 0; i < MN_PRODUCTS.length; i++) if (MN_PRODUCTS[i][0] === c) return MN_PRODUCTS[i]; return [c, c, ""]; }
+  function mnoteClean(note) {
+    if (!note || !Array.isArray(note.secs) || note.secs.length > 30) return { err: "The note is not valid." };
+    var out = { secs: [], rm: txt(note.rm, 1500), ch: (Array.isArray(note.ch) ? note.ch : []).slice(0, 15).map(function (x) { return txt(x, 300); }).filter(String) };
+    for (var i = 0; i < note.secs.length; i++) {
+      var sc = note.secs[i] || {}, cu = txt(sc.cu, 40), rows = [];
+      if (!Array.isArray(sc.rows) || sc.rows.length > 30) return { err: "The note is not valid." };
+      for (var j = 0; j < sc.rows.length; j++) {
+        var r = sc.rows[j] || {}, pr = mnProd(String(r.p || "").toUpperCase()), pcs = int_(r.pcs === "" || r.pcs == null ? 0 : r.pcs, 0, 100000), kg = num_(r.kg === "" || r.kg == null ? 0 : r.kg, 0, 1e6);
+        var xk = r.xk === "" || r.xk == null ? null : num_(r.xk, 0, 1e6);
+        if (!pr[2] && pr[0] !== "REJ") return { err: (cu || "Customer " + (i + 1)) + ": choose the product." };
+        if (pcs === null || kg === null || (r.xk !== "" && r.xk != null && xk === null)) return { err: (cu || "Customer " + (i + 1)) + ", " + pr[1] + ": pieces must be whole numbers and kg a number." };
+        if (xk !== null && xk > kg) return { err: (cu || "Customer " + (i + 1)) + ", " + pr[1] + ": export kg is more than the kg." };
+        if (!pcs && !kg) continue;
+        var row = { p: pr[0], pcs: pcs, kg: r2(kg) }; if (xk !== null) row.xk = r2(xk); if (r.ded || pr[0] === "LGOT" || pr[0] === "REJ") row.ded = true;
+        rows.push(row);
+      }
+      if (!rows.length) continue;
+      if (!cu) return { err: "Customer " + (i + 1) + ": write the customer's name." };
+      out.secs.push({ cu: cu, t: sc.t === "FC" ? "FC" : "EXP", rows: rows });
+    }
+    if (!out.secs.length && !out.rm && !out.ch.length) return { err: "Nothing entered yet." };
+    return { note: out };
+  }
+  function mnoteCalc(note) {
+    var sp = {}, T = { pcs: 0, kg: 0, dpcs: 0, dkg: 0 };
+    MN_SPECIES.forEach(function (x) { sp[x] = { pcs: 0, kg: 0 }; });
+    var secs = ((note && note.secs) || []).map(function (sc) {
+      var g = { pcs: 0, kg: 0 }, d = { pcs: 0, kg: 0 }, xk = 0, hasX = false;
+      sc.rows.forEach(function (r) {
+        var pr = mnProd(r.p);
+        if (r.ded) { d.pcs += r.pcs; d.kg += r.kg; if (sp[pr[2]]) { sp[pr[2]].pcs -= r.pcs; sp[pr[2]].kg -= r.kg; } }
+        else { g.pcs += r.pcs; g.kg += r.kg; if (sp[pr[2]]) { sp[pr[2]].pcs += r.pcs; sp[pr[2]].kg += r.kg; } }
+        if (r.xk != null) { hasX = true; xk += r.xk; }
+      });
+      T.pcs += g.pcs; T.kg += g.kg; T.dpcs += d.pcs; T.dkg += d.kg;
+      return { cu: sc.cu, t: sc.t, rows: sc.rows, g: { pcs: g.pcs, kg: r2(g.kg) }, d: { pcs: d.pcs, kg: r2(d.kg) }, net: { pcs: g.pcs - d.pcs, kg: r2(g.kg - d.kg) }, xk: hasX ? r2(xk) : null };
+    });
+    MN_SPECIES.forEach(function (x) { sp[x].kg = r2(sp[x].kg); });
+    return { secs: secs, sp: sp, gross: { pcs: T.pcs, kg: r2(T.kg) }, ded: { pcs: T.dpcs, kg: r2(T.dkg) }, net: { pcs: T.pcs - T.dpcs, kg: r2(T.kg - T.dkg) } };
+  }
+  function mnoteText(d, note, by) {
+    var c = mnoteCalc(note), f = function (x) { return (Math.round(x * 10) / 10).toFixed(1); }, o = [dShort(d) + (by ? " · " + by : "")];
+    ["EXP", "FC"].forEach(function (t) {
+      var list = c.secs.filter(function (s) { return s.t === t; }); if (!list.length) return;
+      o.push("", t === "EXP" ? "Export:" : "Local / FC:");
+      list.forEach(function (s) {
+        o.push(s.cu + ":");
+        s.rows.forEach(function (r) { o.push((r.ded ? "  less " : "  ") + r.pcs + " pcs " + mnProd(r.p)[1] + " " + f(r.kg) + " kg" + (r.xk != null ? " (" + f(r.xk) + " kg export, " + f(r.kg - r.xk) + " kg FC)" : "")); });
+        if (s.d.pcs || s.d.kg) o.push("  Net: " + s.net.pcs + " pcs " + f(s.net.kg) + " kg");
+      });
+    });
+    o.push("", "Total by pcs (net):"); MN_SPECIES.forEach(function (x) { if (c.sp[x].pcs || c.sp[x].kg) o.push("  " + x + ": " + c.sp[x].pcs + " pcs " + f(c.sp[x].kg) + " kg"); });
+    o.push("", "Overall weight: " + f(c.gross.kg) + " kg" + (c.ded.kg ? " gross, less " + f(c.ded.kg) + " kg local/reject = " + f(c.net.kg) + " kg net" : ""));
+    if (note && note.ch && note.ch.length) { o.push("", "Challenges:"); note.ch.forEach(function (x, i) { o.push("  " + (i + 1) + ". " + x); }); }
+    if (note && note.rm) o.push("", note.rm);
+    return o.join("\n");
+  }
   function remarks(r) { return r.rj ? "Inspected " + (r.q + r.rj) + ", rejected " + r.rj + ": " + (r.why || "") : (r.rm || ""); }
 
   // Saved before the data model changed (version 17 and older): kept in the sheet, not used by the app.
@@ -754,7 +818,7 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts,
@@ -780,7 +844,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.2";
+var VERSION = "22.3";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -802,9 +866,10 @@ var HEAD = {
   Push: ["Username", "Channel key (do not share)"],
   Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"],
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
-  Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"]
+  Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"],
+  MgmtNotes: ["Date", "By", "At", "Note (do not edit)", "Text"]
 };
-var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -1411,6 +1476,7 @@ function doPost(e) {
     if (q.a === "pin") return json_(pin_(q, user));
     if (q.a === "trainDone") return json_(trainDone_(q, user));
     if (q.a === "brief") return json_(brief_(q, user));
+    if (/^mnote/.test(q.a)) return json_(mnote_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
@@ -1691,7 +1757,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, brief: canBrief_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -1721,6 +1787,33 @@ function export_(q, user) {
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
 // The daily briefing note and the weekly briefing meeting report. The server answers only the people listed in
 // Settings "briefUsers" (default: tadele, henok); everybody else gets "not allowed" and the app never shows the card.
+// Dr. Robel's daily management note: written by Settings "mnoteUsers" (default robel) or an admin, read by them and
+// by the briefing people. One note per date (a new save replaces it; the old one stays in the Log).
+function mnoteUsers_() { return (settingsRaw_("mnoteUsers") || "robel").toLowerCase().split(/[\s,;]+/).filter(String); }
+function canNote_(user) { return !!user && (user.admin || mnoteUsers_().indexOf(String(user.u).toLowerCase()) >= 0); }
+function mnotes_(d1, d2) {
+  var v = sheet_("MgmtNotes").getDataRange().getValues(), out = {};
+  for (var i = 1; i < v.length; i++) { var d = iso_(v[i][0]); if (d >= d1 && d <= d2) { try { out[d] = { by: String(v[i][1]), at: at_(v[i][2]), note: JSON.parse(String(v[i][3])) }; } catch (e) {} } }
+  return out;
+}
+function mnote_(q, user) {
+  if (!canNote_(user) && !canBrief_(user)) return { ok: false, error: "This note is not shared with you." };
+  var t = today_();
+  if (q.a === "mnoteGet") { var d = L.isISO(q.d) ? q.d : t; return { ok: true, notes: mnotes_(L.addDays(d, -14), d), write: canNote_(user) }; }
+  if (q.a !== "mnoteSave") return { ok: false, error: "Unknown request." };
+  if (!canNote_(user)) return { ok: false, error: "Only Dr. Robel (or the admin) writes the management note." };
+  if (!L.isISO(q.d) || q.d > L.addDays(t, 1) || q.d < L.addDays(t, -60)) return { ok: false, error: "Choose the date." };
+  var c = L.mnoteClean(q.note); if (c.err) return { ok: false, error: c.err };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = sheet_("MgmtNotes"), v = sh.getDataRange().getValues(), row = 0;
+    for (var i = 1; i < v.length; i++) if (iso_(v[i][0]) === q.d) row = i + 1;
+    var vals = [q.d, user.nm, now_(), JSON.stringify(c.note), L.mnoteText(q.d, c.note, user.nm)];
+    if (row) { log_(user.nm, "Management note replaced", "", q.d, String(v[row - 1][3]).slice(0, 400)); sh.getRange(row, 1, 1, 5).setValues([vals]); }
+    else { sh.appendRow(vals); log_(user.nm, "Management note", "", q.d, ""); }
+  } finally { lock.releaseLock(); }
+  return { ok: true, note: c.note };
+}
 function briefUsers_() { return (settingsRaw_("briefUsers") || "tadele,henok").toLowerCase().split(/[\s,;]+/).filter(String); }
 function canBrief_(user) { return !!user && briefUsers_().indexOf(String(user.u).toLowerCase()) >= 0; }
 function brief_(q, user) {
@@ -1739,7 +1832,7 @@ function brief_(q, user) {
   var dq = dq_(map, Math.max(7, L.diff(t, d1) + 1));
   var req = sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).length;
   log_(user.nm, w ? "Weekly briefing" : "Daily briefing", "", d, "");
-  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, at: now_() };
+  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, mnotes: mnotes_(p1, d), at: now_() };
 }
 
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity

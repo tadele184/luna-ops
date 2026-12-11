@@ -185,6 +185,28 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
 }
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 {
+  // Dr. Robel's daily management note, seen in the private briefings
+  const N = { secs: [{ cu: "Luna", t: "EXP", rows: [{ p: "GOAT", pcs: 200, kg: 1928.1, xk: 1500 }] }, { cu: "Mirra", t: "EXP", rows: [{ p: "GOAT", pcs: 164, kg: 1520.6 }] },
+    { cu: "Fortune", t: "EXP", rows: [{ p: "GOAT", pcs: 344, kg: 3040.2 }, { p: "LGOT", pcs: 2, kg: 17.2 }] },
+    { cu: "Fresh Corner", t: "FC", rows: [{ p: "MUTN", pcs: 60, kg: 543.6 }, { p: "SBFC", pcs: 2, kg: 429.2 }, { p: "AGED", pcs: 1, kg: 254.1 }, { p: "VEAL", pcs: 6, kg: 480.6 }] }], rm: "" };
+  const c = L.mnoteCalc(L.mnoteClean(N).note);
+  ok("note: Fortune net 342 pcs 3023 kg", c.secs[2].net.pcs === 342 && c.secs[2].net.kg === 3023);
+  ok("note: net pieces per species (goat 706, mutton 60, beef 3, veal 6)", c.sp.Goat.pcs === 706 && c.sp.Mutton.pcs === 60 && c.sp.Beef.pcs === 3 && c.sp.Veal.pcs === 6, c.sp);
+  ok("note: overall 8196.4 kg gross, 17.2 deducted, 8179.2 net (local not counted twice)", c.gross.kg === 8196.4 && c.ded.kg === 17.2 && c.net.kg === 8179.2, [c.gross, c.ded, c.net]);
+  ok("note: Luna export / FC split", /1500\.0 kg export, 428\.1 kg FC/.test(L.mnoteText("2026-12-10", L.mnoteClean(N).note)));
+  const NC = L.mnoteClean(Object.assign({}, N, { ch: ["Chiller 2 down for 3 hours", "", "Late truck from Fortune"] })).note;
+  ok("note: daily challenges kept as a list (blank lines dropped) and shown", NC.ch.length === 2 && /Challenges:\n  1\. Chiller 2 down for 3 hours\n  2\. Late truck from Fortune/.test(L.mnoteText(d, NC)));
+  ok("note: challenges alone can be saved", !L.mnoteClean({ secs: [], ch: ["Power cut"] }).err);
+  ok("note: export kg cannot exceed the kg", !!L.mnoteClean({ secs: [{ cu: "Luna", t: "EXP", rows: [{ p: "GOAT", pcs: 1, kg: 10, xk: 11 }] }] }).err);
+  ok("note: Dr. Robel saves (with challenges)", call({ a: "mnoteSave", d, note: Object.assign({}, N, { ch: ["Chiller 2 down for 3 hours"] }) }, "robel").ok && /Chiller 2/.test(JSON.stringify(call({ a: "brief", w: "day", d }, "tadele").mnotes)));
+  ok("note: others cannot save", !call({ a: "mnoteSave", d, note: N }, "henok").ok && !call({ a: "mnoteSave", d, note: N }, "wada").ok);
+  ok("note: a viewer cannot read it", !call({ a: "mnoteGet", d }, "wada").ok);
+  ok("note: Dr. Robel sees the card, others do not", call({ a: "ctx" }, "robel").ctx.mnote === true && call({ a: "ctx" }, "sinidu").ctx.mnote === false);
+  const b1 = call({ a: "brief", w: "day", d }, "henok"), b2 = call({ a: "brief", w: "week", d }, "tadele");
+  ok("note: in the daily briefing and the weekly meeting report", b1.mnotes && b1.mnotes[d] && b1.mnotes[d].by === "Dr. Robel" && b2.mnotes && b2.mnotes[d]);
+  ok("note: saving again replaces it (one per day)", call({ a: "mnoteSave", d, note: N }, "robel").ok && st.sheets.MgmtNotes.data.filter(r => String(r[0]) === d).length === 1);
+}
+{
   // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server
   const s5 = { sheets: JSON.parse(JSON.stringify(st.sheets)), now: st.now };
   Object.keys(s5.sheets).forEach(n => Object.setPrototypeOf(s5.sheets[n], Object.getPrototypeOf(st.sheets[n])));
