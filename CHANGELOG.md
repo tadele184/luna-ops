@@ -1,5 +1,12 @@
 # Changelog
 
+## 22.2: Ante mortem cases and Dr. Gebeyehu's access (11 Dec 2026)
+- **Rejected animals:** "Pregnant" is no longer a case. Several cases can be entered at once, each with its own
+  number of heads (they must add up to the rejected heads). "Other" is typed freely and can be added more than once.
+  Old records keep their reason (also "Pregnant") and still read correctly. The full report lists rejections per case.
+- **Dr. Gebeyehu** enters Ante Mortem only. The server applies it once (Settings `v23roles`): his Users row gets
+  Forms = am and Admin = no. The server refuses any other form from him.
+
 ## 22.1.1: briefings before the server step (11 Dec 2026)
 - Tadele and Dr. Henok see the daily and weekly briefings even while the server is still on 22.0: the app builds them
   from the report data they can already open. Data quality and change requests are added once the server is on 22.1,

@@ -54,7 +54,25 @@ var L = (function () {
   var CHANNELS = [["FC", "Fresh Corner"], ["KIT", "Kitchen"]];
   var STAGE = { lv: "LA", am: "AM", order: "RS", prod: "PR" };
   var KINDS = { lv: "Livestock Availability", am: "Ante Mortem", order: "Reservation", prod: "Production", stock: "Dispatch & Stock", offal: "Offal Yield", pack: "Packing Material" };
-  var REASONS = ["Sick / fever", "Lame / injured", "Emaciated", "Pregnant", "Dead on arrival", "Other"];
+  // Reasons for rejection at ante mortem. "Pregnant" was removed (Dec 2026); old records keep their text.
+  // A line can carry several cases, each with its own count: rc = [[case, heads], ...]; "Other: <typed text>" is free.
+  var REASONS = ["Sick / fever", "Lame / injured", "Emaciated", "Dead on arrival", "Other"];
+  function rcText(rc) { return (rc || []).map(function (c) { return c[0] + " " + c[1]; }).join("; "); }
+  function rcOf(r) { return r && r.rj ? (Array.isArray(r.rc) && r.rc.length ? r.rc : [[r.why || "Not given", r.rj]]) : []; }   // old lines: one case
+  function rcClean(rc, rj) {
+    if (!Array.isArray(rc) || rc.length > 12) return { err: "the cases are not valid." };
+    var out = [], at = {}, sum = 0;
+    for (var i = 0; i < rc.length; i++) {
+      var c = rc[i] || [], nm = txt(c[0], 80), n = int_(c[1], 0, 100000);
+      if (/^other\b/i.test(nm)) { var t = txt(nm.replace(/^other\s*:?\s*/i, ""), 60); if (!t) return { err: "type what the other case is." }; nm = "Other: " + t; }
+      else { var canon = REASONS.filter(function (x) { return x.toLowerCase() === nm.toLowerCase() && x !== "Other"; })[0]; if (!canon) return { err: "unknown case \"" + nm + "\"." }; nm = canon; }
+      if (n === null) return { err: nm + ": the number of heads must be a whole number." };
+      if (!n) continue;
+      sum += n; if (at[nm.toLowerCase()] !== undefined) out[at[nm.toLowerCase()]][1] += n; else { at[nm.toLowerCase()] = out.length; out.push([nm, n]); }
+    }
+    if (sum !== rj) return { err: "the cases add up to " + sum + " but " + rj + " were rejected." };
+    return { rc: out };
+  }
   var GROUPS = [["SHG", "Goat & Sheep"], ["CAT", "Cattle"]];
   // Carcass weight per head, kg (cold carcass, Ethiopian highland and lowland breeds): the usual range and the most
   // that is physically possible. Used to check that kg reserved or produced can come from the heads that passed.
@@ -227,12 +245,13 @@ var L = (function () {
       if (kind === "am") {
         var rj = int_(r.rj === "" || r.rj == null ? 0 : r.rj, 0, 100000), why = txt(r.why, 120);
         if (rj === null) return bad(who + ": rejected heads must be a whole number.");
+        if (rj && r.rc != null) { var rcc = rcClean(r.rc, rj); if (rcc.err) return bad(who + ": " + rcc.err); x.rc = rcc.rc; why = txt(rcText(rcc.rc), 300); }
         if (rj && !why) return bad(who + ": give the reason for the " + rj + " rejected.");
         x.rj = rj; x.why = rj ? why : "";
       }
       if (!x.q && !x.rj) continue;
       var k = key(x);
-      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { y.rj = (y.rj || 0) + x.rj; y.why = y.why || x.why; } }
+      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { if (y.rj || x.rc) { y.rc = rcOf(y).concat(rcOf(x)); y.why = txt(rcText(y.rc), 300); } else y.why = y.why || x.why; y.rj = (y.rj || 0) + x.rj; } }
       else { at[k] = out.length; out.push(x); }
     }
     if (!out.length) return bad("Nothing entered yet.");
@@ -319,11 +338,12 @@ var L = (function () {
     var lvDay = addDays(S, -1);
     var la = getDoc("lv", lvDay), am = getDoc("am", S), rs = getDoc("order", S), pr = getDoc("prod", S);
     var hd = [], hk = {};
-    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, why: [] }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
+    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, why: [], cases: {} }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
     (la || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.av = (x.av || 0) + r.q; });
     (am || []).forEach(function (r) {
       var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (!x) return;
-      x.ok = (x.ok || 0) + r.q; x.rj += r.rj || 0; if (r.rj) x.why.push(r.rj + " " + r.why);
+      x.ok = (x.ok || 0) + r.q; x.rj += r.rj || 0;
+      rcOf(r).forEach(function (c) { x.why.push(c[1] + " " + c[0]); x.cases[c[0]] = (x.cases[c[0]] || 0) + c[1]; });   // each case with its own count
     });
     var lines = {}, list = [];
     function add(rows, f) {
@@ -589,6 +609,9 @@ var L = (function () {
     var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" }), offalLine({ c: "VLIV", pcs: 2, kg: 1.5, std: 0.82 })]);
     eq("offal totals are per product only (no combined figure)", [Object.keys(tot).sort().join(), tot.list.length, tot.items.VLIV.kg, tot.items.VLIV.pcs, tot.items.SBIL.u, tot.items.SBIL.kg], ["items,list,n", 2, 10, 8, "L", 0.3]);
     eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
+    eq("rejection cases: several, each counted, Other typed", rcClean([["Sick / fever", 2], ["Other: foot rot", 1], ["sick / fever", 1]], 4).rc, [["Sick / fever", 3], ["Other: foot rot", 1]]);
+    eq("rejection cases must add up", !!rcClean([["Emaciated", 1]], 2).err, true); eq("Pregnant is no longer a case", !!rcClean([["Pregnant", 1]], 1).err, true);
+    eq("Other needs text", !!rcClean([["Other", 1]], 1).err, true); eq("old line reads as one case", rcOf({ rj: 2, why: "Pregnant" }), [["Pregnant", 2]]);
     eq("audit diff", diffRows([{ ic: "A", q: 1 }], [{ ic: "A", q: 2 }]), [["A", "q", 1, 2]]);
     var pk = packLine({ c: "BEEF-EXP", n: 3, it: { "STK-L": 25, PSH: 20 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" });
     eq("packing: one result per item", pk.items.map(function (x) { return [x.i, x.std, x.used, x.vr]; }), [["STK-L", 24, 25, 1], ["PSH", 20.4, 20, -0.4]]);
@@ -731,7 +754,7 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts,
@@ -757,7 +780,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.1";
+var VERSION = "22.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -810,7 +833,7 @@ function migrate_() {
   pack22_();
   masters_();
   var us = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users");
-  if (us && us.getLastRow() > 1) roles20_(us);
+  if (us && us.getLastRow() > 1) { roles20_(us); roles23_(us); }
   var tr = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
   if (tr.indexOf("remindTick") < 0) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
@@ -891,7 +914,7 @@ function setup() {
     });
     us.getRange(2, 1, rows.length, 8).setValues(rows);
     setSetting_("v20roles", now_());
-  } else roles20_(us);
+  } else { roles20_(us); roles23_(us); }
   var yn = SpreadsheetApp.newDataValidation().requireValueInList(["yes", "no"], true).build();
   us.getRange("F2:H200").setDataValidation(yn);
   us.setColumnWidths(1, 8, 130);
@@ -1191,7 +1214,7 @@ function cusMerge_(from, into, why, user) {
     rows.forEach(function (r) {
       if (r && r.cu === from) { r = JSON.parse(JSON.stringify(r)); r.cu = into; moved++; }
       var key = [r.ic, r.ch || "", r.cu || ""].join("|");
-      if (r.ic && idx[key] !== undefined) { var t = out[idx[key]]; ["q", "rj"].forEach(function (f) { if (typeof r[f] === "number") t[f] = (t[f] || 0) + r[f]; }); if (r.why && t.why !== r.why) t.why = [t.why, r.why].filter(Boolean).join("; "); }
+      if (r.ic && idx[key] !== undefined) { var t = out[idx[key]]; if ((r.rc || t.rc) && r.rj) { t.rc = L.rcOf(t).concat(L.rcOf(r)); t.why = L.rcText(t.rc); r = Object.assign({}, r, { why: "" }); } ["q", "rj"].forEach(function (f) { if (typeof r[f] === "number") t[f] = (t[f] || 0) + r[f]; }); if (r.why && t.why !== r.why) t.why = [t.why, r.why].filter(Boolean).join("; "); }
       else { idx[key] = out.length; out.push(r); }
     });
     var d = iso_(v[i][1]), prev = sh.getRange(i + 1, 1, 1, 5).getValues()[0];
@@ -1321,6 +1344,19 @@ function master_(q, user) {
 
 // v20: the new responsibilities, set once by setup. Only the Forms cell of these five people changes (and Sinidu's role
 // title); anyone missing is added. Every other user stays exactly as they are.
+// Dec 2026 (Tadele): Dr. Gebeyehu enters Ante Mortem only. Applied once (Settings "v23roles"): Forms = am, not admin.
+// After that the Users sheet is the place to change it again.
+function roles23_(us) {
+  if (settingsRaw_("v23roles")) return;
+  var v = us.getDataRange().getValues(), done = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!/gebeyehu/i.test(String(v[i][0]) + " " + String(v[i][1]))) continue;
+    if (String(v[i][4]).trim().toLowerCase() !== "am") { done.push(String(v[i][1]) + ": forms " + (String(v[i][4]).trim() || "none") + " \u2192 am"); us.getRange(i + 1, 5).setValue("am"); }
+    if (yes_(v[i][6])) { done.push(String(v[i][1]) + ": admin \u2192 no"); us.getRange(i + 1, 7).setValue("no"); }
+  }
+  done.forEach(function (d) { log_("setup", "Role changed (v23)", "", "", d); });
+  setSetting_("v23roles", now_());
+}
 function roles20_(us) {
   if (settingsRaw_("v20roles")) return;
   var want = [[/getamesay/i, "lv", null, ["getamesay", "Getamesay", "Livestock Availability"]],

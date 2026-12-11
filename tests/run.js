@@ -184,6 +184,30 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
     sha(fs.readFileSync(path.join(ROOT, "icon-192.png"))) === "1e5886a659eb471ec29d4bb21ce8f3a8131908c9738b96663ee0b2e34ce0b14d" && sha(fs.readFileSync(path.join(ROOT, "icon-512.png"))) === "58b5cfd3543332b3627ca76eab4042df85811af79c37d77a80493769aa9513a9");
 }
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
+{
+  // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server
+  const s5 = { sheets: JSON.parse(JSON.stringify(st.sheets)), now: st.now };
+  Object.keys(s5.sheets).forEach(n => Object.setPrototypeOf(s5.sheets[n], Object.getPrototypeOf(st.sheets[n])));
+  s5.sheets.Users.data.forEach(r => { if (r[0] === "gebeyehu") { r[4] = "all"; r[6] = "yes"; } });
+  s5.sheets.Settings.data = s5.sheets.Settings.data.filter(r => r[0] !== "v23roles" && r[0] !== "setupv");
+  const c5 = (o, u) => JSON.parse(makeEnv(CODE, s5).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "gebeyehu", pin: "1234" }, o)) } }).s);
+  const g = c5({ a: "ctx" }).ctx;
+  ok("Dr. Gebeyehu sees only Ante Mortem", g && JSON.stringify(g.k) === '["am"]' && !g.su, g && [g.k, g.su]);
+  ok("Dr. Gebeyehu cannot save another form (server)", !c5({ a: "save", k: "lv", d: y, rows: [{ ic: "LA-OWN-GOT", q: 5 }] }).ok && !c5({ a: "save", k: "prod", d, rows: [{ ic: "PR-OWN-VEAL", ch: "FC", q: 1 }] }).ok);
+  ok("the role change is applied once and logged", s5.sheets.Settings.data.some(r => r[0] === "v23roles") && s5.sheets.Log.data.some(r => /Role changed \(v23\)/.test(r[2])));
+  // rejection cases: several at once, each counted, Other typed, no Pregnant
+  const sv1 = c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 4, rc: [["Sick / fever", 2], ["Other: foot rot", 1], ["Emaciated", 1]] }] });
+  ok("am: several cases saved with their counts", sv1.ok, sv1.error);
+  const doc = c5({ a: "export", d1: d, d2: d }, "tadele").docs["am|" + d].rows.find(r => r.ic === "AM-OWN-SHG");
+  ok("am: cases stored per case and readable as text", doc && JSON.stringify(doc.rc) === '[["Sick / fever",2],["Other: foot rot",1],["Emaciated",1]]' && /Other: foot rot 1/.test(doc.why), doc);
+  ok("am: cases must add up to the rejected heads", !c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 4, rc: [["Sick / fever", 2]] }] }).ok);
+  ok("am: Pregnant is no longer accepted as a case", !c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 1, rc: [["Pregnant", 1]] }] }).ok && L.REASONS.indexOf("Pregnant") < 0);
+  ok("am: Other must be typed", !c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 1, rc: [["Other: ", 1]] }] }).ok);
+  ok("am: an old line (one reason) still reads, also Pregnant", JSON.stringify(L.rcOf({ rj: 3, why: "Pregnant" })) === '[["Pregnant",3]]');
+  const pl = L.plan(d, (k, x) => { const m = c5({ a: "export", d1: d, d2: d }, "tadele").docs[k + "|" + x]; return m ? m.rows : null; });
+  const hd = pl.heads.find(h => h.cases && h.cases["Other: foot rot"]);
+  ok("am: reports count heads per case", hd && hd.cases["Sick / fever"] === 2 && hd.cases.Emaciated === 1, hd && hd.cases);
+}
 // Correction 3: online updates, offal per item, private briefings
 {
   const av2 = (html.match(/var APP_VERSION = "([^"]+)"/) || [])[1];
