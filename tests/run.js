@@ -13,7 +13,7 @@ ok("L module identical in index.html and Code.gs", blk(html) && blk(html) === bl
 (html.match(/<script>([\s\S]*?)<\/script>/g) || []).forEach((s, i) => { try { new Function(s.replace(/^<script>|<\/script>$/g, "")); ok("script " + i + " parses", true); } catch (e) { ok("script " + i + " parses", false, String(e)); } });
 // 3. Versions match
 const av = (html.match(/var APP_VERSION = "([^"]+)"/) || [])[1], sv = (gs.match(/^var VERSION = "([^"]+)"/m) || [])[1];
-ok("app and server version match", av && av === sv, [av, sv]);
+ok("app and server version match (a 3rd number is an app-only fix)", av && sv && av.split(".").slice(0, 2).join(".") === sv, [av, sv]);
 // 4. Known answers (rounding like Excel, offal standard v2, units, lots, audit)
 const L = new Function(blk(html) + ";return L")();
 L.selfTest().forEach(t => ok("selfTest: " + t[0], t[1], { got: t[2], want: t[3] }));
@@ -265,7 +265,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("brief: admin changes who sees it", ch.ok && call({ a: "ctx" }, "robel").ctx.brief === true && call({ a: "ctx" }, "henok").ctx.brief === false);
   call({ a: "adminBriefUsers", users: "tadele, henok" });
   ok("brief: back to Tadele and Dr. Henok", call({ a: "ctx" }, "henok").ctx.brief === true && call({ a: "ctx" }, "robel").ctx.brief === false);
-  ok("brief: the app shows it only when the server says so", /if \(!X \|\| !X\.brief\) return "";/.test(html) && /X\.brief \? row\("briefd"/.test(html));
+  ok("brief: the app shows it only to people the server allows (or Tadele / Dr. Henok while the server is older)", /if \(!canBrief\(\)\) return "";/.test(html) && /canBrief\(\) \? row\("briefd"/.test(html) && /X\.brief \|\| \(oldSrv\(\) && X\.xl && BRIEF_OLD\.indexOf/.test(html) && /var BRIEF_OLD = \["tadele", "henok"\];/.test(html));
 }
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

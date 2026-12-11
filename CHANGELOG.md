@@ -1,5 +1,11 @@
 # Changelog
 
+## 22.1.1: briefings before the server step (11 Dec 2026)
+- Tadele and Dr. Henok see the daily and weekly briefings even while the server is still on 22.0: the app builds them
+  from the report data they can already open. Data quality and change requests are added once the server is on 22.1,
+  and from then on the server checks who may open them.
+- The Admin sees a "Server update needed (once)" banner on Today while the server is older than the app.
+
 ## 22.1: Online updates, offal per item, private briefings (11 Dec 2026)
 
 ### Online updates (no download, no reinstall)
