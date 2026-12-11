@@ -176,6 +176,14 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 1
+
+- **Offal standard v2** from the plant's "Standard vs Actual" sheet: 22 parts for Special Beef FC, Shoat and Veal, each with a standard per animal and a unit (kg, litre or pieces). Standards are versioned: every saved line keeps the standard and version it was judged against (`offal_entry` columns `unit`, `standard_version`), so past days do not change. Setup applies v2 once (Settings key `offalstd`) and logs each old → new value.
+- Excel Offal Yield sheet shows the standard used, and lists litre/piece products in a separate table outside the kg totals.
+- **Service customers** replaced by the agreed list of 16 (Settings key `v21cust`): matching names renamed with the same code, new ones added, all others switched off (never deleted). Customers now hold contact person, phone, email, address and notes; Admin can filter Active / Switched off / All.
+- Dr. Robel's profile photo.
+- After updating Code.gs: paste it, run `setup`, then Deploy > New version.
+
 ## Version 20 (December 2026), phase 1
 
 - **Add products and species from the app.** Production and Reservation have "+ Add product" (name, kg or pieces, cattle or goat & sheep); Livestock Availability has "+ Add species". The new item appears in every form, report and Excel export, for Own, Export and Service. Codes are made automatically and never change, so history stays linked. Duplicate names are refused.

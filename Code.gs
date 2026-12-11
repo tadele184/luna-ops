@@ -485,10 +485,26 @@ var L = (function () {
   // standard or add a product in the offal_master sheet; each saved line keeps the standard it was judged against.
   // src = the production items whose pieces suggest the number of pieces (Own and Export, not Service).
   // code, product, animal, standard kg per piece, src, active
+  // v21: STANDARD v2 = the plant's "Standard Vs Actual" sheet (Dec 2026): standard quantity per animal slaughtered, in
+  // KG, L (bile) or ST (shoat tripe, counted). The single source of truth. Every saved line keeps the standard and the
+  // version it was judged against, so history is never recomputed. v1 (Dec 2026, per piece) is kept for old records.
+  // code, product, animal, standard per animal, src, active, unit, standard version
+  var OFFAL_STD = "v2";
   var OFFAL_ROWS = [
-    ["VTRM", "Veal trim meat", "Veal", 0.84, "VEAL", "Y"], ["VLIV", "Veal liver", "Veal", 0.82, "VEAL", "Y"], ["VHRT", "Veal heart", "Veal", 0.8, "VEAL", "Y"],
-    ["GLIV", "Goat liver", "Goat", 1.61, "LGOT+MUTN", "Y"], ["GHRT", "Goat heart", "Goat", 1.12, "LGOT+MUTN", "Y"]
+    ["BKID", "Beef Kidney", "Special Beef Bull FC", 0.7650958904109588, "SBFC", "Y", "KG", "v2"], ["BHRT", "Beef Heart", "Special Beef Bull FC", 1.360586301369863, "SBFC", "Y", "KG", "v2"],
+    ["BTNG", "Beef Tongue", "Special Beef Bull FC", 0.9836931506849316, "SBFC", "Y", "KG", "v2"], ["BLIV", "Beef Liver", "Special Beef Bull FC", 3.2186616438356164, "SBFC", "Y", "KG", "v2"],
+    ["BTRM", "Beef Trim Meat", "Special Beef Bull FC", 0.7839424657534246, "SBFC", "Y", "KG", "v2"], ["BTAL", "Beef Tallow", "Special Beef Bull FC", 4.420956164383562, "SBFC", "Y", "KG", "v2"],
+    ["BBIL", "Beef Bile", "Special Beef Bull FC", 0.5276520547945205, "SBFC", "Y", "L", "v2"], ["CTRP", "Cattle Tripe", "Special Beef Bull FC", 8.404716438356164, "SBFC", "Y", "KG", "v2"],
+    ["SKID", "Shoat Kidney", "Goat", 0.058113621262458476, "LGOT+MUTN", "Y", "KG", "v2"], ["GHRT", "Shoat Heart", "Goat", 0.06125980066445182, "LGOT+MUTN", "Y", "KG", "v2"],
+    ["STNG", "Shoat Tongue", "Goat", 0.04626893687707641, "LGOT+MUTN", "Y", "KG", "v2"], ["GLIV", "Shoat Liver", "Goat", 0.1850747508305648, "LGOT+MUTN", "Y", "KG", "v2"],
+    ["STRP", "Shoat Tripe", "Goat", 1, "LGOT+MUTN", "Y", "ST", "v2"], ["STAL", "Shoat Tallow", "Goat", 0.05052524916943522, "LGOT+MUTN", "Y", "KG", "v2"],
+    ["SBIL", "Shoat Bile", "Goat", 0.0018509966777408638, "LGOT+MUTN", "Y", "L", "v2"], ["STRM", "Shoat Trim Meat", "Goat", 0.012400332225913621, "LGOT+MUTN", "Y", "KG", "v2"],
+    ["VKID", "Veal Kidney", "Veal", 0.3384700934579439, "VEAL", "Y", "KG", "v2"], ["VHRT", "Veal Heart", "Veal", 0.49111355140186913, "VEAL", "Y", "KG", "v2"],
+    ["VTNG", "Veal Tongue", "Veal", 0.37829018691588784, "VEAL", "Y", "KG", "v2"], ["VLIV", "Veal Liver", "Veal", 1.5131602803738318, "VEAL", "Y", "KG", "v2"],
+    ["VTAL", "Veal Tallow", "Veal", 2.840493457943925, "VEAL", "Y", "KG", "v2"], ["VTRM", "Veal Trim Meat", "Veal", 0.45387429906542054, "VEAL", "Y", "KG", "v2"]
   ];
+  var OFFAL_V1 = { VTRM: 0.84, VLIV: 0.82, VHRT: 0.8, GLIV: 1.61, GHRT: 1.12 };   // the v1 standards (per piece), for the record
+  var UNITS = { KG: "kg", L: "litre", ST: "pcs" };
   // Packing material per animal, from the Statement of stockinet and polysheet consumption (Production Head). Stockinet is
   // counted in goat-size pieces (one large tailored stockinet = two goat-size pieces); polysheet in metres.
   // code, animal, destination, quarters per animal, stockinet per animal, polysheet m per animal, how it is packed, src, active
@@ -507,7 +523,8 @@ var L = (function () {
     if (Array.isArray(offal) && offal.length) OFFAL_ROWS = offal;
     if (Array.isArray(pack) && pack.length) PACK_ROWS = pack;
     OFFAL = {}; OFFALS = OFFAL_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
-      var o = { c: String(r[0]).trim().toUpperCase(), nm: String(r[1] || r[0]), an: String(r[2] || ""), std: num(r[3], 0), src: String(r[4] || ""), on: String(r[5] || "Y").trim().toUpperCase() !== "N" };
+      var o = { c: String(r[0]).trim().toUpperCase(), nm: String(r[1] || r[0]), an: String(r[2] || ""), std: num(r[3], 0), src: String(r[4] || ""), on: String(r[5] || "Y").trim().toUpperCase() !== "N",
+        u: UNITS[String(r[6] || "").trim().toUpperCase()] ? String(r[6]).trim().toUpperCase() : "KG", v: String(r[7] || "").trim() || "v1" };
       OFFAL[o.c] = o; return o;
     });
     PACK = {}; PACKS = PACK_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
@@ -527,8 +544,9 @@ var L = (function () {
   // One saved offal line, worked out: standard kg, normal kg, difference, yield and status
   function offalLine(r) {
     var o = OFFAL[r.c] || { nm: r.c, an: "" }, std = r.std !== undefined ? r.std : o.std || 0, sk = r2(r.pcs * std), dmg = r.dmg || 0;
+    var u = r.u || (r.sv ? o.u : "KG") || "KG", sv = r.sv || "v1";      // lines saved before v21 are kg, standard v1
     var y = sk > 0 ? r.kg / sk : null;
-    return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, st: grade(y), rm: r.rm || "" };
+    return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, st: grade(y), rm: r.rm || "", u: u, sv: sv };
   }
   function packLine(r) {
     var o = PACK[r.c] || { nm: r.c, an: r.c, dst: "" }, spa = r.spa !== undefined ? r.spa : o.spa || 0, ppa = r.ppa !== undefined ? r.ppa : o.ppa || 0, qpa = r.qpa !== undefined ? r.qpa : o.qpa || 0;
@@ -537,8 +555,8 @@ var L = (function () {
   }
   // totals of several lines (any days)
   function offalTot(lines) {
-    var t = { pcs: 0, sk: 0, kg: 0, dmg: 0 };
-    lines.forEach(function (x) { t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; });
+    var t = { pcs: 0, sk: 0, kg: 0, dmg: 0, other: 0 };
+    lines.forEach(function (x) { if (x.u && x.u !== "KG") { t.other++; return; } t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; });   // only kg lines add up to kg
     t.sk = r2(t.sk); t.kg = r2(t.kg); t.dmg = r2(t.dmg); t.nor = r2(t.kg - t.dmg); t.dif = r2(t.kg - t.sk); t.y = t.sk > 0 ? t.kg / t.sk : null; t.st = grade(t.y);
     return t;
   }
@@ -573,13 +591,14 @@ var L = (function () {
       if (offal) {
         var pcs = int_(z(r.pcs), 0, 100000), kg = num_(z(r.kg), 0, 1e6), dmg = num_(z(r.dmg), 0, 1e6);
         if (pcs === null) return bad(m.nm + ": pieces must be a whole number.");
-        if (kg === null || dmg === null) return bad(m.nm + ": kg must be a number.");
+        var un = UNITS[m.u] || "kg";
+        if (kg === null || dmg === null) return bad(m.nm + ": the quantity (" + un + ") must be a number.");
         if (!kg && !dmg) continue;               // pieces alone (filled in from production) are not a weighing
         if (!m.on) return bad(m.nm + " is no longer in use.");
-        if (kg && !pcs) return bad(m.nm + ": enter the number of pieces.");
-        if (dmg > kg) return bad(m.nm + ": damage (" + dmg + " kg) cannot be more than the actual kg (" + kg + ").");
-        var x = { c: c, pcs: pcs, kg: r2(kg), dmg: r2(dmg), std: m.std, rm: rm }, L1 = offalLine(x);
-        if (L1.y !== null && L1.y > 2.5) warn.push(m.nm + ": " + n1(kg) + " kg is " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " kg. Check the pieces and the kg.");
+        if (kg && !pcs) return bad(m.nm + ": enter the number of animals.");
+        if (dmg > kg) return bad(m.nm + ": damage (" + dmg + " " + un + ") cannot be more than the actual (" + kg + " " + un + ").");
+        var x = { c: c, pcs: pcs, kg: r2(kg), dmg: r2(dmg), std: m.std, rm: rm, u: m.u, sv: m.v }, L1 = offalLine(x);
+        if (L1.y !== null && L1.y > 2.5) warn.push(m.nm + ": " + n1(kg) + " " + un + " is " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " " + un + ". Check the animals and the quantity.");
         out.push(x);
       } else {
         var an = int_(z(r.n), 0, 100000), sk = int_(z(r.sk), 0, 1000000), ps = num_(z(r.ps), 0, 1e6);
@@ -599,7 +618,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, OFFAL_STD: OFFAL_STD, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
@@ -625,7 +644,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "20.0";
+var VERSION = "21.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -633,12 +652,12 @@ var HEAD = {
   History: ["Form", "Date", "Data", "Saved by", "Saved at", "Replaced at"],
   daily_entry: ["entry_date", "item_code", "channel_code", "customer_code", "qty", "remarks", "entered_by", "created_at", "updated_at"],
   stock_entry: ["entry_date", "product", "line", "pcs", "kg", "entered_by", "updated_at"],
-  offal_entry: ["entry_date", "code", "product", "animal", "pcs", "std_kg_per_pc", "std_kg", "actual_kg", "damage_kg", "normal_kg", "difference_kg", "yield", "status", "remarks", "entered_by", "updated_at"],
+  offal_entry: ["entry_date", "code", "product", "animal", "pcs", "std_kg_per_pc", "std_kg", "actual_kg", "damage_kg", "normal_kg", "difference_kg", "yield", "status", "remarks", "entered_by", "updated_at", "unit", "standard_version"],
   pack_entry: ["entry_date", "code", "animal", "destination", "animals", "quarters", "std_stockinet", "used_stockinet", "stockinet_diff", "std_polysheet_m", "used_polysheet_m", "polysheet_diff_m", "status", "remarks", "entered_by", "updated_at"],
-  offal_master: ["code", "product", "animal", "std_kg_per_pc", "pieces_from_production", "active"],
+  offal_master: ["code", "product", "animal", "std_kg_per_pc", "pieces_from_production", "active", "unit", "standard_version"],
   pack_master: ["code", "animal", "destination", "quarters_per_animal", "stockinet_per_animal", "polysheet_m_per_animal", "how_it_is_packed", "animals_from_production", "active"],
   item_master: ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active", "species_group"],
-  customer_master: ["customer_code", "customer_name", "phone", "active"],
+  customer_master: ["customer_code", "customer_name", "phone", "active", "contact_person", "email", "address", "notes"],
   lookups: ["stage_code", "stage_name", "segment_code", "segment_name", "channel_code", "channel_name", "uom", "yes_no"],
   Log: ["At", "By", "Action", "Form", "Date", "Note"],
   Settings: ["Key", "Value"],
@@ -646,7 +665,7 @@ var HEAD = {
   Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"],
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"]
 };
-var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 4, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 8, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -663,6 +682,9 @@ var DEFAULT_USERS = [
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ["Users", "Data", "History", "daily_entry", "stock_entry", "offal_entry", "pack_entry", "Log", "Settings", "Messages", "Push"].forEach(function (n) { sheet_(n); });
+  heads_();                                       // v21: new columns, offal standard v2, the new customer list
+  offalStd21_();
+  customers21_();
   masters_();
   var us = ss.getSheetByName("Users");
   if (us.getRange(1, 9).getValues()[0][0] !== "Email") us.getRange(1, 9).setValue("Email");
@@ -790,9 +812,64 @@ function itemRows_() {
 }
 function cusRows_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("customer_master"); if (!sh || sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().map(function (r) {
-    return [String(r[0]).trim(), String(r[1]).trim(), String(r[2] == null ? "" : r[2]).trim(), String(r[3]).trim().toUpperCase() === "N" ? "N" : "Y"];
+  var w = Math.max(4, Math.min(8, sh.getLastColumn()));
+  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(function (r) {
+    var t = function (i) { return String(r[i] == null ? "" : r[i]).trim(); };
+    return [t(0), t(1), t(2), t(3).toUpperCase() === "N" ? "N" : "Y", t(4), t(5), t(6), t(7)];
   }).filter(function (r) { return r[0] && r[1]; });
+}
+// v21: the header row of every sheet gets the columns added since it was made (data is never moved)
+function heads_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(HEAD).forEach(function (n) {
+    var sh = ss.getSheetByName(n); if (!sh) return;
+    var h = HEAD[n], cur = sh.getRange(1, 1, 1, h.length).getValues()[0];
+    for (var i = 0; i < h.length; i++) if (!String(cur[i] || "").trim()) sh.getRange(1, i + 1).setValue(h[i]).setFontWeight("bold").setBackground("#0B1F3A").setFontColor("#FFFFFF");
+  });
+}
+// v21: offal standard v2 (the plant's Standard vs Actual sheet). Rows of the same code get the v2 standard; the old
+// standard stays on every saved line (and in the Log), so history is not recomputed. Other rows are kept as they are.
+function offalStd21_() {
+  if (settingsRaw_("offalstd") === L.OFFAL_STD) return;
+  var sh = sheet_("offal_master"), v = sh.getDataRange().getValues(), at = {}, n = HEAD.offal_master.length, changed = [];
+  for (var i = 1; i < v.length; i++) at[String(v[i][0]).trim().toUpperCase()] = i + 1;
+  L.OFFAL_ROWS().filter(function (r) { return r[7] === L.OFFAL_STD; }).forEach(function (r) {
+    var row = at[r[0]];
+    if (row) {
+      var old = v[row - 1];
+      if (String(old[7] || "") !== L.OFFAL_STD) changed.push(r[0] + " " + (old[1] || "") + " " + old[3] + " (" + (old[7] || "v1") + ") \u2192 " + r[1] + " " + r[3] + " " + r[6] + " per animal (" + r[7] + ")");
+      sh.getRange(row, 1, 1, n).setValues([r.slice(0, n)]);
+    } else { sh.appendRow(r.slice(0, n)); changed.push(r[0] + " " + r[1] + " added (" + r[7] + ")"); }
+  });
+  changed.forEach(function (c) { log_("setup", "Offal standard " + L.OFFAL_STD, "offal", "", c); });
+  setSetting_("offalstd", L.OFFAL_STD);
+  stdMasters_();
+}
+// v21: the service customer list chosen by Tadele. Matching customers are renamed (their code and history stay), new
+// ones are added, the rest are switched off (never deleted). Anything that cannot be matched is written to the Log.
+var CUS21 = [["YABU", "YABU TRADING"], ["", "MUHAMMED HUSSINE ADEM"], ["", "MIRRA IMPORT & EXPORT"], ["HOMESIDE", "HOMESIDE TRADING"], ["BBM", "BBM TRADING"],
+  ["BILASOT", "BILASOT TRADING"], ["", "ISMAEL ZENINU"], ["GETACHEW", "GETACHEW TESFAYE"], ["AL HALAL", "HALLALE"], ["", "FORTUNE IMPORT AND EXPORT"], ["", "RNR TRADING"],
+  ["HABTAMU DEMBEL", "HABTAMU DENBEL"], ["", "NAHOME MULUGETA"], ["", "DIRE LIVESTOCK"], ["", "DEDAL TRADING"], ["", "SELAMAWIT LEMA"]];
+function customers21_() {
+  if (settingsRaw_("v21cust")) return;
+  var sh = sheet_("customer_master"), list = cusRows_(), rowOf = {}, keep = {}, notes = [];
+  var v = sh.getDataRange().getValues(); for (var i = 1; i < v.length; i++) rowOf[String(v[i][0]).trim()] = i + 1;
+  var byName = function (nm) { return list.filter(function (c) { return normName_(c[1]) === normName_(nm); })[0]; };
+  var next = list.reduce(function (m, c) { return Math.max(m, Number(String(c[0]).replace(/\D/g, "")) || 0); }, 0);
+  CUS21.forEach(function (p) {
+    var hit = byName(p[1]) || (p[0] ? byName(p[0]) || list.filter(function (c) { return !keep[c[0]] && normName_(c[1]).indexOf(normName_(p[0])) === 0; })[0] : null);
+    if (hit) {
+      keep[hit[0]] = 1;
+      if (hit[1] !== p[1]) { sh.getRange(rowOf[hit[0]], 2).setValue(p[1]); notes.push(hit[0] + ": " + hit[1] + " \u2192 " + p[1]); }
+      if (hit[3] === "N") { sh.getRange(rowOf[hit[0]], 4).setValue("Y"); notes.push(hit[0] + " " + p[1] + " switched on"); }
+    } else {
+      if (p[0]) notes.push("Review: " + p[0] + " was not found, " + p[1] + " added as a new customer");
+      var c = "CUS-" + ("00" + (++next)).slice(-3); sh.appendRow([c, p[1], "", "Y", "", "", "", ""]); keep[c] = 1; notes.push(c + " " + p[1] + " added");
+    }
+  });
+  list.forEach(function (c) { if (!keep[c[0]] && c[3] !== "N") { sh.getRange(rowOf[c[0]], 4).setValue("N"); notes.push(c[0] + " " + c[1] + " switched off (history kept)"); } });
+  notes.forEach(function (n) { log_("setup", "Customer list v21", "", "", n); });
+  setSetting_("v21cust", now_());
 }
 function normName_(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
 
@@ -851,13 +928,16 @@ function master_(q, user) {
     } else if (q.a === "masterCustomer") {             // add or edit a service customer
       if (!can(["lv", "am", "order", "prod", "stock"])) return { ok: false, error: "Only the data entry team or the admin can change customers." };
       var cs = sheet_("customer_master"), list = cusRows_(), c = String(q.c || "").trim(), ph = String(q.ph || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+      var cp = String(q.cp || "").trim().slice(0, 60), em = String(q.em || "").trim().slice(0, 80), ad = String(q.ad || "").trim().slice(0, 120), nt = String(q.nt || "").trim().slice(0, 200);
+      if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return { ok: false, error: "The email address is not valid." };
+      if (ph && ph.replace(/\D/g, "").length < 9) return { ok: false, error: "The phone number is too short." };
       if (nm.length < 2 || nm.length > 50) return { ok: false, error: "Type the customer name (2 to 50 letters)." };
       var same = list.filter(function (x) { return x[0] !== c && normName_(x[1]) === normName_(nm); })[0];
       if (same) return { ok: false, error: "\u201c" + same[1] + "\u201d is already a customer" + (same[3] === "N" ? " (switched off; the admin can switch it on)." : ".") };
       if (!c) {
         var n = list.reduce(function (m, x) { var k = Number(String(x[0]).replace(/\D/g, "")); return Math.max(m, k || 0); }, 0) + 1;
         c = "CUS-" + ("00" + n).slice(-3);
-        cs.getRange(cs.getLastRow() + 1, 1, 1, 4).setValues([[c, nm.toUpperCase(), ph, "Y"]]);
+        cs.getRange(cs.getLastRow() + 1, 1, 1, 8).setValues([[c, nm.toUpperCase(), ph, "Y", cp, em, ad, nt]]);
         log_(user.nm, "Customer added", "", "", nm.toUpperCase() + " (" + c + ")");
       } else {
         var cv = cs.getDataRange().getValues(), row = 0, old;
@@ -865,6 +945,7 @@ function master_(q, user) {
         if (!row) return { ok: false, error: "Customer not found." };
         if ((q.on === true || q.on === false) && !user.admin) return { ok: false, error: "Only the admin can switch a customer off or on." };
         cs.getRange(row, 2, 1, 2).setValues([[nm.toUpperCase(), ph]]);
+        cs.getRange(row, 5, 1, 4).setValues([[cp, em, ad, nt]]);
         if (q.on === true || q.on === false) cs.getRange(row, 4).setValue(q.on ? "Y" : "N");
         log_(user.nm, "Customer changed", "", "", String(old[1]) + (String(old[1]) !== nm.toUpperCase() ? " \u2192 " + nm.toUpperCase() : "") + (ph !== String(old[2] || "") ? ", phone " + (ph || "removed") : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
       }
@@ -1112,7 +1193,7 @@ function writeOffal_(k, d, rows, by, at) {
   var name = k + "_entry", sh = sheet_(name), n = HEAD[name].length, last = sh.getLastRow();
   var keep = (last > 1 ? sh.getRange(2, 1, last - 1, n).getValues() : []).filter(function (r) { return iso_(r[0]) !== d; }).map(function (r) { r[0] = iso_(r[0]); return r; });
   rows.forEach(function (r) {
-    if (k === "offal") { var x = L.offalLine(r); keep.push([d, r.c, x.nm, x.an, r.pcs, r.std, "", r.kg, r.dmg, "", "", "", "", r.rm || "", by, at]); }
+    if (k === "offal") { var x = L.offalLine(r); keep.push([d, r.c, x.nm, x.an, r.pcs, r.std, "", r.kg, r.dmg, "", "", "", "", r.rm || "", by, at, x.u, x.sv]); }
     else { var y = L.packLine(r); keep.push([d, r.c, y.an, y.dst, r.n, y.q, y.ss, r.sk, "", y.sp, r.ps, "", "", r.rm || "", by, at]); }
   });
   keep.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
