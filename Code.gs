@@ -162,10 +162,12 @@ var L = (function () {
 
   // ---------------------------------------------------------------- numbers and text
   function n(x) { return x ? Math.round(x).toLocaleString("en-US") : "-"; }
-  function n1(x) { return x ? (Math.round(x * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "-"; }
+  // v21: exact decimal rounding, half away from zero, the same as Excel's ROUND (1.005 -> 1.01, 2.675 -> 2.68, -0.25 -> -0.3)
+  function rnd(x, dp) { x = +x || 0; var p = Math.pow(10, dp || 0), m = Math.round(Number((Math.abs(x) * p).toPrecision(15))); return (x < 0 ? -m : m) / p || 0; }
+  function n1(x) { return x ? rnd(x, 1).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "-"; }
   function nu(x, u) { return u === "KG" ? n1(x) : n(x); }
   function pct(x) { return Math.round(x * 100) + "%"; }
-  function r1(x) { return Math.round((x || 0) * 10) / 10; }
+  function r1(x) { return rnd(x, 1); }
   function int_(v, lo, hi) {
     if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
     var f = Number(v);
@@ -176,7 +178,7 @@ var L = (function () {
     if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
     var f = Number(v);
     if (!isFinite(f) || f < lo || f > hi) return null;
-    return Math.round(f * 10) / 10;
+    return rnd(f, 1);
   }
   function qty(v, u, lo) { var z = v === "" || v == null ? 0 : v; return u === "KG" ? num_(z, lo || 0, 1e7) : int_(z, lo || 0, 100000); }
   function txt(v, max) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max || 80); }
@@ -533,7 +535,41 @@ var L = (function () {
     });
   }
   setMasters();
-  function r2(x) { return Math.round((x || 0) * 100) / 100; }
+  function r2(x) { return rnd(x, 2); }
+  // v21 audit: what changed between two saves of a form, line by line: [[line, field, old, new], ...]
+  var KEYF = ["ic", "c", "cu", "ch", "sg", "g", "p"];
+  function rowKey(r) { return KEYF.filter(function (f) { return r[f] !== undefined && r[f] !== ""; }).map(function (f) { return r[f]; }).join(" / ") || "line"; }
+  function diffRows(a, b) {
+    var A = {}, B = {}, out = [], keys = [];
+    (a || []).forEach(function (r) { var k = rowKey(r); A[k] = r; if (keys.indexOf(k) < 0) keys.push(k); });
+    (b || []).forEach(function (r) { var k = rowKey(r); B[k] = r; if (keys.indexOf(k) < 0) keys.push(k); });
+    keys.forEach(function (k) {
+      if (!B[k]) return out.push([k, "line", "entered", "removed"]);
+      if (!A[k]) return out.push([k, "line", "", "added"]);
+      var x = A[k], y = B[k], fs = [];
+      Object.keys(x).concat(Object.keys(y)).forEach(function (f) { if (KEYF.indexOf(f) < 0 && fs.indexOf(f) < 0) fs.push(f); });
+      fs.forEach(function (f) {
+        var o = x[f] === undefined ? "" : x[f], v = y[f] === undefined ? "" : y[f];
+        if (String(o) !== String(v) && !(Number(o) === Number(v) && o !== "" && v !== "")) out.push([k, f, o, v]);
+      });
+    });
+    return out;
+  }
+  // v21: known answers that must always hold. Run by the automatic tests (CI) and from Diagnostics on the phone.
+  function selfTest() {
+    var t = [], eq = function (nm, got, want) { t.push([nm, JSON.stringify(got) === JSON.stringify(want), got, want]); };
+    eq("round 1.005 to 2 dp (Excel 1.01)", rnd(1.005, 2), 1.01); eq("round 2.675 to 2 dp", rnd(2.675, 2), 2.68); eq("round -0.25 to 1 dp", rnd(-0.25, 1), -0.3);
+    eq("round 0.1+0.2", rnd(0.1 + 0.2, 2), 0.3); eq("round 1234.5649 to 2 dp", rnd(1234.5649, 2), 1234.56); eq("round 0", rnd(0, 2), 0);
+    var o = OFFAL.VLIV, ln = offalLine({ c: "VLIV", pcs: 6, kg: 8.5, dmg: 0.5, std: o ? o.std : 1.5131602803738318, u: "KG", sv: "v2" });
+    eq("offal standard kg = ROUND(animals x std, 2)", ln.sk, rnd(6 * (o ? o.std : 1.5131602803738318), 2)); eq("offal normal = actual - damage", ln.nor, 8); eq("offal difference", ln.dif, rnd(8.5 - ln.sk, 2));
+    eq("offal yield grade", grade(0.9361), "Good"); eq("grade 100%", grade(1), "Excellent"); eq("grade 74.9%", grade(0.749), "Poor");
+    var old = offalLine({ c: "VLIV", pcs: 6, kg: 8, std: 0.82 }); eq("history keeps its v1 standard", [old.std, old.sv, old.u], [0.82, "v1", "KG"]);
+    var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" })]); eq("litres stay out of the kg totals", [tot.kg, tot.other], [8.5, 1]);
+    eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
+    eq("audit diff", diffRows([{ ic: "A", q: 1 }], [{ ic: "A", q: 2 }]), [["A", "q", 1, 2]]);
+    eq("audit diff, line removed and added", diffRows([{ ic: "A", q: 1 }], [{ ic: "B", q: 1 }]), [["A", "line", "entered", "removed"], ["B", "line", "", "added"]]);
+    return t;
+  }
   function grade(y) { if (y === null || y === undefined) return ""; for (var i = 0; i < GRADES.length; i++) if (y >= GRADES[i][0] - 1e-9) return GRADES[i][1]; return "Poor"; }
   // packing status: over use when the stockinet or the polysheet is more than 5% above its standard, below standard when under
   function packGrade(v, vp) {
@@ -599,6 +635,7 @@ var L = (function () {
         if (dmg > kg) return bad(m.nm + ": damage (" + dmg + " " + un + ") cannot be more than the actual (" + kg + " " + un + ").");
         var x = { c: c, pcs: pcs, kg: r2(kg), dmg: r2(dmg), std: m.std, rm: rm, u: m.u, sv: m.v }, L1 = offalLine(x);
         if (L1.y !== null && L1.y > 2.5) warn.push(m.nm + ": " + n1(kg) + " " + un + " is " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " " + un + ". Check the animals and the quantity.");
+        else if (L1.y !== null && kg > 0 && L1.y < 0.5) warn.push(m.nm + ": " + n1(kg) + " " + un + " is only " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " " + un + ". Check the animals and the quantity.");
         out.push(x);
       } else {
         var an = int_(z(r.n), 0, 100000), sk = int_(z(r.sk), 0, 1000000), ps = num_(z(r.ps), 0, 1e6);
@@ -618,7 +655,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, OFFAL_STD: OFFAL_STD, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
@@ -644,7 +681,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "21.1";
+var VERSION = "21.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -663,9 +700,10 @@ var HEAD = {
   Settings: ["Key", "Value"],
   Push: ["Username", "Channel key (do not share)"],
   Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"],
-  Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"]
+  Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
+  Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"]
 };
-var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 8, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 8, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -1142,6 +1180,9 @@ function save_(q, user) {
       var off = activeMaster_(), gone = c.rows.filter(function (r) { return off[r.ic] || (r.cu && off[r.cu]); })[0];
       if (gone) return { ok: false, error: (off[gone.ic] ? L.ITEM[gone.ic].nm : L.cuName(gone.cu)) + " is switched off (active = N) in the master sheet." };
     }
+    // v21: with the "reasons" switch on, a save with warnings needs a reason (entries sent later from the outbox are kept, marked)
+    var why = String(q.why || "").trim().slice(0, 300);
+    if (c.warn.length && !why && flags_().reasons) { if (!q.queued) return { ok: false, needWhy: true, warn: c.warn }; why = "(sent later from the phone, no reason given)"; }
     var sh = sheet_("Data"), at = now_(), old = map[k + "|" + c.d], json = JSON.stringify({ rows: c.rows });
     if (old) {
       var prev = sh.getRange(old.row, 1, 1, 5).getValues()[0];
@@ -1152,7 +1193,8 @@ function save_(q, user) {
     }
     map[k + "|" + c.d] = { rows: c.rows, by: user.nm, at: at };
     writeEntries_(k, c.d, c.rows, user.nm, at);
-    log_(user.nm, old ? "Corrected" : "Saved", k, c.d);
+    var ch = audit_(user.nm, k, c.d, old ? old.rows : null, c.rows, why, c.warn, at);
+    log_(user.nm, old ? "Corrected" : "Saved", k, c.d, (old ? ch + " change" + (ch === 1 ? "" : "s") : "") + (why ? (old ? "; " : "") + "reason: " + why : ""));
     return { ok: true, replaced: !!old, warn: c.warn, ctx: ctx_(user, map) };
   } finally {
     lock.releaseLock();
@@ -1321,7 +1363,8 @@ function admin_(q, user) {
     var lg = sheet_("Log").getDataRange().getValues().slice(1).map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), String(r[3]), iso_(r[4]), String(r[5] || "")]; });
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_() };
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(),
+      audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1370,6 +1413,10 @@ function admin_(q, user) {
       if (!/^\d\d:\d\d$/.test(c.from) || !/^\d\d:\d\d$/.test(c.to) || c.from >= c.to) return { ok: false, error: "Choose the working hours (from before to)." };
       setSetting_("remind", JSON.stringify(c));
       log_(user.nm, c.on ? "Reminders on" : "Reminders off", "", "", c.from + "-" + c.to + ", every " + c.every + " h" + (c.esc ? ", escalate after " + c.esc : ""));
+    } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
+      var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
+      setSetting_("flags", JSON.stringify(fl));
+      log_(user.nm, "Switches", "", "", "reasons for warnings " + (fl.reasons ? "on" : "off"));
     } else if (q.a === "adminApk") {                // v21: in-app updates of the Android app
       var ac = apkCfg_();
       if (q.on != null) ac.on = !!q.on;
@@ -1440,6 +1487,67 @@ function apkSeen_(user, av) {
   if (cur && cur[0] === code) return;
   all[user.nm] = [code, String(p[1] || "").slice(0, 20), now_()];
   try { setSetting_("apkseen", JSON.stringify(all)); } catch (e) { /* not important */ }
+}
+// ---------------------------------------------------------------- v21: switches, audit trail, data quality
+// Settings "flags" = {reasons: a save with warnings needs a reason}. New behaviour stays off until the admin switches it on.
+function flags_() { var f = {}; try { f = JSON.parse(settingsRaw_("flags") || "{}"); } catch (e) { f = {}; } return { reasons: !!f.reasons }; }
+// Every correction is written field by field (old -> new) to the Audit sheet, with the reason when one was given.
+function audit_(by, k, d, oldRows, rows, why, warn, at) {
+  var out = [];
+  if (oldRows) L.diffRows(oldRows, rows).forEach(function (x) { out.push([at, by, L.KINDS[k] || k, d, String(x[0]), String(x[1]), String(x[2]), String(x[3]), why]); });
+  if (why) out.push([at, by, L.KINDS[k] || k, d, "", "warnings", "", (warn || []).join(" | ").slice(0, 1000), why]);
+  if (out.length) { var sh = sheet_("Audit"); sh.getRange(sh.getLastRow() + 1, 1, out.length, 9).setValues(out); }
+  return oldRows ? out.length - (why ? 1 : 0) : 0;
+}
+// Data quality: re-checks the saved data of the last days. Each check is "pass" or an issue (high, medium, low).
+function dq_(map, days) {
+  var t = today_(), get = getter_(map), issues = [], checks = 0, from = L.addDays(t, -(days || 14));
+  var add = function (sev, d, what, msg) { issues.push({ sev: sev, d: d, k: what, msg: msg }); };
+  var KS = ["lv", "am", "order", "prod", "stock", "offal", "pack"];
+  for (var d = from; d <= t; d = L.addDays(d, 1)) {
+    var have = KS.filter(function (k) { return map[k + "|" + d]; });
+    if (!have.length) continue;
+    checks++;
+    var miss = KS.filter(function (k) { return have.indexOf(k) < 0; });
+    if (miss.length && d < t) add("medium", d, "Missing", "Not entered: " + miss.map(function (k) { return L.KINDS[k]; }).join(", ") + ".");
+    (get("offal", d) || []).forEach(function (r) {
+      checks++;
+      var x = L.offalLine(r);
+      if (x.kg > 0 && !x.pcs) add("high", d, "Offal Yield", x.nm + ": " + x.kg + " " + (L.UNITS[x.u] || "kg") + " with no animals.");
+      else if (x.y !== null && x.kg > 0 && (x.y < 0.5 || x.y > 2.5)) add("medium", d, "Offal Yield", x.nm + ": yield " + Math.round(x.y * 100) + "% of the standard (" + x.sv + "). Check the animals and the weight.");
+      if (x.dmg > x.kg) add("high", d, "Offal Yield", x.nm + ": damage is more than the actual quantity.");
+    });
+  }
+  // stock: no balance may go below zero
+  var sd = stockDays_(map);
+  if (sd.length) {
+    var led = L.ledger(sd, get, sd.slice().sort().pop());
+    Object.keys(led.byDay || {}).forEach(function (d) {
+      if (d < from) return;
+      var day = led.byDay[d]; checks++;
+      Object.keys(day).forEach(function (sp) { var x = day[sp]; if (x.bal[0] < 0 || x.bal[1] < -0.05) add("high", d, "Stock", x.nm + ": balance below zero (" + x.bal[0] + " pcs, " + x.bal[1] + " kg)."); });
+    });
+  }
+  // reconciliation: the saved forms and the entry sheets agree
+  var oe = sheet_("offal_entry").getDataRange().getValues().slice(1), cnt = {};
+  oe.forEach(function (r) { var d = iso_(r[0]); if (d >= from) cnt[d] = (cnt[d] || 0) + 1; });
+  Object.keys(map).forEach(function (key) {
+    var p = key.split("|"); if (p[0] !== "offal" || p[1] < from) return;
+    checks++;
+    var n = (map[key].rows || []).length;
+    if ((cnt[p[1]] || 0) !== n) add("high", p[1], "Reconciliation", "Offal Yield: " + n + " lines saved but " + (cnt[p[1]] || 0) + " rows in offal_entry. Save the day again to rewrite them.");
+  });
+  var de = sheet_("daily_entry").getDataRange().getValues().slice(1), seen = {};
+  de.forEach(function (r) {
+    var d = iso_(r[0]); if (d < from) return;
+    var key = d + "|" + r[1] + "|" + r[2] + "|" + r[3];
+    if (seen[key]) add("high", d, "Duplicates", "daily_entry has " + r[1] + (r[3] ? " " + r[3] : "") + " twice for this day.");
+    seen[key] = 1;
+  });
+  checks++;
+  var w = { high: 3, medium: 1, low: 0.5 }, pen = issues.reduce(function (s, x) { return s + w[x.sev]; }, 0);
+  return { from: from, to: t, checks: checks, issues: issues.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }).slice(0, 80), n: issues.length,
+    score: checks ? Math.max(0, Math.round(100 - pen / checks * 100)) : 100, flags: flags_() };
 }
 function settingsRaw_(key) {
   var v = sheet_("Settings").getDataRange().getValues();

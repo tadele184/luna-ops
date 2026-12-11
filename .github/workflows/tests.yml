@@ -1,0 +1,18 @@
+# Automatic tests: run on every upload and pull request. A red cross on the commit means something is wrong; see the log.
+name: Tests
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Calculation, server and save/correct/export tests
+        run: node tests/run.js

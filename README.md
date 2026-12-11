@@ -176,6 +176,15 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 3: accuracy
+
+- **Exact rounding**: one rule everywhere, half away from zero like Excel's ROUND (1.005 → 1.01), so the app, the server and the Excel report agree to the cent.
+- **Audit trail**: every correction is written field by field (old → new) to the new `Audit` sheet; Admin shows the last 40. The Log notes how many fields changed.
+- **Reasons for warnings** (switch in Admin > Data quality, off until switched on): a save that raises warnings asks why before it is kept. Entries sent later from a phone's outbox are kept and marked.
+- **Data quality** (Admin): re-checks the last 14 days: missing forms, offal yields out of range, stock below zero, saved forms vs `offal_entry`, duplicate `daily_entry` rows; gives a score.
+- **Diagnostics** (tap your photo > Diagnostics): versions, standards, outbox, connection and a self-test of the calculations; share it with the admin.
+- **Automatic tests**: `node tests/run.js` (GitHub runs it on every upload, workflow "Tests"). It checks the shared module is identical in both files, the known answers, and setup/save/correct/export on a mock spreadsheet.
+
 ## Version 21 (December 2026), phase 2: the app updates itself
 
 - The Android app checks for a new build when it opens (and every 6 hours). It downloads the APK, checks its SHA-256 against `apk.json` and that it is signed with the same LUNA key, then Android asks for one Install tap (Android always asks this for apps outside the Play Store). Data stays.
