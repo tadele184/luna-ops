@@ -176,6 +176,19 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 19 (December 2026)
+
+- **Offal Yield** form and report: pieces, actual kg and damage kg per offal product (veal trim meat, veal liver, veal
+  heart, goat liver, goat heart). Standard kg = pieces × standard kg per piece; the app shows the difference, the yield
+  and a status (Excellent ≥ 100%, Good ≥ 90%, Fair ≥ 75%, Poor below). Standards live in the `offal_master` sheet.
+- **Packing Material** form and report: stockinet (goat-size pieces) and polysheet (metres) used per animal type and
+  destination, against the standard of the packing statement. Standards live in the `pack_master` sheet.
+- Pieces and animals are filled in from the day's production; each saved line keeps the standard it was judged against.
+- Excel report: new **Offal Yield** and **Packing Material** sheets with formulas (SUMIFS summaries, yield and status
+  formulas, conditional formatting) and native charts.
+- New look: LUNA navy, white and electric blue, with the logo red kept for the brand stripe, alerts and damage.
+- To give someone the new forms, add `offal` and/or `pack` to their Forms cell in the Users sheet.
+
 ## Status
 
 In daily use. Planned next steps are cloud hosting for the bot, so it no longer depends on one computer, and
