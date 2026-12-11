@@ -176,6 +176,11 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 4: LUNA Earth theme
+
+- New default colours: slate, olive, leather tan and rust, with a **dark theme** (tap your photo > Theme: LUNA Earth, Dark, Follow the phone, or Classic for the version 20 colours). The choice is per phone. Logos are unchanged.
+- Text colours meet WCAG AA contrast (4.5:1) in light and dark. Charts follow the theme.
+
 ## Version 21 (December 2026), phase 3: accuracy
 
 - **Exact rounding**: one rule everywhere, half away from zero like Excel's ROUND (1.005 → 1.01), so the app, the server and the Excel report agree to the cent.
