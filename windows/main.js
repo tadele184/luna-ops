@@ -3,8 +3,8 @@
 // The app content updates itself like on the phones; this window also checks for a new Windows build at start.
 const { app, BrowserWindow, Menu, shell, session, dialog, Notification } = require("electron");
 const path = require("path");
-const HOME = "https://tadele184.github.io/luna-ops/";
-const HOST = "tadele184.github.io";
+const HOME = process.env.LUNA_URL || "https://tadele184.github.io/luna-ops/";   // LUNA_URL only for testing
+const HOST = new URL(HOME).host;
 let win = null;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
