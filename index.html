@@ -1183,10 +1183,11 @@ var XL = (function () {
       var sumWs = wb.addWorksheet("Daily Summary", opts());
       // ------------------------------------------------ daily_entry: the LUNA Daily Numbers layout, one row = one number
       var ws = wb.addWorksheet("daily_entry", opts());
-      var cols = ["entry_date", "item_code", "channel_code", "customer_code", "qty", "remarks", "entered_by", "stage", "segment", "item_name", "uom", "customer_name"];
+      var cols = ["entry_date", "item_code", "channel_code", "customer_code", "qty", "remarks", "entered_by", "stage", "segment", "item_name", "uom", "customer_name", "species_group"];
       var first = frame(ws, "Daily entries", "One row = one number (LUNA Daily Numbers data model). Unique key: entry_date + item_code + channel_code + customer_code. Names come from the master sheets (formulas).",
-        cols, [12, 17, 9, 11, 10, 34, 14, 8, 9, 20, 7, 16], d1, d2, logo);
+        cols, [12, 17, 9, 11, 10, 34, 14, 8, 9, 20, 7, 16, 12], d1, d2, logo);
       var R = first, DE = { first: first };
+      var grpOf = function (it) { return it.st === "LA" || it.st === "AM" ? it.g : L.PGROUP[it.p] || ""; };
       var stages = [["lv", L.range(L.addDays(d1, -1), L.addDays(d2, -1))], ["am", days], ["order", days], ["prod", days]];
       var entries = [];
       stages.forEach(function (s) { s[1].forEach(function (d) { var m = meta(s[0], d); (m ? m.rows : []).forEach(function (r) { entries.push([d, r, m.by]); }); }); });
@@ -1205,6 +1206,7 @@ var XL = (function () {
         fx(ws, R, 9, "IFERROR(INDEX(item_master!$D:$D,MATCH(B" + R + ',item_master!$A:$A,0)),"")', it.nm, "@");
         fx(ws, R, 10, "IFERROR(INDEX(item_master!$E:$E,MATCH(B" + R + ',item_master!$A:$A,0)),"")', it.u, "@");
         fx(ws, R, 11, 'IF(D' + R + '="","",IFERROR(INDEX(customer_master!$B:$B,MATCH(D' + R + ',customer_master!$A:$A,0)),"?"))', r.cu ? L.cuName(r.cu) : "", "@");
+        put(ws, R, 12, L.grpName(grpOf(it)), { text: true, left: true });
         [7, 8, 9, 10, 11].forEach(function (c) { ws.getCell(R, c + 1).alignment = { vertical: "middle", horizontal: "left" }; });
         R++;
       });
@@ -1571,14 +1573,98 @@ var XL = (function () {
         ws.pageSetup.printArea = "A1:Q" + (CR2 + 18);
       }
 
+      // ------------------------------------------------ v20: By Species: cattle and goat & sheep never added together
+      ws = wb.addWorksheet("By Species", opts());
+      cols = ["Slaughter day", "Species", "Available hd (day before)", "Passed hd", "Reserved kg", "Reserved pcs", "Produced kg", "Produced pcs", "Produced kg per passed head"];
+      first = frame(ws, "By species", "Cattle and Goat & Sheep are kept apart. Every figure adds up daily_entry by its species_group with SUMIFS. Available = Livestock Availability of the day before.",
+        cols, [14, 19, 13, 11, 12, 12, 12, 12, 14], d1, d2, logo);
+      R = first;
+      var GR = [["CAT", "Cattle"], ["SHG", "Goat & Sheep"]], sv = {};
+      entries.forEach(function (e) {
+        var it = L.ITEM[e[1].ic]; if (!it) return;
+        var d = it.st === "LA" ? L.addDays(e[0], 1) : e[0], key = d + "|" + grpOf(it), o = sv[key] = sv[key] || { av: 0, ok: 0, rk: 0, rp: 0, pk: 0, pp: 0 };
+        var f = it.st === "LA" ? "av" : it.st === "AM" ? "ok" : it.st === "RS" ? (it.u === "KG" ? "rk" : "rp") : (it.u === "KG" ? "pk" : "pp");
+        o[f] = L.r1(o[f] + e[1].q);
+      });
+      var crit = function (st, uom) { return "," + deR("H") + ',"' + st + '",' + deR("M") + ",$B" + R + (uom ? "," + deR("K") + ',"' + uom + '"' : ""); };
+      days.forEach(function (d) {
+        GR.forEach(function (g) {
+          var o = sv[d + "|" + g[0]]; if (!o) return;
+          put(ws, R, 0, dt(d), { fmt: "ddd dd-mmm-yy", left: true });
+          put(ws, R, 1, g[1], { text: true, bold: true, left: true });
+          fx(ws, R, 2, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + "-1" + crit("LA"), o.av);
+          fx(ws, R, 3, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + crit("AM"), o.ok);
+          fx(ws, R, 4, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + crit("RS", "KG"), o.rk, KG);
+          fx(ws, R, 5, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + crit("RS", "PCS"), o.rp);
+          fx(ws, R, 6, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + crit("PR", "KG"), o.pk, KG);
+          fx(ws, R, 7, "SUMIFS(" + deR("E") + "," + deR("A") + ",$A" + R + crit("PR", "PCS"), o.pp);
+          fx(ws, R, 8, 'IF(N(D' + R + ')=0,"",G' + R + "/D" + R + ")", o.ok ? L.r1(o.pk / o.ok) : "", KG);
+          R++;
+        });
+      });
+      if (R === first) none(ws, R, "Nothing entered in this period.");
+      else {
+        var BS = [first, R - 1]; filter(ws, first, R, cols.length); R++;
+        GR.forEach(function (g) {
+          var c0 = ws.getCell(R, 2); c0.value = "Total " + g[1]; style(c0, { bold: true, left: true, border: lineB });
+          var tv = [0, 0, 0, 0, 0, 0]; days.forEach(function (d) { var o = sv[d + "|" + g[0]]; if (o) ["av", "ok", "rk", "rp", "pk", "pp"].forEach(function (f, i) { tv[i] = L.r1(tv[i] + o[f]); }); });
+          ["C", "D", "E", "F", "G", "H"].forEach(function (col, i) { fx(ws, R, i + 2, "SUMIF($B$" + BS[0] + ":$B$" + BS[1] + ',"' + g[1] + '",' + col + "$" + BS[0] + ":" + col + "$" + BS[1] + ")", tv[i], i === 2 || i === 4 ? KG : NUM); ws.getCell(R, i + 3).font = { name: "Arial", size: 10, bold: true, color: argb(INK) }; });
+          fx(ws, R, 8, 'IF(N(D' + R + ')=0,"",G' + R + "/D" + R + ")", tv[1] ? L.r1(tv[4] / tv[1]) : "", KG);
+          R++;
+        });
+      }
+
+      // ------------------------------------------------ v20: Outstanding & Compliance: every form, every day, who is responsible
+      ws = wb.addWorksheet("Outstanding & Compliance", opts());
+      cols = ["Date of the form", "Form", "Responsible", "Status", "Entered by", "Saved at"];
+      first = frame(ws, "Outstanding & compliance", "One row per form and day in the period. Missing = nothing saved for that day. The summary below counts the rows with COUNTIFS.",
+        cols, [14, 22, 28, 11, 16, 17], d1, d2, logo);
+      R = first;
+      var KS = ["lv", "am", "order", "prod", "stock", "offal", "pack"], resp = j.resp || {}, today = j.at ? String(j.at).slice(0, 10) : d2;
+      days.forEach(function (d) {
+        if (d > today) return;
+        KS.forEach(function (k) {
+          var m = meta(k, d);
+          put(ws, R, 0, dt(d), { fmt: "ddd dd-mmm-yy", left: true });
+          put(ws, R, 1, L.KINDS[k], { text: true, left: true, bold: true });
+          put(ws, R, 2, (resp[k] || []).join(", "), { text: true, left: true });
+          put(ws, R, 3, m ? "Done" : "Missing", { text: true, left: true, bold: true });
+          put(ws, R, 4, m ? m.by : "", { text: true, left: true });
+          put(ws, R, 5, m ? String(m.at || "") : "", { text: true, left: true });
+          R++;
+        });
+      });
+      if (R === first) none(ws, R, "No days in this period yet.");
+      else {
+        var OC = [first, R - 1];
+        filter(ws, first, R, cols.length);
+        cf(ws, "D" + first + ":D" + (R - 1), [{ type: "expression", priority: 1, formulae: ['$D' + first + '="Missing"'], style: cfStyle(RED) }]);
+        R += 2;
+        ["Form", "Responsible", "Days", "Done", "Missing", "Compliance"].forEach(function (h, c) { var x = ws.getCell(R, c + 1); x.value = h; style(x, { bold: true, color: "FFFFFF", bg: NAVY, left: c < 2 }); });
+        R++;
+        KS.forEach(function (k) {
+          var n = 0, dn = 0; days.forEach(function (d) { if (d > today) return; n++; if (meta(k, d)) dn++; });
+          var rg = function (c) { return "$" + c + "$" + OC[0] + ":$" + c + "$" + OC[1]; };
+          put(ws, R, 0, L.KINDS[k], { text: true, left: true, bold: true });
+          put(ws, R, 1, (resp[k] || []).join(", "), { text: true, left: true });
+          fx(ws, R, 2, "COUNTIFS(" + rg("B") + ",A" + R + ")", n);
+          fx(ws, R, 3, "COUNTIFS(" + rg("B") + ",A" + R + "," + rg("D") + ',"Done")', dn);
+          fx(ws, R, 4, "C" + R + "-D" + R, n - dn);
+          fx(ws, R, 5, 'IF(C' + R + '=0,"",D' + R + "/C" + R + ")", n ? dn / n : "", "0%");
+          R++;
+        });
+        cf(ws, "F" + (R - KS.length) + ":F" + (R - 1), [{ type: "expression", priority: 2, formulae: ["AND(ISNUMBER(F" + (R - KS.length) + "),F" + (R - KS.length) + "<0.9)"], style: cfStyle(RED) }]);
+      }
+
       ws = wb.addWorksheet("item_master", opts());
-      cols = ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active"];
-      first = frame(ws, "Item master", "One row per countable item. item_code = STAGE-SEGMENT-ITEM. Never rename a code; set active = N to retire it.", cols, [17, 9, 11, 22, 7, 11, 11, 9, 7], d1, d2, logo);
-      L.ITEM_ROWS.forEach(function (r, i) { r.forEach(function (v, c) { put(ws, first + i, c, v, { text: c !== 7, left: c !== 7, fmt: c === 7 ? "0" : undefined }); }); });
+      cols = ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active", "species_group"];
+      first = frame(ws, "Item master", "One row per countable item. item_code = STAGE-SEGMENT-ITEM. Never rename a code; set active = N to retire it.", cols, [17, 9, 11, 22, 7, 11, 11, 9, 7, 12], d1, d2, logo);
+      L.ITEM_ROWS.forEach(function (r, i) { var it = L.ITEM[r[0]] || {}; r.slice(0, 9).concat([it.c ? grpOf(it) : ""]).forEach(function (v, c) { put(ws, first + i, c, v, { text: c !== 7, left: c !== 7, fmt: c === 7 ? "0" : undefined }); }); });
       ws = wb.addWorksheet("customer_master", opts());
       cols = ["customer_code", "customer_name", "phone", "active"];
       first = frame(ws, "Customer master", "The service customers.", cols, [14, 22, 14, 8], d1, d2, logo);
-      L.CUSTOMER_ROWS.forEach(function (r, i) { [r[0], r[1], "", "Y"].forEach(function (v, c) { put(ws, first + i, c, v, { text: true, left: true }); }); });
+      var cusAll = {}; (j.customers || []).forEach(function (c) { cusAll[c[0]] = c; });
+      L.CUSTOMER_ROWS.forEach(function (r, i) { [r[0], r[1], (cusAll[r[0]] || [])[2] || "", (cusAll[r[0]] || [])[3] || "Y"].forEach(function (v, c) { put(ws, first + i, c, v, { text: true, left: true }); }); });
 
       var charts = summary(wb, dash, daily, weekly, j, days, get, PV, HD, logo, prog, frame).map(function (c) { c.ws = dash; return c; }).concat(extra);
       return Promise.all(wb.worksheets.map(function (w) {

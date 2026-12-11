@@ -1194,7 +1194,13 @@ function export_(q, user) {
   });
   var led = L.ledger(stockDays_(map).concat(L.range(d1, d2)), getter_(map), d2).byDay, ledg = {};
   L.range(d1, d2).forEach(function (d) { ledg[d] = led[d] || {}; });
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_() };
+  var resp = {};                                   // v20: who is responsible for each form (active people, admins only if nobody else)
+  var us = users_().filter(function (u) { return u.active; });
+  Object.keys(L.KINDS).forEach(function (k) {
+    var own = us.filter(function (u) { return !u.admin && u.k.indexOf(k) >= 0; });
+    resp[k] = (own.length ? own : us.filter(function (u) { return u.admin; })).map(function (u) { return u.nm; });
+  });
+  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp };
 }
 
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity

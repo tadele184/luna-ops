@@ -183,6 +183,9 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 - **Roles (set once when you run setup).** Getamesay: Livestock Availability. Dr. Robel (Production Head): Reservation, Production, Offal Yield, Packing Material. Sinidu: Livestock Dispatch. Dr. Gebeyehu and Dr. Tekeste: Ante Mortem. Only the Forms cell of these people changes (and Sinidu's role title); anyone missing is added with a new PIN (see the Users tab). Every other user stays as they were. The changes are written to the Log tab.
 - item_master has a new column `species_group` (CAT or SHG) for items added in the app.
 
+- **Home: My tasks today** (phase 2): each person sees their forms as Done, Pending or Overdue and opens one in a tap. The full report has a search box.
+- **Excel** (phase 3): new **By Species** sheet (Cattle and Goat & Sheep never added together, SUMIFS on a new species_group column of daily_entry) and **Outstanding & Compliance** (every form and day: responsible person, Done or Missing, who saved it and when, compliance % per form). item_master and customer_master now include species_group, phone and active.
+
 Update: paste the new Code.gs in Apps Script, Run > setup, then Deploy > Manage deployments > Edit > New version.
 
 ## Version 19 (December 2026)
