@@ -1,5 +1,8 @@
 # Changelog
 
+## 22.3.3: turning seal (11 Dec 2026)
+- The company name now turns slowly around the logo (the logo stays still; no movement when the phone asks for reduced motion). Each letter is placed on its own, so it shows on every phone and computer.
+
 ## 22.3.2: round seal (11 Dec 2026)
 - The small logo now has "LUNA EXPORT SLAUGHTERHOUSE PLC" around it in a circle (sign-in screen and the Today header), light and dark. The logo itself is unchanged.
 
