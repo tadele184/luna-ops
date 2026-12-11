@@ -185,6 +185,34 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
 }
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 {
+  // Products: Dr. Robel keeps the product list for Reservation, Production and Offal Yield
+  const ren = call({ a: "masterItem", p: "VEAL", st: "PR", nm: "Veal Carcass FC" }, "robel");
+  ok("products: Dr. Robel renames a product (code stays)", ren.ok && ren.items.filter(r => /^(RS|PR)-OWN-VEAL/.test(r[0])).every(r => r[3] === "Veal Carcass FC"), ren.error);
+  ok("products: a rename shows in Reservation and Production at once (same code)", call({ a: "ctx" }, "tadele").ctx.items.filter(r => r[0] === "RS-OWN-VEAL" || r[0] === "PR-OWN-VEAL").every(r => r[3] === "Veal Carcass FC"));
+  ok("products: past entries keep their product", call({ a: "export", d1: d, d2: d }, "tadele").docs["prod|" + d].rows.some(r => /PR-OWN-VEAL/.test(r.ic)));
+  call({ a: "masterItem", p: "VEAL", st: "PR", nm: "Veal" }, "robel");
+  ok("products: others cannot change products", !call({ a: "masterItem", p: "VEAL", st: "PR", nm: "X Veal" }, "sinidu").ok && !call({ a: "masterItem", p: "GOT", st: "LA", nm: "Goats" }, "robel").ok);
+  const oa = call({ a: "masterOffal", nm: "Veal Spleen", an: "Veal", std: "0.31", unit: "KG" }, "robel");
+  ok("offal products: Dr. Robel adds one", oa.ok && oa.std.offal.some(r => r[1] === "Veal Spleen" && r[3] === 0.31 && r[5] === "Y"), oa.error);
+  const oe = call({ a: "masterOffal", c: "VLIV", std: "0.9" }, "robel");
+  ok("offal products: a new standard gets its own version", oe.ok && oe.std.offal.some(r => r[0] === "VLIV" && r[3] === 0.9 && /^v\d{6}$/.test(r[7])), oe.std && oe.std.offal.find(r => r[0] === "VLIV"));
+  ok("offal products: saved lines keep their old standard", call({ a: "export", d1: d, d2: d }, "tadele").docs["offal|" + d].rows.filter(r => r.c === "VLIV").every(r => r.std !== 0.9));
+  ok("offal products: switch off hides it", call({ a: "masterOffal", c: "VLIV", on: false }, "robel").std.offal.some(r => r[0] === "VLIV" && r[5] === "N"));
+  call({ a: "masterOffal", c: "VLIV", on: true }, "robel");
+  ok("offal products: others cannot change them", !call({ a: "masterOffal", c: "VLIV", std: "2" }, "sinidu").ok);
+  ok("offal products: a duplicate name is refused", !call({ a: "masterOffal", nm: "veal spleen", an: "Veal", std: "1" }, "robel").ok);
+  ok("production: the Kitchen boxes are gone from the form (old Kitchen numbers still show)", /function prodChans\(it, res\)/.test(html) && /c\[0\] !== "KIT" \|\| has\("KIT"\)/.test(html));
+  ok("excel: a Read me sheet comes first, lists every sheet with units, and names stay the same (formulas refer to them)",
+    /function readMe\(wb, prog, d1, d2, logo\)/.test(html) && /readMe\(wb, prog, d1, d2, logo\);/.test(html) &&
+    ["Dashboard", "Daily", "Weekly", "Plan vs Actual", "Livestock & AM", "Offal Yield", "Packing Material", "Dispatch & Stock", "daily_entry", "item_master"].every(function (n) { return html.indexOf('["' + n + '", "') >= 0 && html.indexOf('addWorksheet("' + n + '"') >= 0; }));
+  ok("excel: report headers carry the unit in brackets; data sheets keep their code headers", (function () {
+    var m = /function unitHead\(h\) \{[\s\S]*?\n  \}/.exec(html), H = /var HEADS = (\{[\s\S]*?\});/.exec(html); if (!m || !H) return false;
+    var unitHead = new Function("HEADS", m[0] + "; return unitHead;")(eval("(" + H[1] + ")"));
+    return unitHead("Reserved kg") === "Reserved (kg)" && unitHead("Rejected %") === "Rejected (%)" && unitHead("Available hd (day before)") === "Available (hd, day before)" &&
+      unitHead("item_code") === "item_code" && unitHead("Std kg") === "Standard (kg)";
+  })());
+}
+{
   // Dr. Robel's daily management note, seen in the private briefings
   const N = { secs: [{ cu: "Luna", t: "EXP", rows: [{ p: "GOAT", pcs: 200, kg: 1928.1, xk: 1500 }] }, { cu: "Mirra", t: "EXP", rows: [{ p: "GOAT", pcs: 164, kg: 1520.6 }] },
     { cu: "Fortune", t: "EXP", rows: [{ p: "GOAT", pcs: 344, kg: 3040.2 }, { p: "LGOT", pcs: 2, kg: 17.2 }] },

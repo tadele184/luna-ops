@@ -1,3 +1,19 @@
+# Test report: 22.4 (Production corrections, editable products, clearer Excel)
+
+Automatic tests: **227 passed, 0 failed** (`node tests/run.js`). New in 22.4:
+
+| Area | What is proven |
+|---|---|
+| Kitchen | The Production form has no Kitchen boxes; a Kitchen line with saved numbers or a Kitchen reservation still shows |
+| Products | Dr. Robel renames a product and Reservation and Production both show the new name; past entries keep their code; other users are refused; a new offal product gets its own code; a changed standard gets a new version and saved lines keep the old one; switch off; duplicate names refused |
+| Excel | A Read me sheet lists every sheet; sheet names are unchanged; report headers carry the unit in brackets; data sheets keep code headers |
+
+Excel checks: day, week, month and quarter workbooks built in the browser and recalculated in LibreOffice: **0
+differences and no formula errors**; the same charts as before (Dashboard 15, Offal and Packing 6 each). Browser check
+(390 px phone, Dr. Robel): Production form without Kitchen, Products screen and offal edit, no page errors.
+
+---
+
 # Test report: 22.1 (online updates, offal per item, private briefings)
 
 Automatic tests: **185 passed, 0 failed** (`node tests/run.js`). New in 22.1 (33 checks):

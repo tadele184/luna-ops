@@ -844,7 +844,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.3";
+var VERSION = "22.4";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1337,8 +1337,9 @@ function master_(q, user) {
       im.getRange(im.getLastRow() + 1, 1, add.length, 10).setValues(add);
       log_(user.nm, prod ? "Product added" : "Species added", "", "", nm + " (" + code + ", " + (grp === "CAT" ? "cattle" : "goat & sheep") + (prod ? ", " + u : "") + ")");
     } else if (q.a === "masterItem") {                 // rename or switch off a product or species (all its codes)
-      if (!user.admin) return { ok: false, error: "Only the admin can change a product or species." };
       var p = String(q.p || "").toUpperCase(), st2 = q.st === "LA" ? "LA" : "PR";
+      // Dec 2026: the production team (Dr. Robel) may rename or switch off products; species stay with the admin
+      if (!(user.admin || (st2 === "PR" && can(["order", "prod"])))) return { ok: false, error: st2 === "PR" ? "Only the production team or the admin can change a product." : "Only the admin can change a species." };
       var hit = function (r) { return r[0].split("-").slice(2).join("-").replace(/-(KG|PCS)$/, "") === p && (st2 === "LA" ? r[1] === "LA" : r[1] === "RS" || r[1] === "PR") && r[2] !== "SRV"; };
       var mine = rows.filter(hit); if (!mine.length) return { ok: false, error: "Not found." };
       if (nm) {
@@ -1353,6 +1354,33 @@ function master_(q, user) {
         if (q.on === true || q.on === false) im.getRange(j + 1, 9).setValue(q.on ? "Y" : "N");
       }
       log_(user.nm, st2 === "LA" ? "Species changed" : "Product changed", "", "", mine[0][3] + (nm && nm !== mine[0][3] ? " \u2192 " + nm : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
+    } else if (q.a === "masterOffal") {                // Dec 2026: offal products: add, rename, animal, standard, unit, switch off
+      if (!can(["offal"])) return { ok: false, error: "Only the offal team (Dr. Robel) or the admin can change offal products." };
+      var oc = String(q.c || "").toUpperCase(), osh = sheet_("offal_master"), ov = osh.getDataRange().getValues(), orow = 0, cur = null;
+      for (var oi = 1; oi < ov.length; oi++) if (String(ov[oi][0]).trim().toUpperCase() === oc && oc) { orow = oi + 1; cur = ov[oi]; }
+      if (oc && !orow) return { ok: false, error: "Not found." };
+      var onm = nm || (cur ? String(cur[1]) : ""), oan = String(q.an == null ? (cur ? cur[2] : "") : q.an).replace(/\s+/g, " ").trim().slice(0, 40);
+      var ostd = q.std == null || q.std === "" ? (cur ? Number(cur[3]) : NaN) : Number(q.std), ou = String(q.unit || (cur ? cur[6] : "KG")).toUpperCase();
+      if (onm.length < 2 || onm.length > 40) return { ok: false, error: "Type a name (2 to 40 letters)." };
+      if (!(ostd > 0 && ostd < 1000)) return { ok: false, error: "Type the standard per animal (a number above 0)." };
+      if (["KG", "L", "ST"].indexOf(ou) < 0) ou = "KG";
+      var oclash = ov.slice(1).filter(function (r) { return String(r[0]).trim().toUpperCase() !== oc && normName_(String(r[1])) === normName_(onm); })[0];
+      if (oclash) return { ok: false, error: "\u201c" + oclash[1] + "\u201d already exists." };
+      var stdChanged = !cur || Math.abs(Number(cur[3]) - ostd) > 1e-12 || String(cur[6] || "KG").toUpperCase() !== ou;
+      var ver = stdChanged ? "v" + today_().replace(/-/g, "").slice(2) : String(cur[7] || "v2");     // a new standard gets its own version; old lines keep theirs
+      var on2 = q.on === false ? "N" : q.on === true ? "Y" : cur ? String(cur[5] || "Y") : "Y";
+      if (!oc) {
+        var w2 = onm.toUpperCase().replace(/[^A-Z ]/g, " ").trim().split(/\s+/), base2 = (w2.length > 1 ? w2[0].charAt(0) + w2[w2.length - 1].slice(0, 3) : w2[0].slice(0, 4)) || "OFF", used2 = {};
+        ov.slice(1).forEach(function (r) { used2[String(r[0]).trim().toUpperCase()] = 1; });
+        oc = base2; var n2 = 2; while (used2[oc]) oc = base2 + (n2++);
+        osh.appendRow([oc, onm, oan, ostd, String(q.src || ""), on2, ou, ver]);
+        log_(user.nm, "Offal product added", "", "", onm + " (" + oc + ", " + ostd + " " + ou + " per animal)");
+      } else {
+        osh.getRange(orow, 1, 1, 8).setValues([[oc, onm, oan, ostd, String(cur[4] || ""), on2, ou, ver]]);
+        log_(user.nm, "Offal product changed", "", "", String(cur[1]) + (onm !== String(cur[1]) ? " \u2192 " + onm : "") + (stdChanged ? ", standard " + cur[3] + " \u2192 " + ostd + " " + ou + " (" + ver + ")" : "") + (on2 !== String(cur[5] || "Y") ? (on2 === "N" ? " (switched off)" : " (switched on)") : ""));
+      }
+      stdMasters_();
+      return { ok: true, c: oc, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
     } else if (q.a === "masterCustomer") {             // add a customer (data entry team or admin); edit an existing one (admin only)
       var cc = String(q.c || "").trim();
       if (cc && !user.admin) return { ok: false, error: "Only the admin can change a customer. Send a change request instead." };

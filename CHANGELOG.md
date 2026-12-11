@@ -1,5 +1,18 @@
 # Changelog
 
+## 22.4: Production corrections and a clearer Excel (11 Dec 2026)
+- **Kitchen removed from Production:** Own production is entered for Fresh Corner only. A Kitchen line that already
+  holds numbers (older entries or a Kitchen reservation) still shows, so nothing is lost. Reservation is unchanged.
+- **Products can be edited in the app** (More > Products, or "Edit products" in the Reservation, Production and Offal
+  forms) by Dr. Robel and the Admin: rename, add, switch off. Reservation and Production share one product list, so a
+  change shows in both forms, the reports and Excel. Offal products: name, animal, standard per animal, unit and status;
+  a new standard applies from now on and saved lines keep the standard they were judged against. Codes never change, so
+  history stays readable. Server actions `masterItem` (production team may rename or switch off) and `masterOffal`.
+- **Excel standardized:** a new first sheet "Read me" lists every sheet (with links), what it answers and its units,
+  and explains the colours. Every report header has the unit in brackets, e.g. "Reserved (kg)", "Rejected (%)",
+  "Available (hd)". Sheets are ordered summary, detail, then raw data, with tab colours (red guide, navy summary,
+  blue detail, grey data) and a "Read me" link on every sheet. Sheet names and formulas are unchanged.
+
 ## 22.3.3: turning seal (11 Dec 2026)
 - The company name now turns slowly around the logo (the logo stays still; no movement when the phone asks for reduced motion). Each letter is placed on its own, so it shows on every phone and computer.
 
