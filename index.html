@@ -2312,8 +2312,21 @@ var XL = (function () {
       return '<div class="tl-i' + (x ? " done" : "") + '"><i>' + (x ? "✓" : "") + '</i><div><b>' + s[2] + "</b><span>" + (x ? esc(x.by) + " · " + esc(String(x.at).slice(5).replace(/^(\d\d)-(\d\d)/, "$2/$1")) : "Waiting") + "</span></div></div>";
     }).join("") + "</div>";
   }
+  var RQ = "";
   function bindReport(root, j, one, d) {
     onChip(root, "rs", function (v) { RS = v; root.innerHTML = (one ? timeline(j, d) : "") + reportHTML(j, one); bindReport(root, j, one, d); });
+    // v20: search the report (item, customer, product): rows that do not match are hidden
+    var tabs = root.querySelector(".rtabs");
+    if (tabs && !root.querySelector("#rq")) {
+      var f = document.createElement("div"); f.className = "fld"; f.innerHTML = '<input id="rq" type="search" placeholder="Search item, customer, product" value="' + esc(RQ) + '">';
+      tabs.parentNode.insertBefore(f, tabs.nextSibling);
+      var run = function () {
+        var q = RQ.toLowerCase();
+        all(root, "tbody tr").forEach(function (tr) { tr.style.display = !q || tr.textContent.toLowerCase().indexOf(q) >= 0 ? "" : "none"; });
+      };
+      $("rq").oninput = function () { RQ = this.value.trim(); run(); };
+      run();
+    }
   }
     // ================================================================ the report window: everything for a period, by section
   function reportHTML(j, one, noTabs) {
