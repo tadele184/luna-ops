@@ -1,5 +1,17 @@
 # Changelog
 
+## 22.5: Dr. Robel's note on every server, briefings as a management meeting (11 Dec 2026)
+- **Cause found:** the management note needs a server on 22.3 or newer, and the live server is older, so the app
+  hid the note from Dr. Robel. Now the note works on the current server: on save it is sent as private messages to
+  Tadele and Dr. Henok (not shown in the team chat) and their daily and weekly briefings read it from there. Once the
+  server is updated it copies those notes into the MgmtNotes sheet once (Settings `mnmsg`) and works as before.
+- **Briefings laid out like a management meeting** (daily and weekly): meeting details and agenda; 1 follow-up on the
+  last meeting's actions (done, still open, no new figures) and challenges; 2 KPIs against the period before;
+  3 operations (livestock and ante mortem, production per product, Dr. Robel's dispatch note); 4 quality and yield
+  (offal and packing, each item on its own); 5 compliance; 6 challenges and issues (Dr. Robel's challenges,
+  off-standard figures, data quality); 7 decisions needed; 8 action items with owner and due date; 9 next meeting.
+  Share and Print give the same structure as text.
+
 ## 22.4: Production corrections and a clearer Excel (11 Dec 2026)
 - **Kitchen removed from Production:** Own production is entered for Fresh Corner only. A Kitchen line that already
   holds numbers (older entries or a Kitchen reservation) still shows, so nothing is lost. Reservation is unchanged.

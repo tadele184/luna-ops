@@ -1,3 +1,14 @@
+# Test report: 22.5 (management note on every server, meeting-style briefings)
+
+Automatic tests: **234 passed, 0 failed**. New: the note's parts join in any order, a missing part is skipped, the
+newest save wins, an old server accepts the parts as private messages, the new server copies them into MgmtNotes
+once and the briefing shows them, the app hides the parts from the chat, the briefing has the meeting sections.
+Browser checks against the **old 22.0 server**: Dr. Robel sees and saves the note, reopens it, Dr. Henok and Tadele
+see it with the challenges in the daily and weekly meeting report, the chat shows no note parts, no page errors;
+then the same data on the 22.5 server: the note is copied once and still shows.
+
+---
+
 # Test report: 22.4 (Production corrections, editable products, clearer Excel)
 
 Automatic tests: **227 passed, 0 failed** (`node tests/run.js`). New in 22.4:

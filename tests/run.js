@@ -233,6 +233,25 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const b1 = call({ a: "brief", w: "day", d }, "henok"), b2 = call({ a: "brief", w: "week", d }, "tadele");
   ok("note: in the daily briefing and the weekly meeting report", b1.mnotes && b1.mnotes[d] && b1.mnotes[d].by === "Dr. Robel" && b2.mnotes && b2.mnotes[d]);
   ok("note: saving again replaces it (one per day)", call({ a: "mnoteSave", d, note: N }, "robel").ok && st.sheets.MgmtNotes.data.filter(r => String(r[0]) === d).length === 1);
+  // 22.5: before the server knows the note it travels as private messages; parts join again, and the new server copies it once
+  const J = JSON.stringify(L.mnoteClean(Object.assign({}, N, { ch: ["Power cut 2 hours"] })).note), half = Math.ceil(J.length / 2);
+  const msg = (st0, i, n, part, from) => ({ topic: "mn|" + d + "|" + st0 + "|" + i + "|" + n, kind: "text", text: "📝 Daily management note. MN:" + part, from: from || "robel", fromNm: "Dr. Robel", at: "2026-12-10 18:00" });
+  const got = L.mnFromMsgs([msg(5, 2, 2, J.slice(half)), msg(5, 1, 2, J.slice(0, half)), { topic: "", kind: "text", text: "hello" }]);
+  ok("note via messages: parts in any order are joined, other messages ignored", got[d] && got[d].note.ch[0] === "Power cut 2 hours" && Object.keys(got).length === 1);
+  ok("note via messages: a missing part is skipped, the newest save wins", !L.mnFromMsgs([msg(6, 1, 2, J.slice(0, half))])[d] &&
+    L.mnFromMsgs([msg(5, 1, 1, J), msg(9, 1, 1, JSON.stringify({ secs: [], ch: ["newer"] }))])[d].note.ch[0] === "newer");
+  const s6 = { sheets: JSON.parse(JSON.stringify(st.sheets)), now: st.now };
+  Object.keys(s6.sheets).forEach(n => Object.setPrototypeOf(s6.sheets[n], Object.getPrototypeOf(st.sheets[n])));
+  const c6 = (o, u) => JSON.parse(makeEnv(CODE, s6).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "robel", pin: "1234" }, o)) } }).s);
+  ok("note via messages: an old server accepts the parts as private messages", c6({ a: "msgSend", kind: "text", to: "tadele", topic: "mn|" + d + "|7|1|2", text: "x MN:" + J.slice(0, half) }).ok && c6({ a: "msgSend", kind: "text", to: "tadele", topic: "mn|" + d + "|7|2|2", text: "x MN:" + J.slice(half) }).ok);
+  s6.sheets.MgmtNotes.data = s6.sheets.MgmtNotes.data.slice(0, 1);
+  s6.sheets.Settings.data = s6.sheets.Settings.data.filter(r => r[0] !== "mnmsg" && r[0] !== "setupv");
+  c6({ a: "ctx" }, "tadele");
+  const b6 = c6({ a: "brief", w: "day", d }, "tadele");
+  ok("note via messages: the new server copies it into MgmtNotes once and the briefing shows it", s6.sheets.MgmtNotes.data.length === 2 && b6.mnotes && b6.mnotes[d] && b6.mnotes[d].note.ch[0] === "Power cut 2 hours" && s6.sheets.Settings.data.some(r => r[0] === "mnmsg"));
+  c6({ a: "ctx" }, "tadele"); ok("note via messages: copied only once", s6.sheets.MgmtNotes.data.length === 2);
+  ok("note: the app writes it on any server and hides the parts from the chat", /function canMn\(\)/.test(html) && /mnOld\(\) && \(!!X\.su \|\| MN_OLD_BY/.test(html) && /function chatOnly\(list\)/.test(html) && (html.match(/TM\.list = j\.list;/g) || []).length === 0);
+  ok("briefing: laid out like a management meeting", ["Follow-up on previous actions", "Key performance indicators", "Decisions needed", "Action items (owner, due date)", "Next meeting"].every(t => html.indexOf('"' + t + '"') >= 0) && /function briefActs\(/.test(html));
 }
 {
   // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server

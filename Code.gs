@@ -269,6 +269,24 @@ var L = (function () {
     if (note && note.rm) o.push("", note.rm);
     return o.join("\n");
   }
+  // 22.4: before the server knows the note (older than 22.3) it travels as private team messages to the briefing
+  // people: topic "mn|date|stamp|part|parts", text "... MN:" + a piece of the note's JSON. This puts the parts together
+  // again (the newest save per date wins). The 22.4 server copies them into MgmtNotes once.
+  function mnFromMsgs(list) {
+    var parts = {}, out = {};
+    (list || []).forEach(function (m) {
+      var t = /^mn\|(\d{4}-\d{2}-\d{2})\|(\d+)\|(\d+)\|(\d+)$/.exec(String(m.topic || "")), i = String(m.text || "").indexOf("MN:");
+      if (!t || m.kind !== "text" || i < 0) return;
+      var k = t[1] + "|" + t[2], p = parts[k] = parts[k] || { d: t[1], st: +t[2], n: +t[4], by: m.fromNm || m.from, from: m.from, at: m.at, c: {} };
+      p.c[t[3]] = String(m.text).slice(i + 3);
+    });
+    Object.keys(parts).forEach(function (k) {
+      var p = parts[k], s = "";
+      for (var i = 1; i <= p.n; i++) { if (p.c[i] == null) return; s += p.c[i]; }
+      try { var c = mnoteClean(JSON.parse(s)); if (c.err) return; if (!out[p.d] || out[p.d].st < p.st) out[p.d] = { by: p.by, from: p.from, at: p.at, note: c.note, st: p.st }; } catch (e) { /* a part is missing or broken: skip it */ }
+    });
+    return out;
+  }
   function remarks(r) { return r.rj ? "Inspected " + (r.q + r.rj) + ", rejected " + r.rj + ": " + (r.why || "") : (r.rm || ""); }
 
   // Saved before the data model changed (version 17 and older): kept in the sheet, not used by the app.
@@ -818,7 +836,7 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts,
@@ -844,7 +862,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.4";
+var VERSION = "22.5";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -899,6 +917,7 @@ function migrate_() {
   masters_();
   var us = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users");
   if (us && us.getLastRow() > 1) { roles20_(us); roles23_(us); }
+  mnImport24_();
   var tr = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
   if (tr.indexOf("remindTick") < 0) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
@@ -1841,6 +1860,21 @@ function mnote_(q, user) {
     else { sh.appendRow(vals); log_(user.nm, "Management note", "", q.d, ""); }
   } finally { lock.releaseLock(); }
   return { ok: true, note: c.note };
+}
+// 22.4: notes Dr. Robel saved while the server was older than 22.3 travelled as private messages (topic "mn|...").
+// Copied once into MgmtNotes (a date that already has a note keeps it). Settings "mnmsg" = done.
+function mnImport24_() {
+  if (settingsRaw_("mnmsg")) return;
+  var names = {}; users_().forEach(function (u) { names[u.u] = u.nm; });
+  var found = L.mnFromMsgs(messages_().map(function (m) { return { topic: m.topic, text: m.text, kind: m.kind, from: m.from, fromNm: names[m.from] || m.from, at: m.at }; }));
+  var sh = sheet_("MgmtNotes"), v = sh.getDataRange().getValues(), have = {}, n = 0;
+  for (var i = 1; i < v.length; i++) have[iso_(v[i][0])] = true;
+  Object.keys(found).sort().forEach(function (d) {
+    if (have[d]) return; var f = found[d];
+    sh.appendRow([d, f.by, f.at, JSON.stringify(f.note), L.mnoteText(d, f.note, f.by)]); n++;
+  });
+  if (n) log_("server", "Management notes copied from messages", "", "", n + " note" + (n === 1 ? "" : "s"));
+  setSetting_("mnmsg", "1");
 }
 function briefUsers_() { return (settingsRaw_("briefUsers") || "tadele,henok").toLowerCase().split(/[\s,;]+/).filter(String); }
 function canBrief_(user) { return !!user && briefUsers_().indexOf(String(user.u).toLowerCase()) >= 0; }
