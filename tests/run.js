@@ -56,6 +56,9 @@ ok("export", ex.ok && Object.keys(ex.docs).length >= 6, ex.error || Object.keys(
 const ad = call({ a: "admin" });
 ok("admin: data quality", ad.ok && ad.dq && typeof ad.dq.score === "number", ad.error);
 ok("admin: offal reconciles with offal_entry", !ad.dq.issues.some(x => x.k === "Reconciliation"), ad.dq.issues);
+r = call({ a: "trainDone", id: "offal" }, "robel");
+ok("training lesson recorded", r.ok && r.trained && r.trained.offal);
+ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).offal);
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

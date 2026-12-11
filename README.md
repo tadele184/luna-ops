@@ -176,6 +176,11 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 6: Training Center
+
+- Tap your photo > Training Center (new users also see a Start banner on Today): short lessons for the forms each person uses, plus getting started, reports and admin, each with a check question.
+- Finished lessons are kept on the server (Settings key `training`); Admin > Training shows who is trained.
+
 ## Version 21 (December 2026), phase 5: interactive dashboards
 
 - Reports: filter by **species** (Goat & Sheep, Cattle), **segment** (Own, Export, Service) and **service customer**, or **pick any period** (up to 3 months).

@@ -681,7 +681,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "21.4";
+var VERSION = "21.5";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1046,6 +1046,7 @@ function doPost(e) {
     if (q.a === "save") return json_(save_(q, user));
     if (q.a === "export") return json_(export_(q, user));
     if (q.a === "pin") return json_(pin_(q, user));
+    if (q.a === "trainDone") return json_(trainDone_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
@@ -1327,7 +1328,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, apk: apkCfg_(), dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -1363,7 +1364,8 @@ function admin_(q, user) {
     var lg = sheet_("Log").getDataRange().getValues().slice(1).map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), String(r[3]), iso_(r[4]), String(r[5] || "")]; });
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
   }
   var lock = LockService.getScriptLock();
@@ -1548,6 +1550,17 @@ function dq_(map, days) {
   var w = { high: 3, medium: 1, low: 0.5 }, pen = issues.reduce(function (s, x) { return s + w[x.sev]; }, 0);
   return { from: from, to: t, checks: checks, issues: issues.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }).slice(0, 80), n: issues.length,
     score: checks ? Math.max(0, Math.round(100 - pen / checks * 100)) : 100, flags: flags_() };
+}
+// ---------------------------------------------------------------- v21: Training Center (which lessons each person finished)
+function trainAll_() { try { return JSON.parse(settingsRaw_("training") || "{}"); } catch (e) { return {}; } }
+function trainDone_(q, user) {
+  var id = String(q.id || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 30); if (!id) return { ok: false, error: "Unknown lesson." };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var all = trainAll_(), mine = all[user.nm] = all[user.nm] || {};
+    if (!mine[id]) { mine[id] = now_(); setSetting_("training", JSON.stringify(all)); }
+    return { ok: true, trained: mine };
+  } finally { lock.releaseLock(); }
 }
 function settingsRaw_(key) {
   var v = sheet_("Settings").getDataRange().getValues();
