@@ -644,7 +644,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "21.0";
+var VERSION = "21.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1004,7 +1004,7 @@ function doPost(e) {
     if (q.a === "people") return json_({ ok: true, people: people_() });
     var user = auth_(q);
     if (user.error) return json_({ ok: false, error: user.error, auth: true });
-    if (q.a === "ctx") return json_({ ok: true, ctx: ctx_(user, loadData_()) });
+    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); return json_({ ok: true, ctx: ctx_(user, loadData_()) }); }
     if (q.a === "save") return json_(save_(q, user));
     if (q.a === "export") return json_(export_(q, user));
     if (q.a === "pin") return json_(pin_(q, user));
@@ -1285,7 +1285,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, apk: apkCfg_(), dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -1320,7 +1320,8 @@ function admin_(q, user) {
     Object.keys(map).forEach(function (key) { var k = key.split("|")[0]; count[k] = (count[k] || 0) + 1; });
     var lg = sheet_("Log").getDataRange().getValues().slice(1).map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), String(r[3]), iso_(r[4]), String(r[5] || "")]; });
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
-      comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse() };
+      comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_() };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1369,6 +1370,13 @@ function admin_(q, user) {
       if (!/^\d\d:\d\d$/.test(c.from) || !/^\d\d:\d\d$/.test(c.to) || c.from >= c.to) return { ok: false, error: "Choose the working hours (from before to)." };
       setSetting_("remind", JSON.stringify(c));
       log_(user.nm, c.on ? "Reminders on" : "Reminders off", "", "", c.from + "-" + c.to + ", every " + c.every + " h" + (c.esc ? ", escalate after " + c.esc : ""));
+    } else if (q.a === "adminApk") {                // v21: in-app updates of the Android app
+      var ac = apkCfg_();
+      if (q.on != null) ac.on = !!q.on;
+      if (q.min === "latest") { var lt = apkLatest_(); if (!lt) return { ok: false, error: "Cannot read the latest app build. Try again." }; ac.min = lt.code; ac.minName = lt.name; }
+      else if (q.min === 0 || q.min === "0") { ac.min = 0; ac.minName = ""; }
+      setSetting_("apk", JSON.stringify(ac));
+      log_(user.nm, "App updates", "", "", (ac.on ? "on" : "off") + (ac.min ? ", minimum version " + ac.minName : ", no minimum"));
     } else if (q.a === "adminRemindNow") {          // send the reminders now (to test), whatever the hour
       var rr = remindTick(true);
       log_(user.nm, "Reminders sent now", "", "", (rr.sent || []).map(function (x) { return x[0] + " " + x[1]; }).join("; ") || "nothing outstanding");
@@ -1409,6 +1417,29 @@ function mediaFolder_() {
   if (id) { try { f = DriveApp.getFolderById(id); } catch (e) { f = null; } }
   if (!f) { f = DriveApp.createFolder("LUNA Media"); setSetting_("mediaFolder", f.getId()); }
   return f;
+}
+// ---------------------------------------------------------------- v21: in-app updates of the Android app
+// Settings "apk" = {on, min, minName}: on = offer updates (the kill switch), min = oldest build allowed to keep working.
+function apkCfg_() {
+  var c = {}; try { c = JSON.parse(settingsRaw_("apk") || "{}"); } catch (e) { c = {}; }
+  return { on: c.on !== false, min: Number(c.min) || 0, minName: String(c.minName || "") };
+}
+// The latest build, as published next to the APK by the build.
+function apkLatest_() {
+  try {
+    var r = UrlFetchApp.fetch("https://github.com/tadele184/luna-ops/releases/download/app/apk.json", { muteHttpExceptions: true, followRedirects: true });
+    if (r.getResponseCode() !== 200) return null;
+    var j = JSON.parse(r.getContentText()); return j && j.code ? j : null;
+  } catch (e) { return null; }
+}
+// Which app build each person last opened (written only when it changes).
+function apkSeenAll_() { try { return JSON.parse(settingsRaw_("apkseen") || "{}"); } catch (e) { return {}; } }
+function apkSeen_(user, av) {
+  var p = av.split("|"), code = Number(p[0]) || 0; if (!code) return;
+  var all = apkSeenAll_(), cur = all[user.nm];
+  if (cur && cur[0] === code) return;
+  all[user.nm] = [code, String(p[1] || "").slice(0, 20), now_()];
+  try { setSetting_("apkseen", JSON.stringify(all)); } catch (e) { /* not important */ }
 }
 function settingsRaw_(key) {
   var v = sheet_("Settings").getDataRange().getValues();

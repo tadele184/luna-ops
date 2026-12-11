@@ -176,6 +176,13 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 
 ---
 
+## Version 21 (December 2026), phase 2: the app updates itself
+
+- The Android app checks for a new build when it opens (and every 6 hours). It downloads the APK, checks its SHA-256 against `apk.json` and that it is signed with the same LUNA key, then Android asks for one Install tap (Android always asks this for apps outside the Play Store). Data stays.
+- The build publishes `apk.json` (build number, name, size, SHA-256) next to `LUNA-Ops.apk`. The APK is now rebuilt only when the app shell changes (`.github/workflows/android.yml` or the icon); web changes reach phones without a reinstall, as before.
+- Admin > Android app updates: pause updates (kill switch), require the latest version (older apps show an Update screen until updated), and see which version each person last opened.
+- Phones on an app from before version 21 see a one-time "Install the new Luna app once" banner.
+
 ## Version 21 (December 2026), phase 1
 
 - **Offal standard v2** from the plant's "Standard vs Actual" sheet: 22 parts for Special Beef FC, Shoat and Veal, each with a standard per animal and a unit (kg, litre or pieces). Standards are versioned: every saved line keeps the standard and version it was judged against (`offal_entry` columns `unit`, `standard_version`), so past days do not change. Setup applies v2 once (Settings key `offalstd`) and logs each old → new value.
