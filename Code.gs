@@ -93,19 +93,19 @@ var L = (function () {
   // built from the forms. led = the stock ledger of that day ({product: line}).
   function lotNo(d, g) { return "L" + String(d).slice(2).replace(/-/g, "") + "-" + g; }
   function lots(d, get, led) {
-    var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, ok2: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
+    var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, oi: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
     p.heads.forEach(function (x) { var t = o(x.g); if (x.av !== null) { t.av += x.av; t.hasLv = true; } if (x.ok !== null) { t.ok += x.ok; t.rj += x.rj; t.hasAm = true; } });
     p.items.forEach(function (x) { var g = PGROUP[x.p]; if (!g || !x.res) return; var t = o(g); if (x.u === "KG") t.rk = r1(t.rk + x.res); else t.rp += x.res; });
     var pb = prodByProduct(get("prod", d)); Object.keys(pb).forEach(function (k) { var g = PGROUP[k]; if (!g) return; var t = o(g); t.pp += pb[k][0]; t.pk = r1(t.pk + pb[k][1]); });
     ((get("offal", d)) || []).forEach(function (r) {
       var m = OFFAL[r.c], src = m ? String(m.src).split(/[+:]/).filter(function (x) { return PGROUP[x]; })[0] : null, g = src ? PGROUP[src] : null;
-      if (!g) return; var t = o(g); t.ok2 = r2(t.ok2 + (Number(r.kg) || 0));
+      if (!g) return; var t = o(g); if (Number(r.kg) > 0) t.oi++;     // offal items recorded (each product is its own item, kg are never added)
     });
     Object.keys(led || {}).forEach(function (k) { var g = PGROUP[k], x = led[k]; if (!g || !x) return; var t = o(g); t.dp += x.sold[0]; t.dk = r1(t.dk + x.sold[1]); t.lk = r1(t.lk + x.dmg[1] + (x.shr || 0)); t.bk = r1(t.bk + x.bal[1]); });
     var hasSt = !!get("stock", d);
     return ["CAT", "SHG"].filter(function (g) { var t = out[g]; return t && (t.av || t.ok || t.rk || t.rp || t.pk || t.pp || t.dk); }).map(function (g) {
       var t = out[g];
-      t.steps = { LA: t.hasLv, AM: t.hasAm, RS: !!(t.rk || t.rp), PR: !!(t.pk || t.pp), OF: t.ok2 > 0, DS: hasSt };
+      t.steps = { LA: t.hasLv, AM: t.hasAm, RS: !!(t.rk || t.rp), PR: !!(t.pk || t.pp), OF: t.oi > 0, DS: hasSt };
       var miss = Object.keys(t.steps).filter(function (k) { return !t.steps[k]; });
       t.st = miss.length ? "Open: " + miss.map(function (k) { return { LA: "availability", AM: "ante mortem", RS: "reservation", PR: "production", OF: "offal", DS: "dispatch" }[k]; }).join(", ") : "Complete";
       return t;
@@ -586,7 +586,8 @@ var L = (function () {
     eq("offal standard kg = ROUND(animals x std, 2)", ln.sk, rnd(6 * (o ? o.std : 1.5131602803738318), 2)); eq("offal normal = actual - damage", ln.nor, 8); eq("offal difference", ln.dif, rnd(8.5 - ln.sk, 2));
     eq("offal yield grade", grade(0.9361), "Good"); eq("grade 100%", grade(1), "Excellent"); eq("grade 74.9%", grade(0.749), "Poor");
     var old = offalLine({ c: "VLIV", pcs: 6, kg: 8, std: 0.82 }); eq("history keeps its v1 standard", [old.std, old.sv, old.u], [0.82, "v1", "KG"]);
-    var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" })]); eq("litres stay out of the kg totals", [tot.kg, tot.other], [8.5, 1]);
+    var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" }), offalLine({ c: "VLIV", pcs: 2, kg: 1.5, std: 0.82 })]);
+    eq("offal totals are per product only (no combined figure)", [Object.keys(tot).sort().join(), tot.list.length, tot.items.VLIV.kg, tot.items.VLIV.pcs, tot.items.SBIL.u, tot.items.SBIL.kg], ["items,list,n", 2, 10, 8, "L", 0.3]);
     eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
     eq("audit diff", diffRows([{ ic: "A", q: 1 }], [{ ic: "A", q: 2 }]), [["A", "q", 1, 2]]);
     var pk = packLine({ c: "BEEF-EXP", n: 3, it: { "STK-L": 25, PSH: 20 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" });
@@ -648,12 +649,20 @@ var L = (function () {
     var order = PITEMS.map(function (x) { return x.i; });
     return { items: by, list: Object.keys(by).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).map(function (i) { return by[i]; }), quar: quar };
   }
-  // totals of several lines (any days)
+  // Totals of several lines (any days), PER OFFAL PRODUCT only (GROUP BY product). Every offal item is different
+  // (liver, heart, tripe, bile ...), so there is no figure across products: no combined kg, no combined yield.
   function offalTot(lines) {
-    var t = { pcs: 0, sk: 0, kg: 0, dmg: 0, other: 0 };
-    lines.forEach(function (x) { if (x.u && x.u !== "KG") { t.other++; return; } t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; });   // only kg lines add up to kg
-    t.sk = r2(t.sk); t.kg = r2(t.kg); t.dmg = r2(t.dmg); t.nor = r2(t.kg - t.dmg); t.dif = r2(t.kg - t.sk); t.y = t.sk > 0 ? t.kg / t.sk : null; t.st = grade(t.y);
-    return t;
+    var by = {};
+    lines.forEach(function (x) {
+      var t = by[x.c] = by[x.c] || { c: x.c, nm: x.nm, an: x.an, u: x.u || "KG", pcs: 0, sk: 0, kg: 0, dmg: 0, lines: 0 };
+      t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; t.lines++;
+    });
+    var order = OFFALS.map(function (r) { return r.c; });
+    var list = Object.keys(by).sort(function (a, b) { var i = order.indexOf(a), j = order.indexOf(b); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j) || (a < b ? -1 : 1); }).map(function (c) {
+      var t = by[c]; t.sk = r2(t.sk); t.kg = r2(t.kg); t.dmg = r2(t.dmg); t.nor = r2(t.kg - t.dmg); t.dif = r2(t.kg - t.sk);
+      t.y = t.sk > 0 ? t.kg / t.sk : null; t.dr = t.kg > 0 ? t.dmg / t.kg : null; t.st = grade(t.y); return t;
+    });
+    return { items: by, list: list, n: lines.length };
   }
   // pieces produced that day for a src such as "VEAL", "LGOT+MUTN" or "EXP:SBFC" (Own and Export unless a segment is given)
   function srcPieces(prodRows, src) {
@@ -748,7 +757,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.0";
+var VERSION = "22.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -786,6 +795,82 @@ var DEFAULT_USERS = [
 ];
 
 // ---------------------------------------------------------------- run once: Run > setup
+// ---------------------------------------------------------------- Online updates (Correction: "update online, no reinstall")
+// 1. After new code is in place, the first request runs the one-time migrations by itself (no "Run setup" needed).
+// 2. serverAutoUpdate (hourly trigger, or Admin > Server updates > Update now) takes the newest Code.gs from GitHub,
+//    puts it into this Apps Script project and moves the SAME web-app deployment to it, so the app's server address
+//    never changes. Needs, once: the Apps Script API switched on (script.google.com/home/usersettings) and the
+//    appsscript.json of the repository pasted into the project's manifest (Project Settings > Show "appsscript.json").
+var REPO_RAW = "https://raw.githubusercontent.com/tadele184/luna-ops/main/";
+function migrate_() {
+  sheet_("Settings");
+  heads_();
+  offalStd21_();
+  customers21_();
+  pack22_();
+  masters_();
+  var us = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users");
+  if (us && us.getLastRow() > 1) roles20_(us);
+  var tr = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
+  if (tr.indexOf("remindTick") < 0) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
+  if (tr.indexOf("serverAutoUpdate") < 0) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
+  setSetting_("setupv", VERSION);
+}
+function upgrade_() {
+  var c = CacheService.getScriptCache(); if (c.get("setupv") === VERSION) return;
+  if (settingsRaw_("setupv") !== VERSION) {
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
+    try { if (settingsRaw_("setupv") !== VERSION) { migrate_(); log_("server", "Updated to " + VERSION, "", "", "migrations done online"); } }
+    catch (e) { log_("server", "Update " + VERSION + " needs attention", "", "", String(e && e.message || e)); return; }
+    finally { lock.releaseLock(); }
+  }
+  c.put("setupv", VERSION, 21600);
+}
+function verNum_(v) { var p = String(v || "0").split("."); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
+function serverAutoUpdate() { return serverUpdate_(false); }
+function serverUpdate_(force) {
+  var out = { at: now_(), from: VERSION };
+  try {
+    var src = UrlFetchApp.fetch(REPO_RAW + "Code.gs?t=" + Date.now(), { muteHttpExceptions: true });
+    if (src.getResponseCode() !== 200) throw new Error("GitHub answered " + src.getResponseCode());
+    var code = src.getContentText(), nv = (code.match(/^var VERSION = "([^"]+)"/m) || [])[1];
+    out.to = nv;
+    if (!nv || code.indexOf("function doPost(") < 0) throw new Error("the file on GitHub does not look like the LUNA server");
+    if (!force && verNum_(nv) <= verNum_(VERSION)) { out.ok = true; out.note = "already up to date"; setSetting_("srvupd", JSON.stringify(out)); return out; }
+    var api = "https://script.googleapis.com/v1/projects/" + ScriptApp.getScriptId(), h = { Authorization: "Bearer " + ScriptApp.getOAuthToken() };
+    var call = function (method, path, body) {
+      var r = UrlFetchApp.fetch(api + path, { method: method, headers: h, contentType: "application/json", payload: body ? JSON.stringify(body) : undefined, muteHttpExceptions: true });
+      var t = r.getContentText(); if (r.getResponseCode() >= 300) throw new Error(method + " " + path + " " + r.getResponseCode() + ": " + t.slice(0, 300));
+      return t ? JSON.parse(t) : {};
+    };
+    var cur = call("get", "/content"), files = cur.files || [], done = false;
+    var man = UrlFetchApp.fetch(REPO_RAW + "appsscript.json?t=" + Date.now(), { muteHttpExceptions: true });
+    files = files.map(function (f) {
+      if (f.type === "SERVER_JS" && /var VERSION = "/.test(f.source || "")) { done = true; return { name: f.name, type: f.type, source: code }; }
+      if (f.type === "JSON" && f.name === "appsscript" && man.getResponseCode() === 200) {   // keep this project's settings, add any new permission
+        var a = JSON.parse(f.source), b = JSON.parse(man.getContentText()), sc = (a.oauthScopes || []).slice();
+        (b.oauthScopes || []).forEach(function (s) { if (sc.indexOf(s) < 0) sc.push(s); }); a.oauthScopes = sc; return { name: f.name, type: f.type, source: JSON.stringify(a, null, 2) };
+      }
+      return { name: f.name, type: f.type, source: f.source };
+    });
+    if (!done) throw new Error("the server file was not found in the project");
+    call("put", "/content", { files: files });
+    var ver = call("post", "/versions", { description: "LUNA " + nv + " (online update)" });
+    var deps = (call("get", "/deployments").deployments || []).filter(function (d) { return d.deploymentConfig && d.deploymentConfig.versionNumber; }), moved = 0;
+    deps.forEach(function (d) {
+      call("put", "/deployments/" + d.deploymentId, { deploymentConfig: { scriptId: ScriptApp.getScriptId(), versionNumber: ver.versionNumber, manifestFileName: "appsscript", description: "LUNA " + nv } });
+      moved++;
+    });
+    out.ok = true; out.version = ver.versionNumber; out.deployments = moved; out.note = "updated";
+    log_("server", "Online update " + VERSION + " → " + nv, "", "", "version " + ver.versionNumber + ", " + moved + " deployment(s)");
+  } catch (e) {
+    out.ok = false; out.error = String(e && e.message || e);
+    if (/403|PERMISSION|has not been used|disabled/i.test(out.error)) out.need = "Switch on the Apps Script API at script.google.com/home/usersettings and paste appsscript.json from the repository into the project manifest (once).";
+  }
+  setSetting_("srvupd", JSON.stringify(out));
+  return out;
+}
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ["Users", "Data", "History", "daily_entry", "stock_entry", "offal_entry", "pack_entry", "Log", "Settings", "Messages", "Push"].forEach(function (n) { sheet_(n); });
@@ -794,6 +879,7 @@ function setup() {
   customers21_();
   pack22_();
   masters_();
+  setSetting_("setupv", VERSION);
   var us = ss.getSheetByName("Users");
   if (us.getRange(1, 9).getValues()[0][0] !== "Email") us.getRange(1, 9).setValue("Email");
   var fresh = us.getLastRow() < 2;
@@ -818,6 +904,7 @@ function setup() {
   sheet_("Reminders");
   var hasR = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "remindTick"; });
   if (!hasR) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
+  if (!ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "serverAutoUpdate"; })) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
   var first = ss.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
   ss.setActiveSheet(us);
@@ -1277,6 +1364,7 @@ function doGet() { return json_({ ok: true, server: "LUNA Ops", v: VERSION, t: t
 function doPost(e) {
   try {
     var q = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    upgrade_();
     stdMasters_();
     if (q.a === "people") return json_({ ok: true, people: people_() });
     var user = auth_(q);
@@ -1286,6 +1374,7 @@ function doPost(e) {
     if (q.a === "export") return json_(export_(q, user));
     if (q.a === "pin") return json_(pin_(q, user));
     if (q.a === "trainDone") return json_(trainDone_(q, user));
+    if (q.a === "brief") return json_(brief_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
@@ -1566,7 +1655,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, brief: canBrief_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -1593,6 +1682,30 @@ function export_(q, user) {
   return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp };
 }
 
+// ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
+// The daily briefing note and the weekly briefing meeting report. The server answers only the people listed in
+// Settings "briefUsers" (default: tadele, henok); everybody else gets "not allowed" and the app never shows the card.
+function briefUsers_() { return (settingsRaw_("briefUsers") || "tadele,henok").toLowerCase().split(/[\s,;]+/).filter(String); }
+function canBrief_(user) { return !!user && briefUsers_().indexOf(String(user.u).toLowerCase()) >= 0; }
+function brief_(q, user) {
+  if (!canBrief_(user)) return { ok: false, error: "This briefing is private." };
+  var t = today_(), w = q.w === "week", d = L.isISO(q.d) && q.d <= t ? q.d : t;
+  var d1 = w ? L.addDays(d, -6) : d, p2 = L.addDays(d1, -1), p1 = w ? L.addDays(d1, -7) : p2;
+  var map = loadData_(), lo = L.addDays(p1, -1), docs = {};
+  Object.keys(map).forEach(function (key) { var x = key.split("|")[1]; if (x >= lo && x <= d) docs[key] = { rows: map[key].rows, by: map[key].by, at: map[key].at }; });
+  var led = L.ledger(stockDays_(map).concat(L.range(p1, d)), getter_(map), d).byDay, ledg = {};
+  L.range(p1, d).forEach(function (x) { ledg[x] = led[x] || {}; });
+  var us = users_().filter(function (u) { return u.active && !u.admin && u.k.length; }), comp = us.map(function (u) {   // who sent their forms in the period
+    var due = 0, done = 0, miss = [];
+    L.range(d1, d).forEach(function (x) { u.k.forEach(function (k) { due++; if (map[k + "|" + x]) done++; else miss.push([x, k]); }); });
+    return [u.nm, u.r, done, due, miss.slice(0, 14)];
+  });
+  var dq = dq_(map, Math.max(7, L.diff(t, d1) + 1));
+  var req = sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).length;
+  log_(user.nm, w ? "Weekly briefing" : "Daily briefing", "", d, "");
+  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, at: now_() };
+}
+
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity
 function admin_(q, user) {
   var t = today_(), st = settings_();
@@ -1602,6 +1715,7 @@ function admin_(q, user) {
     var lg = sheet_("Log").getDataRange().getValues().slice(1).map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), String(r[3]), iso_(r[4]), String(r[5] || "")]; });
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
+      srv: { v: VERSION, upd: (function () { try { return JSON.parse(settingsRaw_("srvupd") || "null"); } catch (e) { return null; } })(), brief: briefUsers_() },
       apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
       requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
@@ -1654,6 +1768,14 @@ function admin_(q, user) {
       if (!/^\d\d:\d\d$/.test(c.from) || !/^\d\d:\d\d$/.test(c.to) || c.from >= c.to) return { ok: false, error: "Choose the working hours (from before to)." };
       setSetting_("remind", JSON.stringify(c));
       log_(user.nm, c.on ? "Reminders on" : "Reminders off", "", "", c.from + "-" + c.to + ", every " + c.every + " h" + (c.esc ? ", escalate after " + c.esc : ""));
+    } else if (q.a === "adminServerUpdate") {       // online update of this server from GitHub, now (also runs hourly by itself)
+      var su = serverUpdate_(!!q.force);
+      log_(user.nm, "Server update", "", "", su.ok ? su.note + " (" + (su.to || "") + ")" : su.error);
+    } else if (q.a === "adminBriefUsers") {         // who may open the private briefings
+      var bu = String(q.users || "").toLowerCase().split(/[\s,;]+/).filter(function (x) { return users_().some(function (u) { return u.u === x; }); });
+      if (!bu.length) return { ok: false, error: "Choose at least one person." };
+      setSetting_("briefUsers", bu.join(","));
+      log_(user.nm, "Briefing access", "", "", bu.join(", "));
     } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
       var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
       setSetting_("flags", JSON.stringify(fl));

@@ -38,12 +38,12 @@ function makeEnv(file, state) {
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock() { return true; }, releaseLock() {} }) },
     Utilities: { formatDate: (d, tz, f) => fmt(state.now ? new Date(state.now) : d, tz, f), getUuid: () => Math.random().toString(36).slice(2), base64Encode: s => Buffer.from(s).toString("base64"), base64Decode: s => [...Buffer.from(s, "base64")], newBlob: () => ({ setName() { return this; } }) },
     ContentService: { MimeType: { JSON: "json" }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
-    ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased() { return this; }, atHour() { return this; }, everyDays() { return this; }, everyHours() { return this; }, inTimezone() { return this; }, create() {} }) },
+    ScriptApp: { getScriptId: () => "SCRIPT1", getOAuthToken: () => "tok", getProjectTriggers: () => (state.triggers || []).map(h => ({ getHandlerFunction: () => h })), newTrigger: (h) => ({ timeBased() { return this; }, atHour() { return this; }, everyDays() { return this; }, everyHours() { return this; }, inTimezone() { return this; }, create() { (state.triggers = state.triggers || []).push(h); } }) },
     DriveApp: { createFolder: () => ({ getId: () => "f1" }), getFolderById: () => ({}), getFileById: () => ({}) },
-    UrlFetchApp: { fetch: (u) => /apk\.json/.test(u) ? ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ code: 29440000, name: "21.40", size: 120000, sha256: "ab", built: "2026-12-11T13:00Z" }) }) : ({ getResponseCode: () => 500, getContentText: () => "" }), fetchAll: () => [] },
+    UrlFetchApp: { fetch: (u, o) => state.fetch ? state.fetch(u, o || {}) : /apk\.json/.test(u) ? ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ code: 29440000, name: "21.40", size: 120000, sha256: "ab", built: "2026-12-11T13:00Z" }) }) : ({ getResponseCode: () => 500, getContentText: () => "" }), fetchAll: () => [] },
     MailApp: { sendEmail() {} }, Logger: { log() {} }, console
   };
   vm.createContext(ctx);

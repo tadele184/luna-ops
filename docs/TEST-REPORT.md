@@ -1,3 +1,19 @@
+# Test report: 22.1 (online updates, offal per item, private briefings)
+
+Automatic tests: **185 passed, 0 failed** (`node tests/run.js`). New in 22.1 (33 checks):
+
+| Area | Checks | What they prove |
+|---|---|---|
+| Online updates | 12 | version.json = app version; page fetched with no-store and version.json never cached; the app checks and reloads; appsscript.json has the permissions; old server data migrates on the first request; hourly self-update trigger; new code put in the project, permissions merged, the same deployment moved (HEAD untouched); nothing changes when up to date; missing API permission reported plainly; a broken download is never installed |
+| Offal per item | 4 | offalTot has no figure across products; each yield is the product's own actual ÷ own standard; **guard: no whole offalTot result read as one quantity (verified to fail when planted)**; lots count items |
+| Private briefings | 17 | Tadele and Dr. Henok see it; Dr. Robel, Wada, Getamesay, Sinidu neither see it nor get data from the server; daily = day vs day before; weekly = 7 days vs 7 before; only the admin changes access |
+
+Browser checks (390 px phone, light and dark): daily and weekly briefing, Today, Reports and the full report with no
+sideways overflow and no page errors; Dr. Robel has no briefing card or menu row. Live-update check: same version, no
+reload; a new version while a form is open waits, then reloads once the form is closed.
+
+---
+
 # Test report: Correction Release 2 (app and server 22.0)
 
 Date: 11 Dec 2026. Every result below was produced in this release's working session. The automatic part runs again

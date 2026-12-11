@@ -5,8 +5,11 @@ offal yield and packing materials, reports and Excel, team messages and a traini
 
 - **Web app:** `index.html` (served by GitHub Pages at https://tadele184.github.io/luna-ops/). The Android app is a thin
   WebView around it (built by `.github/workflows/android.yml`).
-- **Server:** `Code.gs` (Google Apps Script on a Google Sheet). After a new version: paste it into Apps Script,
-  **Run > setup**, then **Deploy > New version**.
+- **Windows app:** `windows/` (Electron), loading the same web app.
+- **Server:** `Code.gs` (Google Apps Script on a Google Sheet). From 22.1 it **updates itself online** every hour
+  from this repository and keeps the same web-app address (see [Online updates](CHANGELOG.md#221-online-updates-offal-per-item-private-briefings-11-dec-2026)).
+- **Online updates:** the web, Android and Windows apps all open the live web app; `version.json` tells open apps
+  that a new release is out and they reload by themselves. Nobody downloads or reinstalls anything for a release.
 - **Tests:** `node tests/run.js`, which also runs on every upload.
 - **What changed:** [CHANGELOG.md](CHANGELOG.md) · **Look and contrast:** [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) ·
   **Test results:** [docs/TEST-REPORT.md](docs/TEST-REPORT.md)

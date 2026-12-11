@@ -184,6 +184,89 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
     sha(fs.readFileSync(path.join(ROOT, "icon-192.png"))) === "1e5886a659eb471ec29d4bb21ce8f3a8131908c9738b96663ee0b2e34ce0b14d" && sha(fs.readFileSync(path.join(ROOT, "icon-512.png"))) === "58b5cfd3543332b3627ca76eab4042df85811af79c37d77a80493769aa9513a9");
 }
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
+// Correction 3: online updates, offal per item, private briefings
+{
+  const av2 = (html.match(/var APP_VERSION = "([^"]+)"/) || [])[1];
+  ok("online: version.json matches the app version", JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8")).v === av2);
+  const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  ok("online: the page is always fetched fresh and version.json is never cached", /fetch\(e\.request, \{ cache: "no-store" \}\)/.test(sw) && /version\\\.json\$\/\.test\(u\.pathname\)\) return;/.test(sw));
+  ok("online: the app checks for a new release and reloads itself", /fetch\("version\.json\?t=" \+ Date\.now\(\), \{ cache: "no-store" \}\)/.test(html) && /visibilitychange/.test(html) && /location\.reload\(\)/.test(html));
+  const man = JSON.parse(fs.readFileSync(path.join(ROOT, "appsscript.json"), "utf8"));
+  ok("online: appsscript.json allows the server to update itself", ["script.projects", "script.deployments", "script.external_request", "spreadsheets", "drive", "script.send_mail", "script.scriptapp"].every(x => man.oauthScopes.some(s => s.endsWith("/" + x))) && man.webapp.access === "ANYONE_ANONYMOUS" && man.timeZone === "Africa/Addis_Ababa");
+  // the server runs its one-time migrations by itself after new code is put in place (no "Run setup")
+  const s3 = { sheets: JSON.parse(JSON.stringify(st.sheets)), now: st.now };
+  s3.sheets.Settings.data.forEach(r => { if (r[0] === "setupv") r[1] = "21.0"; });
+  ["Users"].forEach(n => Object.setPrototypeOf(s3.sheets[n], Object.getPrototypeOf(st.sheets[n])));
+  Object.keys(s3.sheets).forEach(n => Object.setPrototypeOf(s3.sheets[n], Object.getPrototypeOf(st.sheets[n])));
+  const c3 = JSON.parse(makeEnv(CODE, s3).doPost({ postData: { contents: JSON.stringify({ a: "ctx", u: "tadele", pin: "1234" }) } }).s);
+  ok("online: first request after new code runs the migrations", c3.ok && s3.sheets.Settings.data.some(r => r[0] === "setupv" && r[1] === sv) && s3.sheets.Log.data.some(r => /Updated to/.test(r[2])), s3.sheets.Settings.data.filter(r => r[0] === "setupv"));
+  ok("online: the hourly self-update trigger is created", (s3.triggers || []).indexOf("serverAutoUpdate") >= 0, s3.triggers);
+  // the server takes the newest Code.gs from GitHub and moves the SAME deployment to it
+  const calls = [], newCode = gs.replace(/^var VERSION = "[^"]+"/m, 'var VERSION = "99.0"');
+  const resp = (c, t) => ({ getResponseCode: () => c, getContentText: () => typeof t === "string" ? t : JSON.stringify(t) });
+  const s4 = { sheets: s3.sheets, now: st.now, fetch: (u, o) => {
+    const m = (o.method || "get").toLowerCase(); calls.push([m, u.replace(/\?t=\d+/, ""), o.payload ? JSON.parse(o.payload) : null]);
+    if (/raw\.githubusercontent.*Code\.gs/.test(u)) return resp(200, s4.code || newCode);
+    if (/raw\.githubusercontent.*appsscript\.json/.test(u)) return resp(200, man);
+    if (s4.deny) return resp(403, { error: { message: "Apps Script API has not been used in project" } });
+    if (/\/content$/.test(u) && m === "get") return resp(200, { files: [{ name: "Code", type: "SERVER_JS", source: gs }, { name: "appsscript", type: "JSON", source: JSON.stringify({ timeZone: "Africa/Addis_Ababa", oauthScopes: ["https://www.googleapis.com/auth/userinfo.email"] }) }] });
+    if (/\/content$/.test(u)) return resp(200, {});
+    if (/\/versions$/.test(u)) return resp(200, { versionNumber: 7 });
+    if (/\/deployments$/.test(u)) return resp(200, { deployments: [{ deploymentId: "HEADID", deploymentConfig: {} }, { deploymentId: "D1", deploymentConfig: { versionNumber: 5 } }] });
+    if (/\/deployments\//.test(u)) return resp(200, {});
+    return resp(404, "");
+  } };
+  const up = makeEnv(CODE, s4).serverAutoUpdate();
+  const put = calls.find(c => c[0] === "put" && /\/content$/.test(c[1])), dep = calls.filter(c => c[0] === "put" && /\/deployments\//.test(c[1]));
+  const mf = put && JSON.parse(put[2].files.find(f => f.name === "appsscript").source);
+  ok("online: server update puts the new code in the project", up.ok && put && /var VERSION = "99\.0"/.test(put[2].files.find(f => f.name === "Code").source), up);
+  ok("online: server update keeps the project's permissions and adds the new ones", mf && mf.oauthScopes.indexOf("https://www.googleapis.com/auth/userinfo.email") >= 0 && mf.oauthScopes.some(s => /script\.deployments$/.test(s)), mf);
+  ok("online: the same deployment (same address) moves to the new version; HEAD untouched", dep.length === 1 && /\/deployments\/D1$/.test(dep[0][1]) && dep[0][2].deploymentConfig.versionNumber === 7, dep);
+  calls.length = 0; s4.code = gs;
+  const same = makeEnv(CODE, s4).serverAutoUpdate();
+  ok("online: nothing is changed when the server is already up to date", same.ok && same.note === "already up to date" && !calls.some(c => c[0] === "put"), same);
+  s4.deny = true; s4.code = newCode;
+  const den = makeEnv(CODE, s4).serverAutoUpdate();
+  ok("online: a missing permission is reported in plain words", !den.ok && /Apps Script API/.test(den.need || ""), den);
+  const bad = makeEnv(CODE, Object.assign({}, s4, { deny: false, code: "<html>oops</html>" })).serverAutoUpdate();
+  ok("online: a broken download is never installed", !bad.ok, bad);
+}
+{
+  // offal: every item on its own, never one combined figure
+  const lines = [{ c: "VLIV", pcs: 6, kg: 8.5, std: 0.82 }, { c: "VHRT", pcs: 6, kg: 4.1, std: 0.8 }, { c: "VLIV", pcs: 2, kg: 1.4, std: 0.82 }].map(L.offalLine), t = L.offalTot(lines);
+  ok("offal: totals are per item only", Object.keys(t).every(k => k === "n" || typeof t[k] !== "number") && t.list.length === 2 && t.items.VLIV.kg === 9.9 && t.items.VLIV.pcs === 8, t);
+  ok("offal: each item's yield is its own actual / its own standard", Math.abs(t.items.VLIV.y - 9.9 / L.r2(L.r2(6 * 0.82) + L.r2(2 * 0.82))) < 1e-9 && Math.abs(t.items.VHRT.y - 4.1 / L.r2(6 * 0.8)) < 1e-9);
+  const guard = [];
+  [["index.html", html], ["Code.gs", gs]].forEach(([fn, src]) => {
+    const asg = /(\w+)\s*=\s*(?:L\.)?offalTot\(/g; let m;
+    while ((m = asg.exec(src))) {                     // a whole offalTot result (not one item taken out of it with .list[i] / .items[c])
+      const rest = src.slice(m.index, src.indexOf("\n", m.index)); if (/\)\)\.(list\[\d\]|items\[)/.test(rest)) continue;
+      const win = src.slice(m.index, m.index + 700), re = new RegExp("\\b" + m[1] + "\\.(kg|sk|y|st|pcs|dmg|nor|dif|other)\\b", "g"); (win.match(re) || []).forEach(x => guard.push(fn + ": " + x)); }
+    (src.match(/offalTot\([^)]*\)\)?\.(kg|sk|y|st|pcs|dmg|nor|dif)\b/g) || []).forEach(m => guard.push(fn + ": " + m));
+    (src.match(/k\("Offal yield"|"Offal kg"|Offal yield " \+ Math/g) || []).forEach(m => guard.push(fn + ": " + m));
+  });
+  ok("GUARD: no combined offal figure anywhere in the code", guard.length === 0, guard);
+  ok("offal: lots count offal items, not combined kg", !/ok2/.test(html) && !/ok2/.test(gs));
+}
+{
+  // private briefings: only Tadele and Dr. Henok
+  ok("brief: Tadele sees the briefing", call({ a: "ctx" }, "tadele").ctx.brief === true);
+  ok("brief: Dr. Henok sees the briefing", call({ a: "ctx" }, "henok").ctx.brief === true);
+  ["robel", "wada", "getamesay", "sinidu"].forEach(u => {
+    ok("brief: " + u + " does not see it", call({ a: "ctx" }, u).ctx.brief === false);
+    ok("brief: the server refuses " + u, call({ a: "brief", w: "day", d }, u).ok === false);
+  });
+  const bd = call({ a: "brief", w: "day", d }, "henok"), bw = call({ a: "brief", w: "week", d }, "tadele");
+  ok("brief: daily note covers the day and the day before", bd.ok && bd.d1 === d && bd.d2 === d && bd.p1 === y && Array.isArray(bd.comp) && bd.dq && typeof bd.dq.score === "number", bd.error);
+  ok("brief: weekly report covers 7 days and the 7 before", bw.ok && bw.w && L.diff(bw.d2, bw.d1) === 6 && L.diff(bw.p2, bw.p1) === 6 && bw.p2 === L.addDays(bw.d1, -1));
+  ok("brief: has the day's offal per item", Object.keys(bd.docs).some(k => k === "offal|" + d));
+  ok("brief: access can be changed by the admin only", !call({ a: "adminBriefUsers", users: "wada" }, "henok").ok);
+  const ch = call({ a: "adminBriefUsers", users: "tadele, robel" });
+  ok("brief: admin changes who sees it", ch.ok && call({ a: "ctx" }, "robel").ctx.brief === true && call({ a: "ctx" }, "henok").ctx.brief === false);
+  call({ a: "adminBriefUsers", users: "tadele, henok" });
+  ok("brief: back to Tadele and Dr. Henok", call({ a: "ctx" }, "henok").ctx.brief === true && call({ a: "ctx" }, "robel").ctx.brief === false);
+  ok("brief: the app shows it only when the server says so", /if \(!X \|\| !X\.brief\) return "";/.test(html) && /X\.brief \? row\("briefd"/.test(html));
+}
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

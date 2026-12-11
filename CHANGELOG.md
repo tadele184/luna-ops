@@ -1,5 +1,44 @@
 # Changelog
 
+## 22.1: Online updates, offal per item, private briefings (11 Dec 2026)
+
+### Online updates (no download, no reinstall)
+- **Apps (web, Android, Windows).** All three open the live web app. The page is always fetched fresh
+  (`cache: "no-store"` in `sw.js`), and the app checks `version.json` every 5 minutes and whenever it comes back to
+  the screen. When a new release is out it reloads itself, but never in the middle of a form: it waits until the
+  form is closed.
+- **Server.** `serverAutoUpdate` runs every hour: it reads `Code.gs` from GitHub, and if the version is newer it puts
+  the code into the Apps Script project with the Apps Script API, makes a new version and moves the **same**
+  deployment to it, so the server address in every app stays the same. Admin > Online updates shows the last check
+  and has **Update the server now**. A download that does not look like the LUNA server is never installed.
+- **Migrations run by themselves.** The first request after new server code runs the one-time migrations (what
+  "Run setup" did) under a lock, and records `setupv`. Running setup by hand still works and changes nothing extra.
+- **One-time steps (once, ever):** paste `Code.gs` and `appsscript.json` (Project Settings > Show "appsscript.json"),
+  switch on the Apps Script API at script.google.com/home/usersettings, Run > setup and allow the new permissions,
+  then Deploy > Manage deployments > edit > New version. After that, releases arrive online.
+- **What can never be online:** a change to the Android shell itself (its Java code, icon, permissions) is a new
+  APK; Android always asks for one Install tap, and the in-app updater offers it. A change to the Windows shell
+  installs itself silently when the app is closed. Content changes (everything in the app) need neither.
+
+### Offal: every item on its own
+- `L.offalTot` now returns **per product only** (`{items, list, n}`). There is no combined offal kg or yield anywhere.
+- Dashboard: the combined "Offal yield" tile is replaced by **Offal yield per item**: a bar per product (actual ÷
+  its own standard, line at 100%), and each item opens to its trend per day/week/month and its lines.
+- Insights: one line per product below 90%, and the products at or above 90% listed by name.
+- Full report, Today card, offal form total and save summary: per product, no total row.
+- Excel *Offal Yield*: total row removed; "Summary per product"; "Yield per day, each product on its own" (a
+  SUMIFS matrix); chart "Yield per product". Lots count offal items recorded instead of adding kg.
+- Guard test: the build fails if any code reads a whole `offalTot` result as one quantity.
+
+### Private briefings (Tadele and Dr. Henok only)
+- **Daily briefing note:** key numbers against the day before, offal per item, packing per item, forms not sent,
+  exceptions, data quality, decisions needed.
+- **Weekly briefing meeting report:** the week against the week before, production per product, offal and packing
+  per item, compliance per person, exceptions and data quality, a meeting agenda and proposed actions.
+- On the Today screen and under More, with Share and Print. The server answers only the people in Settings
+  `briefUsers` (default `tadele,henok`); the Admin can change the list in Admin > Online updates.
+
+
 ## 22.0: Correction Release 2 (11 Dec 2026)
 
 Server: paste the new `Code.gs` into Apps Script, **Run > setup** once, then **Deploy > Manage deployments > New version**.
