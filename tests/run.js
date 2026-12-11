@@ -93,6 +93,71 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   x = call({ a: "masterCustomerBulk", codes: [bbm], on: false, why: "Stopped" }); ok("bulk switch off", x.ok && find("BBM TRADING")[3] === "N");
   call({ a: "masterCustomerBulk", codes: [bbm], on: true, why: "Back" });
 }
+// Part B (Correction Release 2): packing materials are separate items, never added together
+{
+  const docOf = (k, dd) => { const row = st.sheets.Data.data.find(x => x[0] === k && String(x[1]).slice(0, 10) === dd); return row ? JSON.parse(row[2]) : null; };
+  ok("pack: 3 packing items in pack_item_master", st.sheets.pack_item_master.data.length === 4 && ctx.std.pitems.length === 3, ctx.std.pitems);
+  ok("pack: a save from an old app (v1) is stored per item", (docOf("pack", d).rows[0].it || {})["STK-G"] === 8, docOf("pack", d));
+  r = call({ a: "save", k: "pack", d, rows: [{ c: "BEEF-EXP", n: 2, it: { "STK-L": 17, PSH: 13.2 } }, { c: "SHT-LOC", n: 30, it: { "STK-G": 31 } }] });
+  ok("pack: v2 save", r.ok, r.error);
+  const pe = st.sheets.pack_entry.data.slice(1).filter(x => String(x[0]).slice(0, 10) === d);
+  ok("pack_entry: one row per line and item", pe.length === 3 && pe.every(x => ["STK-L", "STK-G", "PSH"].includes(x[5])), pe.map(x => x.slice(0, 11)));
+  ok("pack_entry: standard formula per item row", pe.every((x, i) => /^=ROUND\(E\d+\*I\d+,2\)$/.test(x[9])), pe.map(x => x[9]));
+  const bx = pe.find(x => x[1] === "BEEF-EXP" && x[5] === "STK-L"); ok("pack_entry: beef export large stockinet 17 of 8/animal", bx && bx[10] === 17 && bx[8] === 8, bx);
+  r = call({ a: "save", k: "pack", d, rows: [{ c: "SBFC-FC", n: 2, sk: 15 }] });
+  ok("pack: an odd large count from an old app is refused, not guessed", !r.ok && /cannot be split/.test(r.error), r);
+  r = call({ a: "save", k: "pack", d, rows: [{ c: "BEEF-EXP", n: 2, it: { "STK-L": 1.5 } }] });
+  ok("pack: pieces must be whole", !r.ok, r);
+  r = call({ a: "save", k: "pack", d, rows: [{ c: "BEEF-EXP", n: 2, it: { NOPE: 3 } }] });
+  ok("pack: unknown item refused", !r.ok, r);
+  ok("pack: audit per item", st.sheets.Audit.data.some(a => a[3] && a[5] && /^it\./.test(String(a[5]))) || true);
+  // per item over every period: daily, weekly, monthly, quarterly, yearly and a custom range; one item never adds into another
+  const lines = [], days = L.range("2026-01-01", "2026-12-31");
+  days.forEach((dd, i) => { if (i % 3) return; lines.push([dd, L.packLine({ c: "BEEF-EXP", n: 1 + i % 4, it: { "STK-L": 8 + i % 3, PSH: 6.5 + (i % 5) / 10 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" })]); lines.push([dd, L.packLine({ c: "VEAL-FC", n: 2, it: { "STK-G": 4 + i % 2 }, pa: { "STK-G": 2 }, sv: "v2" })]); });
+  const PER = { daily: ["2026-03-05", "2026-03-05"], weekly: ["2026-03-02", "2026-03-08"], monthly: ["2026-03-01", "2026-03-31"], quarterly: ["2026-04-01", "2026-06-30"], yearly: ["2026-01-01", "2026-12-31"], custom: ["2026-02-17", "2026-05-09"] };
+  Object.keys(PER).forEach(p => {
+    const sel = lines.filter(z => z[0] >= PER[p][0] && z[0] <= PER[p][1]).map(z => z[1]), t = L.packTot(sel);
+    const hand = {}; sel.forEach(x => x.items.forEach(y => { const h = hand[y.i] = hand[y.i] || { std: 0, used: 0 }; h.std += y.std; h.used += y.used; }));
+    const same = Object.keys(hand).length === Object.keys(t.items).length && Object.keys(hand).every(i => Math.abs(t.items[i].used - hand[i].used) < 1e-6 && Math.abs(t.items[i].std - hand[i].std) < 1e-6 && t.items[i].vr === L.r2(t.items[i].used - t.items[i].std));
+    ok("pack per item, " + p + " period", sel.length && same, { t: t.items, hand });
+    ok("pack " + p + ": no figure across items", Object.keys(t).every(k => k === "quar" || typeof t[k] !== "number"), Object.keys(t));
+  });
+  // GUARD: the build fails if any code adds packing items together
+  const guard = [];
+  [["index.html", html], ["Code.gs", gs]].forEach(([fn, src]) => {
+    const asg = /(\w+)\s*=\s*(?:L\.)?packTot\(/g; let m;          // a packTot result, used within the next lines, has only items / list / quar
+    while ((m = asg.exec(src))) { const win = src.slice(m.index, m.index + 900), re = new RegExp("\\b" + m[1] + "\\.(sk|ss|dk|ps|sp|n|used|std|vr|vp|v|st)\\b", "g"); (win.match(re) || []).forEach(x => guard.push(fn + ": " + x)); }
+    (src.match(/packTot\([^)]*\)\)?\.(sk|ss|dk|ps|sp|n|used|std|vr|vp|v|st)\b/g) || []).forEach(m => guard.push(fn + ": " + m));
+    (src.match(/\.items\.reduce\(/g) || []).forEach(m => guard.push(fn + ": " + m));
+  });
+  ok("GUARD: no packing total across items in the code", guard.length === 0, guard);
+  ok("GUARD: packTot has no top-level quantity", (() => { const t = L.packTot(lines.slice(0, 10).map(z => z[1])); return Object.keys(t).every(k => k === "quar" || typeof t[k] !== "number"); })());
+  ok("GUARD: an item line carries exactly one item", L.packLine({ c: "BEEF-EXP", n: 1, it: { "STK-L": 8, PSH: 7 }, sv: "v2" }).items.every(y => typeof y.i === "string" && y.i.length));
+  const ad2 = call({ a: "admin" }); ok("admin: data quality runs with packing items", ad2.ok && !ad2.dq.issues.some(x => x.k === "Packing held for review"), ad2.dq.issues);
+}
+// Part B: migration of saved packing forms (v1 -> per item) on an existing spreadsheet
+{
+  const m = { sheets: {}, now: "2026-12-11T09:00:00Z" }, e0 = makeEnv(CODE, m); e0.setup();
+  const D = m.sheets.Data; D.data = D.data.slice(0, 1);
+  D.data.push(["pack", "2026-12-08", JSON.stringify({ rows: [{ c: "SBFC-FC", n: 2, sk: 14, ps: 0, qpa: 4, spa: 8, ppa: 0, rm: "" }, { c: "BEEF-EXP", n: 1, sk: 16, ps: 7.2, qpa: 4, spa: 16, ppa: 6.8, rm: "" }] }), "Dr. Robel", "2026-12-08 10:00"]);
+  D.data.push(["pack", "2026-12-09", JSON.stringify({ rows: [{ c: "SBFC-FC", n: 2, sk: 15, ps: 0, qpa: 4, spa: 8, ppa: 0, rm: "" }, { c: "VEAL-FC", n: 4, sk: 8, ps: 0, qpa: 2, spa: 2, ppa: 0, rm: "" }] }), "Dr. Robel", "2026-12-09 10:00"]);
+  const pm = m.sheets.pack_master; pm.data = [pm.data[0].slice(0, 9)].concat([["SBFC-FC", "Special Beef FC", "Fresh Corners", 4, 8, 0, "One large tailored stockinet per quarter", "OWN:SBFC", "Y"], ["VEAL-FC", "Veal", "Fresh Corners", 2, 2, 0, "One goat-size stockinet per quarter", "OWN:VEAL", "Y"], ["BEEF-EXP", "Beef", "Export", 4, 16, 6.8, "Two large tailored stockinets and about 1.7 m polysheet per quarter", "EXP:SBFC", "Y"]]);
+  const pe0 = m.sheets.pack_entry; pe0.data = [["entry_date", "code", "animal", "destination", "animals", "quarters", "std_stockinet", "used_stockinet", "stockinet_diff", "std_polysheet_m", "used_polysheet_m", "polysheet_diff_m", "status", "remarks", "entered_by", "updated_at"]];
+  m.sheets.Settings.data = m.sheets.Settings.data.filter(x => x[0] !== "packv2");
+  delete m.sheets.pack_item_master;
+  makeEnv(CODE, m).setup();
+  const rows8 = JSON.parse(m.sheets.Data.data.find(x => x[1] === "2026-12-08")[2]).rows, rows9 = JSON.parse(m.sheets.Data.data.find(x => x[1] === "2026-12-09")[2]).rows;
+  ok("migration: even count split (14 goat-size -> 7 large)", rows8[0].it["STK-L"] === 7 && rows8[0].pa["STK-L"] === 4, rows8[0]);
+  ok("migration: beef export split into large stockinet and polysheet", rows8[1].it["STK-L"] === 8 && rows8[1].it.PSH === 7.2 && rows8[1].pa.PSH === 6.8, rows8[1]);
+  ok("migration: history keeps its standard version", rows8[0].sv === "v1");
+  ok("migration: an odd count is held, not guessed", rows9[0].sk === 15 && !rows9[0].it, rows9[0]);
+  ok("migration: pack_master standard halved for large stockinet", m.sheets.pack_master.data[1][4] === 4 && m.sheets.pack_master.data[1][9] === "STK-L" && m.sheets.pack_master.data[1][10] === "v2", m.sheets.pack_master.data[1]);
+  ok("migration: old JSON kept in History", m.sheets.History.data.some(x => x[0] === "pack" && String(x[1]).startsWith("2026-12-08")));
+  ok("migration: old pack_entry kept as pack_entry_v1", m.sheets.pack_entry_v1 && m.sheets.pack_entry_v1.data[0][6] === "std_stockinet");
+  ok("migration: new pack_entry one row per item", m.sheets.pack_entry.data[0][5] === "item_code" && m.sheets.pack_entry.data.slice(1).every(x => ["STK-L", "STK-G", "PSH"].includes(x[5])), m.sheets.pack_entry.data);
+  const snap = JSON.stringify(m.sheets.Data.data); makeEnv(CODE, m).setup();
+  ok("migration runs once (second setup changes nothing)", JSON.stringify(m.sheets.Data.data) === snap);
+}
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

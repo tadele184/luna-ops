@@ -477,6 +477,13 @@
   .oytot b { font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; } .oytot small { font-size: 11px; opacity: .75; font-weight: 700; }
   .oyres { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; color: var(--ink2); background: var(--bg); border-radius: 10px; padding: 7px 10px; margin-top: 2px; }
   .oyres b { color: var(--ink); } .oyres .pill { margin-left: auto; } .oy-mut { color: var(--ink3); }
+  .pit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; } .pit .pill { margin-left: auto; }
+  details.pitem { border-top: 1px solid var(--line); padding: 8px 0; } details.pitem:first-of-type { border-top: 0; }
+  details.pitem summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; cursor: pointer; list-style: none; font-size: 14px; }
+  details.pitem summary::-webkit-details-marker { display: none; } details.pitem .pnm { flex: 1 1 100%; font-weight: 700; } details.pitem .pill { margin-left: auto; }
+  details.pitem table { margin-top: 6px; }
+  .pdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; flex: none; }
+  .oytot { flex-wrap: wrap; gap: 6px 10px; } .oytot .pill { margin-left: 4px; }
   .oyrm { width: 100%; border: 0; border-bottom: 1px dashed var(--line); padding: 8px 2px 4px; font-size: 13px; margin-top: 4px; background: transparent; outline: none; }
   .oy-na { height: 40px; display: flex; align-items: center; justify-content: center; color: var(--ink3); font-size: 12.5px; background: var(--bg); border-radius: 10px; }
   .oyrow .fld input { text-align: center; font-weight: 800; font-size: 17px; height: 42px; background: var(--bg); border-color: transparent; }
@@ -726,7 +733,7 @@ var L = (function () {
   function isNew(kind, rows) {
     if (!Array.isArray(rows)) return false;
     if (kind === "offal") return rows.every(function (r) { return r && r.c && typeof r.kg === "number"; });
-    if (kind === "pack") return rows.every(function (r) { return r && r.c && typeof r.n === "number"; });
+    if (kind === "pack") return rows.every(function (r) { return r && r.c && typeof r.n === "number"; });   // v1 or v2 lines
     if (kind === "stock") return rows.every(function (r) { return r && PROD[r.sp] && Object.keys(r.out || {}).every(function (k) { return typeof r.out[k] === "number" || Array.isArray(r.out[k]); }); });
     return rows.every(function (r) { return r && ITEM[r.ic]; });
   }
@@ -1040,20 +1047,36 @@ var L = (function () {
   ];
   var OFFAL_V1 = { VTRM: 0.84, VLIV: 0.82, VHRT: 0.8, GLIV: 1.61, GHRT: 1.12 };   // the v1 standards (per piece), for the record
   var UNITS = { KG: "kg", L: "litre", ST: "pcs" };
-  // Packing material per animal, from the Statement of stockinet and polysheet consumption (Production Head). Stockinet is
-  // counted in goat-size pieces (one large tailored stockinet = two goat-size pieces); polysheet in metres.
-  // code, animal, destination, quarters per animal, stockinet per animal, polysheet m per animal, how it is packed, src, active
-  var PACK_ROWS = [
-    ["SBFC-FC", "Special Beef FC", "Fresh Corners", 4, 8, 0, "One large tailored stockinet per quarter", "OWN:SBFC", "Y"],
-    ["VEAL-FC", "Veal", "Fresh Corners", 2, 2, 0, "One goat-size stockinet per quarter", "OWN:VEAL", "Y"],
-    ["BEEF-EXP", "Beef", "Export", 4, 16, 6.8, "Two large tailored stockinets and about 1.7 m polysheet per quarter", "EXP:SBFC", "Y"],
-    ["SHT-LOC", "Shoat", "Local", 0, 1, 0, "One goat-size stockinet per carcass", "OWN:LGOT+MUTN", "Y"],
-    ["SHT-EXP", "Shoat", "Export", 0, 1, 0, "One goat-size stockinet per carcass; large goats may need one more", "EXP:LGOT+MUTN", "Y"]
+  // Packing materials (Correction Release 2): every material is its own item and is never added to another one.
+  // code, name, category, unit, size / spec, active, standard version
+  var PACK_STD = "v2";
+  var PACK_ITEM_ROWS = [
+    ["STK-L", "Large tailored stockinet", "Stockinet", "pcs", "Beef quarter size", "Y", "v2"],
+    ["STK-G", "Goat-size stockinet", "Stockinet", "pcs", "Goat carcass or veal quarter size", "Y", "v2"],
+    ["PSH", "Polysheet", "Sheet", "m", "Roll, cut to length", "Y", "v2"]
   ];
+  // Packing lines, from the Statement of stockinet and polysheet consumption (Production Head):
+  // code, animal, destination, quarters per animal, stockinet per animal, polysheet m per animal, how, src, active,
+  // stockinet item, standard version. In v2 the stockinet per animal is counted in its own item (large OR goat-size);
+  // v1 counted every stockinet in goat-size pieces (one large = two goat-size), which mixed two materials.
+  var PACK_ROWS = [
+    ["SBFC-FC", "Special Beef FC", "Fresh Corners", 4, 4, 0, "One large tailored stockinet per quarter", "OWN:SBFC", "Y", "STK-L", "v2"],
+    ["VEAL-FC", "Veal", "Fresh Corners", 2, 2, 0, "One goat-size stockinet per quarter", "OWN:VEAL", "Y", "STK-G", "v2"],
+    ["BEEF-EXP", "Beef", "Export", 4, 8, 6.8, "Two large tailored stockinets and about 1.7 m polysheet per quarter", "EXP:SBFC", "Y", "STK-L", "v2"],
+    ["SHT-LOC", "Shoat", "Local", 0, 1, 0, "One goat-size stockinet per carcass", "OWN:LGOT+MUTN", "Y", "STK-G", "v2"],
+    ["SHT-EXP", "Shoat", "Export", 0, 1, 0, "One goat-size stockinet per carcass; large goats may need one more", "EXP:LGOT+MUTN", "Y", "STK-G", "v2"]
+  ];
+  var PACK_V1_ITEM = { "SBFC-FC": "STK-L", "BEEF-EXP": "STK-L" };     // which stockinet each v1 line used
+  var PITEM = {}, PITEMS = [];
   var OFFAL = {}, OFFALS = [], PACK = {}, PACKS = [];
   // Yield status: actual kg against the standard kg. Packing: used against the standard, within +-5% is on standard.
   var GRADES = [[1, "Excellent"], [0.9, "Good"], [0.75, "Fair"], [0, "Poor"]], PACK_TOL = 0.05;
-  function setMasters(offal, pack) {
+  function setMasters(offal, pack, pitems) {
+    if (Array.isArray(pitems) && pitems.length) PACK_ITEM_ROWS = pitems;
+    PITEM = {}; PITEMS = PACK_ITEM_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
+      var o = { i: String(r[0]).trim().toUpperCase(), nm: String(r[1] || r[0]), cat: String(r[2] || ""), u: String(r[3] || "pcs"), spec: String(r[4] || ""), on: String(r[5] || "Y").trim().toUpperCase() !== "N", v: String(r[6] || "v2") };
+      PITEM[o.i] = o; return o;
+    });
     var num = function (v, d) { var x = Number(v); return isFinite(x) && x >= 0 ? x : d; };
     if (Array.isArray(offal) && offal.length) OFFAL_ROWS = offal;
     if (Array.isArray(pack) && pack.length) PACK_ROWS = pack;
@@ -1064,6 +1087,11 @@ var L = (function () {
     });
     PACK = {}; PACKS = PACK_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
       var o = { c: String(r[0]).trim().toUpperCase(), an: String(r[1] || r[0]), dst: String(r[2] || ""), qpa: num(r[3], 0), spa: num(r[4], 0), ppa: num(r[5], 0), how: String(r[6] || ""), src: String(r[7] || ""), on: String(r[8] || "Y").trim().toUpperCase() !== "N" };
+      o.v = String(r[10] || "").trim() || "v1";
+      o.si = String(r[9] || "").trim().toUpperCase() || PACK_V1_ITEM[o.c] || (/large tailored/i.test(o.how) ? "STK-L" : "STK-G");
+      if (o.v === "v1" && o.si === "STK-L") o.spa = o.spa / 2;           // a v1 row counted large stockinets twice (goat-size pieces)
+      o.pa = {}; if (o.spa) o.pa[o.si] = o.spa; if (o.ppa) o.pa.PSH = o.ppa;
+      o.items = Object.keys(o.pa); if (!o.items.length) o.items = [o.si];
       o.nm = o.an + " · " + o.dst; PACK[o.c] = o; return o;
     });
   }
@@ -1079,7 +1107,8 @@ var L = (function () {
     keys.forEach(function (k) {
       if (!B[k]) return out.push([k, "line", "entered", "removed"]);
       if (!A[k]) return out.push([k, "line", "", "added"]);
-      var x = A[k], y = B[k], fs = [];
+      var flat = function (r) { var o = {}; Object.keys(r).forEach(function (f) { var v = r[f]; if (v && typeof v === "object" && !Array.isArray(v)) Object.keys(v).forEach(function (g) { o[f + "." + g] = v[g]; }); else o[f] = v; }); return o; };
+      var x = flat(A[k]), y = flat(B[k]), fs = [];      // v22: a packing line's items are compared one by one (it.STK-L ...)
       Object.keys(x).concat(Object.keys(y)).forEach(function (f) { if (KEYF.indexOf(f) < 0 && fs.indexOf(f) < 0) fs.push(f); });
       fs.forEach(function (f) {
         var o = x[f] === undefined ? "" : x[f], v = y[f] === undefined ? "" : y[f];
@@ -1100,16 +1129,17 @@ var L = (function () {
     var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" })]); eq("litres stay out of the kg totals", [tot.kg, tot.other], [8.5, 1]);
     eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
     eq("audit diff", diffRows([{ ic: "A", q: 1 }], [{ ic: "A", q: 2 }]), [["A", "q", 1, 2]]);
+    var pk = packLine({ c: "BEEF-EXP", n: 3, it: { "STK-L": 25, PSH: 20 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" });
+    eq("packing: one result per item", pk.items.map(function (x) { return [x.i, x.std, x.used, x.vr]; }), [["STK-L", 24, 25, 1], ["PSH", 20.4, 20, -0.4]]);
+    var pv1 = packNorm({ c: "SBFC-FC", n: 2, sk: 16, ps: 0, spa: 8 }); eq("packing v1 large stockinet split", [pv1.it, pv1.pa["STK-L"], pv1.quar], [{ "STK-L": 8 }, 4, ""]);
+    eq("packing v1 odd large count quarantined", !!packNorm({ c: "SBFC-FC", n: 2, sk: 15 }).quar, true);
+    var ptt = packTot([pk, packLine({ c: "VEAL-FC", n: 4, it: { "STK-G": 8 }, pa: { "STK-G": 2 }, sv: "v2" })]);
+    eq("audit diff per packing item", diffRows([{ c: "VEAL-FC", n: 2, it: { "STK-G": 4 } }], [{ c: "VEAL-FC", n: 2, it: { "STK-G": 5 } }]), [["VEAL-FC", "it.STK-G", 4, 5]]);
+    eq("packing totals are per item only", Object.keys(ptt).sort().concat(Object.keys(ptt.items)), ["items", "list", "quar", "STK-L", "PSH", "STK-G"]);
     eq("audit diff, line removed and added", diffRows([{ ic: "A", q: 1 }], [{ ic: "B", q: 1 }]), [["A", "line", "entered", "removed"], ["B", "line", "", "added"]]);
     return t;
   }
   function grade(y) { if (y === null || y === undefined) return ""; for (var i = 0; i < GRADES.length; i++) if (y >= GRADES[i][0] - 1e-9) return GRADES[i][1]; return "Poor"; }
-  // packing status: over use when the stockinet or the polysheet is more than 5% above its standard, below standard when under
-  function packGrade(v, vp) {
-    if ((v === null || v === undefined) && (vp === null || vp === undefined)) return "";
-    var over = v > PACK_TOL || vp > PACK_TOL, under = (v !== null && v < -PACK_TOL) || (vp !== null && vp !== undefined && vp < -PACK_TOL);
-    return over ? "Over use" : under ? "Below standard" : "On standard";
-  }
   // One saved offal line, worked out: standard kg, normal kg, difference, yield and status
   function offalLine(r) {
     var o = OFFAL[r.c] || { nm: r.c, an: "" }, std = r.std !== undefined ? r.std : o.std || 0, sk = r2(r.pcs * std), dmg = r.dmg || 0;
@@ -1117,22 +1147,52 @@ var L = (function () {
     var y = sk > 0 ? r.kg / sk : null;
     return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, st: grade(y), rm: r.rm || "", u: u, sv: sv };
   }
+  // A saved packing line in the v2 form: {c, n, it: {item: quantity}, pa: {item: standard per animal}, rm, sv}.
+  // Lines saved before (v1: sk in goat-size pieces, ps in metres) are split per item; a large-stockinet count that is
+  // not even cannot be split and is quarantined (kept, shown for review, not counted).
+  function packNorm(r) {
+    if (!r) return r;
+    if (r.it) return r;
+    var o = PACK[r.c] || { si: PACK_V1_ITEM[r.c] || "STK-G" }, si = PACK_V1_ITEM[r.c] || o.si || "STK-G", it = {}, pa = {}, quar = "";
+    var spa = r.spa !== undefined ? r.spa : (o.spa || 0) * (si === "STK-L" ? 2 : 1), sk = r.sk || 0;
+    if (si === "STK-L") { if (sk % 2) quar = sk + " stockinets (goat-size count) cannot be split into large stockinets"; else { if (sk) it[si] = sk / 2; pa[si] = spa / 2; } }
+    else { if (sk) it[si] = sk; pa[si] = spa; }
+    var ppa = r.ppa !== undefined ? r.ppa : o.ppa || 0;
+    if (r.ps) it.PSH = r.ps; if (ppa) pa.PSH = ppa;
+    return { c: r.c, n: r.n || 0, it: it, pa: pa, qpa: r.qpa, rm: r.rm || "", sv: "v1", quar: quar, raw: quar ? { sk: r.sk, ps: r.ps } : undefined };
+  }
+  function packGrade1(vp) { return vp === null || vp === undefined ? "" : vp > PACK_TOL ? "Over use" : vp < -PACK_TOL ? "Below standard" : "On standard"; }
+  // One packing line worked out per item: standard = animals x standard per animal, used, variance, variance %, status
   function packLine(r) {
-    var o = PACK[r.c] || { nm: r.c, an: r.c, dst: "" }, spa = r.spa !== undefined ? r.spa : o.spa || 0, ppa = r.ppa !== undefined ? r.ppa : o.ppa || 0, qpa = r.qpa !== undefined ? r.qpa : o.qpa || 0;
-    var ss = r.n * spa, sp = r2(r.n * ppa), v = ss > 0 ? (r.sk - ss) / ss : null, vp = sp > 0 ? (r.ps - sp) / sp : null;
-    return { c: r.c, nm: o.nm, an: o.an, dst: o.dst, n: r.n, q: r.n * qpa, spa: spa, ppa: ppa, ss: ss, sk: r.sk, dk: r.sk - ss, v: v, sp: sp, ps: r.ps || 0, dp: r2((r.ps || 0) - sp), vp: vp, st: packGrade(v, vp), rm: r.rm || "" };
+    r = packNorm(r);
+    var o = PACK[r.c] || { nm: r.c, an: r.c, dst: "", pa: {}, items: [], qpa: 0 }, qpa = r.qpa !== undefined ? r.qpa : o.qpa || 0, codes = [];
+    Object.keys(r.pa || {}).concat(Object.keys(r.it || {})).forEach(function (i) { if (codes.indexOf(i) < 0) codes.push(i); });
+    var items = codes.map(function (i) {
+      var m = PITEM[i] || { nm: i, u: "" }, pa = (r.pa || {})[i] !== undefined ? r.pa[i] : (o.pa || {})[i] || 0, std = r2(r.n * pa), used = r2((r.it || {})[i] || 0), vr = r2(used - std), vp = std > 0 ? vr / std : null;
+      return { i: i, nm: m.nm, u: m.u, pa: pa, std: std, used: used, vr: vr, vp: vp, st: packGrade1(vp) };
+    }).filter(function (x) { return x.pa || x.used; });
+    if (r.quar) items = [];                    // held for review: not counted in any item
+    return { c: r.c, nm: o.nm, an: o.an, dst: o.dst, n: r.n, q: r.n * qpa, items: items, rm: r.rm || "", sv: r.sv || "v2", quar: r.quar || "", raw: r.raw };
+  }
+  // Totals of several lines, per packing item only (GROUP BY item). There is no total across items: they are different materials.
+  function packTot(lines) {
+    var by = {}, quar = 0;
+    lines.forEach(function (x) {
+      if (x.quar) quar++;
+      (x.items || []).forEach(function (y) {
+        var t = by[y.i] = by[y.i] || { i: y.i, nm: y.nm, u: y.u, n: 0, std: 0, used: 0, lines: 0 };
+        t.n += x.n; t.std += y.std; t.used += y.used; t.lines++;
+      });
+    });
+    Object.keys(by).forEach(function (i) { var t = by[i]; t.std = r2(t.std); t.used = r2(t.used); t.vr = r2(t.used - t.std); t.vp = t.std > 0 ? t.vr / t.std : null; t.st = packGrade1(t.vp); });
+    var order = PITEMS.map(function (x) { return x.i; });
+    return { items: by, list: Object.keys(by).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).map(function (i) { return by[i]; }), quar: quar };
   }
   // totals of several lines (any days)
   function offalTot(lines) {
     var t = { pcs: 0, sk: 0, kg: 0, dmg: 0, other: 0 };
     lines.forEach(function (x) { if (x.u && x.u !== "KG") { t.other++; return; } t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; });   // only kg lines add up to kg
     t.sk = r2(t.sk); t.kg = r2(t.kg); t.dmg = r2(t.dmg); t.nor = r2(t.kg - t.dmg); t.dif = r2(t.kg - t.sk); t.y = t.sk > 0 ? t.kg / t.sk : null; t.st = grade(t.y);
-    return t;
-  }
-  function packTot(lines) {
-    var t = { n: 0, ss: 0, sk: 0, sp: 0, ps: 0 };
-    lines.forEach(function (x) { t.n += x.n; t.ss += x.ss; t.sk += x.sk; t.sp += x.sp; t.ps += x.ps; });
-    t.sp = r2(t.sp); t.ps = r2(t.ps); t.dk = t.sk - t.ss; t.dp = r2(t.ps - t.sp); t.v = t.ss > 0 ? t.dk / t.ss : null; t.vp = t.sp > 0 ? t.dp / t.sp : null; t.st = packGrade(t.v, t.vp);
     return t;
   }
   // pieces produced that day for a src such as "VEAL", "LGOT+MUTN" or "EXP:SBFC" (Own and Export unless a segment is given)
@@ -1171,14 +1231,26 @@ var L = (function () {
         else if (L1.y !== null && kg > 0 && L1.y < 0.5) warn.push(m.nm + ": " + n1(kg) + " " + un + " is only " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " " + un + ". Check the animals and the quantity.");
         out.push(x);
       } else {
-        var an = int_(z(r.n), 0, 100000), sk = int_(z(r.sk), 0, 1000000), ps = num_(z(r.ps), 0, 1e6);
-        if (an === null || sk === null) return bad(m.nm + ": animals and stockinet must be whole numbers.");
-        if (ps === null) return bad(m.nm + ": polysheet must be a number of metres.");
-        if (!sk && !ps) continue;                // animals alone (filled in from production) are not a count
+        var an = int_(z(r.n), 0, 100000), it0 = r.it;
+        if (!it0 && (r.sk || r.ps)) {                 // an entry from an app that is not updated yet (v1): split it per item
+          var nv = packNorm({ c: c, n: an || 0, sk: int_(z(r.sk), 0, 1000000) || 0, ps: num_(z(r.ps), 0, 1e6) || 0 });
+          if (nv.quar) return bad(m.nm + ": " + nv.quar + ". Update the app and enter each stockinet type separately.");
+          it0 = nv.it;
+        }
+        if (an === null) return bad(m.nm + ": animals must be a whole number.");
+        var it = {}, any = false;
+        for (var ic in (it0 || {})) {
+          var pm = PITEM[ic]; if (!pm) return bad(m.nm + ": unknown packing item " + ic + ".");
+          var qv = pm.u === "pcs" ? int_(z(it0[ic]), 0, 1000000) : num_(z(it0[ic]), 0, 1e6);
+          if (qv === null) return bad(m.nm + ": " + pm.nm + (pm.u === "pcs" ? " must be a whole number." : " must be a number of " + pm.u + "."));
+          if (qv) { it[ic] = pm.u === "pcs" ? qv : r2(qv); any = true; }
+        }
+        if (!any) continue;                       // animals alone (filled in from production) are not a count
         if (!m.on) return bad(m.nm + " is no longer in use.");
-        if ((sk || ps) && !an) return bad(m.nm + ": enter the number of animals.");
-        var y = { c: c, n: an, sk: sk, ps: r2(ps), qpa: m.qpa, spa: m.spa, ppa: m.ppa, rm: rm }, P = packLine(y);
-        if (P.v !== null && P.v > 0.25 && !rm) warn.push(m.nm + ": " + sk + " stockinets used, " + P.ss + " expected (+" + Math.round(P.v * 100) + "%). Add a remark with the reason.");
+        if (!an) return bad(m.nm + ": enter the number of animals.");
+        var pa = {}; m.items.forEach(function (ic2) { pa[ic2] = m.pa[ic2] || 0; }); Object.keys(it).forEach(function (ic2) { if (pa[ic2] === undefined) pa[ic2] = m.pa[ic2] || 0; });
+        var y = { c: c, n: an, it: it, pa: pa, qpa: m.qpa, rm: rm, sv: PACK_STD }, P = packLine(y);
+        P.items.forEach(function (q) { if (q.vp !== null && q.vp > 0.25 && !rm) warn.push(m.nm + ": " + q.used + " " + q.u + " " + q.nm.toLowerCase() + " used, " + q.std + " expected (+" + Math.round(q.vp * 100) + "%). Add a remark with the reason."); });
         out.push(y);
       }
     }
@@ -1188,7 +1260,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
@@ -1214,6 +1286,8 @@ var XL = (function () {
   var PASSWORD = "Mandefro!";
 
   function argb(c) { return { argb: "FF" + c }; }
+  // v22: one fixed colour per packing item (the same as in the app)
+  function XPC(i) { return ({ "STK-L": "556B2F", "STK-G": "B07A3B", PSH: "3E6A8A" })[i] || ["8A5A9E", "2E8B7A", "A0522D", "6B7A8F"][Math.max(0, L.PITEMS().map(function (x) { return x.i; }).indexOf(i)) % 4]; }
   function dt(iso) { var p = iso.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function col(i) { var s = ""; i += 1; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }   // 0 -> A
 
@@ -1644,77 +1718,91 @@ var XL = (function () {
         ws.pageSetup.printArea = "A1:P" + (CR + 18);
       }
 
-      // ------------------------------------------------ v19: Packing Material (stockinet and polysheet) with formulas and charts
+      // ------------------------------------------------ v22: Packing Material, one row per day, line and ITEM (items are never added together)
       ws = wb.addWorksheet("Packing Material", opts());
-      cols = ["Date", "Animal", "Destination", "Animals", "Qtrs / animal", "Stockinet / animal", "Poly m / animal", "Quarters", "Std stockinet", "Used stockinet", "Difference", "Diff %", "Std poly m", "Used poly m", "Poly diff m", "Status", "Remarks"];
-      first = frame(ws, "Packing material: stockinet and polysheet", "Stockinet in goat-size pieces (one large tailored stockinet = two pieces); polysheet in metres, export beef only. Standard = animals × the amount per animal. Within ±" + Math.round(L.PACK_TOL * 100) + "% is on standard.",
-        cols, [16, 15, 13, 10, 10, 10, 10, 9, 9, 13, 13, 8, 9, 9, 9, 13, 24], d1, d2, logo);
+      cols = ["Date", "Animal", "Destination", "Item code", "Item", "Unit", "Animals", "Std / animal", "Standard", "Used", "Difference", "Diff %", "Status", "Std version", "Remarks"];
+      first = frame(ws, "Packing material per item", "Each packing material is its own item: large tailored stockinet (pcs), goat-size stockinet (pcs), polysheet (m). One row per day, line and item. Standard = ROUND(animals × standard per animal, 2). Within ±" + Math.round(L.PACK_TOL * 100) + "% is on standard. There is no total across items.",
+        cols, [13, 15, 12, 9, 24, 6, 9, 9, 10, 10, 10, 8, 14, 8, 24], d1, d2, logo);
       R = first;
-      var pLines = [], packF = function (r, sc, pc, pu) {   // stockinet diff % in L; polysheet standard in M and used in N (or other columns in the summary)
-        var pv = "IF(" + (pc || "M") + r + ">0,(" + (pu || "N") + r + "-" + (pc || "M") + r + ")/" + (pc || "M") + r + ",0)", sv = (sc || "L") + r, tol = L.PACK_TOL;
-        return 'IF(' + (sc ? "D" : "I") + r + '=0,"",IF(OR(' + sv + ">" + tol + "," + pv + ">" + tol + '),"Over use",IF(OR(' + sv + "<-" + tol + "," + pv + "<-" + tol + '),"Below standard","On standard")))'; };
+      var pRows = [], PI = L.PITEM(), stF = function (r, c) { return 'IF(' + c + r + '="","",IF(' + c + r + ">" + L.PACK_TOL + ',"Over use",IF(' + c + r + "<-" + L.PACK_TOL + ',"Below standard","On standard")))'; };
+      var tint = function (hex) { var n = parseInt(hex, 16), m = function (v) { return Math.round(v + (255 - v) * 0.82); }; return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) { var h = m(v).toString(16); return h.length < 2 ? "0" + h : h; }).join("").toUpperCase(); };
+      var paint = function (r, c, i) { var cl = ws.getCell(r, c); cl.fill = { type: "pattern", pattern: "solid", fgColor: argb(tint(XPC(i))) }; cl.border = { left: { style: "thick", color: argb(XPC(i)) } }; };
+      var quarL = [];
       days.forEach(function (d) {
         (get("pack", d) || []).forEach(function (r) {
-          var x = L.packLine(r); pLines.push([d, x]);
-          put(ws, R, 0, dt(d), { fmt: "ddd dd-mmm", left: true });
-          put(ws, R, 1, x.an, { text: true, bold: true, left: true }); put(ws, R, 2, x.dst, { text: true, left: true });
-          put(ws, R, 3, x.n, { inp: true }); put(ws, R, 4, x.q && x.n ? x.q / x.n : 0, { inp: true }); put(ws, R, 5, x.spa, { inp: true }); put(ws, R, 6, x.ppa, { inp: true, fmt: KG });
-          fx(ws, R, 7, "D" + R + "*E" + R, x.q); fx(ws, R, 8, "D" + R + "*F" + R, x.ss);
-          put(ws, R, 9, x.sk, { inp: true }); fx(ws, R, 10, "J" + R + "-I" + R, x.dk, '+#,##0;-#,##0;0');
-          fx(ws, R, 11, 'IFERROR(K' + R + '/I' + R + ',"")', x.v === null ? "" : x.v, '+0%;-0%;0%');
-          fx(ws, R, 12, "ROUND(D" + R + "*G" + R + ",2)", x.sp, KG); put(ws, R, 13, x.ps || null, { inp: true, fmt: KG }); fx(ws, R, 14, "N" + R + "-M" + R, x.dp, '+#,##0.0;-#,##0.0;"-"');
-          fx(ws, R, 15, packF(R), x.st, "@"); ws.getCell(R, 16).alignment = { vertical: "middle", horizontal: "center" };
-          put(ws, R, 16, x.rm || "", { text: true, left: true });
-          R++;
+          var x = L.packLine(r);
+          if (x.quar) { quarL.push([d, x]); return; }
+          x.items.forEach(function (y) {
+            pRows.push([d, x, y]);
+            put(ws, R, 0, dt(d), { fmt: "ddd dd-mmm", left: true });
+            put(ws, R, 1, x.an, { text: true, bold: true, left: true }); put(ws, R, 2, x.dst, { text: true, left: true });
+            put(ws, R, 3, y.i, { text: true, bold: true, left: true }); paint(R, 4, y.i); put(ws, R, 4, y.nm, { text: true, left: true }); paint(R, 5, y.i); put(ws, R, 5, y.u, { text: true, left: true });
+            put(ws, R, 6, x.n, { inp: true }); put(ws, R, 7, y.pa, { inp: true, fmt: "#,##0.##" });
+            fx(ws, R, 8, "ROUND(G" + R + "*H" + R + ",2)", y.std, "#,##0.##"); put(ws, R, 9, y.used, { inp: true, fmt: "#,##0.##" });
+            fx(ws, R, 10, "J" + R + "-I" + R, y.vr, '+#,##0.##;-#,##0.##;0'); fx(ws, R, 11, 'IF(I' + R + '>0,K' + R + '/I' + R + ',"")', y.vp === null ? "" : y.vp, '+0%;-0%;0%');
+            fx(ws, R, 12, stF(R, "L"), y.st, "@"); ws.getCell(R, 13).alignment = { vertical: "middle", horizontal: "center" };
+            put(ws, R, 13, x.sv, { text: true }); put(ws, R, 14, x.rm || "", { text: true, left: true });
+            R++;
+          });
         });
       });
-      var K1 = first, K2 = R - 1;
-      if (!pLines.length) none(ws, R, "No packing material entered in this period.");
-      else {
-        var pt2 = L.packTot(pLines.map(function (z) { return z[1]; }));
-        total(ws, R, first, cols.length, [3, 7, 8, 9, 10, 12, 13, 14], [12, 13, 14], { 3: pt2.n, 7: pLines.reduce(function (a, z) { return a + z[1].q; }, 0), 8: pt2.ss, 9: pt2.sk, 10: pt2.dk, 12: pt2.sp, 13: pt2.ps, 14: pt2.dp });
-        fx(ws, R, 11, 'IFERROR(K' + R + '/I' + R + ',"")', pt2.v === null ? "" : pt2.v, '+0%;-0%;0%'); fx(ws, R, 15, packF(R), pt2.st, "@");
-        [11, 15].forEach(function (c) { var cl = ws.getCell(R, c + 1); cl.font = { name: "Arial", size: 10, bold: true, color: argb(INK) }; cl.fill = { type: "pattern", pattern: "solid", fgColor: argb(TOT) }; cl.border = { top: { style: "medium", color: argb(INK) } }; cl.alignment = { vertical: "middle", horizontal: c === 15 ? "center" : "right" }; });
-        filter(ws, first, R, cols.length);
+      var K1 = first, K2 = R - 1, PN = q("Packing Material");
+      if (!pRows.length) none(ws, R, "No packing material entered in this period.");
+      if (quarL.length) { R += pRows.length ? 1 : 2; var qc = ws.getCell(R, 1); qc.value = "Held for review (not counted): " + quarL.map(function (z) { return z[0] + " " + z[1].nm + ": " + z[1].quar; }).join("; "); style(qc, { italic: true, color: RED, left: true }); R++; }
+      if (pRows.length) {
+        filter(ws, first, K2 + 1, cols.length);
         var packCF = function (ref, p0) { var c0 = ref.split(":")[0]; cf(ws, ref, [
           { type: "expression", priority: p0, formulae: [c0 + '="Over use"'], style: cfStyle("FFFFFF", RED) },
           { type: "expression", priority: p0 + 1, formulae: [c0 + '="Below standard"'], style: cfStyle("FFFFFF", AMBER) },
           { type: "expression", priority: p0 + 2, formulae: [c0 + '="On standard"'], style: cfStyle("FFFFFF", GREEN) }]); };
-        packCF("P" + K1 + ":P" + R, 60);
-        cf(ws, "K" + K1 + ":L" + (R - 1), [{ type: "cellIs", operator: "greaterThan", priority: 64, formulae: ["0"], style: cfStyle(RED) }]);
-        var KR = function (c) { return "$" + c + "$" + K1 + ":$" + c + "$" + K2; }, TB = R + 3;
-        var sh2 = function (r, labels) { labels.forEach(function (t, i) { var x = ws.getCell(r, i + 1); x.value = t; style(x, { size: 9, bold: true, color: "FFFFFF", bg: NAVY, align: i > 1 ? "right" : "left", wrap: true }); }); ws.getRow(r).height = 26; };
-        var cc1 = ws.getCell(TB - 1, 1); cc1.value = "Summary per animal and destination"; style(cc1, { bold: true, size: 11, left: true });
-        sh2(TB, ["Animal", "Destination", "Animals", "Std stockinet", "Used stockinet", "Difference", "Diff %", "Std poly m", "Used poly m", "Status", "Chart label"]);
-        var types = []; pLines.forEach(function (z) { if (types.indexOf(z[1].c) < 0) types.push(z[1].c); });
-        var tts = types.map(function (c) { return L.packTot(pLines.filter(function (z) { return z[1].c === c; }).map(function (z) { return z[1]; })); });
-        types.forEach(function (c, i) {
-          var r = TB + 1 + i, m = (L.PACK()[c]) || pLines.filter(function (z) { return z[1].c === c; })[0][1], t = tts[i];
-          var S4 = function (cl) { return "SUMIFS(" + KR(cl) + "," + KR("B") + ",$A" + r + "," + KR("C") + ",$B" + r + ")"; };
-          put(ws, r, 0, m.an, { text: true, bold: true, left: true }); put(ws, r, 1, m.dst, { text: true, left: true });
-          fx(ws, r, 2, S4("D"), t.n); fx(ws, r, 3, S4("I"), t.ss); fx(ws, r, 4, S4("J"), t.sk); fx(ws, r, 5, "E" + r + "-D" + r, t.dk, '+#,##0;-#,##0;0');
-          fx(ws, r, 6, 'IFERROR(F' + r + '/D' + r + ',"")', t.v === null ? "" : t.v, '+0%;-0%;0%'); fx(ws, r, 7, S4("M"), t.sp, KG); fx(ws, r, 8, S4("N"), t.ps, KG);
-          fx(ws, r, 9, packF(r, "G", "H", "I"), t.st, "@");
-          ws.getCell(r, 10).alignment = { vertical: "middle", horizontal: "center" };
-          fx(ws, r, 10, 'A' + r + '&" · "&B' + r, m.an + " · " + m.dst, "@"); ws.getCell(r, 11).font = { name: "Arial", size: 8, color: argb(MUTED) };
+        packCF("M" + K1 + ":M" + K2, 60);
+        ws.pageSetup.printArea = "A1:O" + R;
+        // ---- Packing by Item: the summary sheet. Every figure is a SUMIFS on the item code of the rows above.
+        var wi = wb.addWorksheet("Packing by Item", opts()), KR = function (c) { return PN + "!$" + c + "$" + K1 + ":$" + c + "$" + K2; };
+        var items = []; pRows.forEach(function (z) { if (items.indexOf(z[2].i) < 0) items.push(z[2].i); });
+        var ord = L.PITEMS().map(function (x) { return x.i; }); items.sort(function (a, b) { return (ord.indexOf(a) + 1 || 99) - (ord.indexOf(b) + 1 || 99); });
+        var icols = ["Item code", "Item", "Unit", "Lines", "Animals", "Standard", "Used", "Difference", "Diff %", "Status"];
+        var f2 = frame(wi, "Packing materials by item", "One row per item. Items are different materials, so they are never added together. Figures are SUMIFS on the Packing Material sheet by item code.", icols, [10, 26, 7, 8, 10, 11, 11, 11, 9, 15], d1, d2, logo), r0 = f2;
+        var IT = {}; pRows.forEach(function (z) { var t = IT[z[2].i] = IT[z[2].i] || { n: 0, lines: 0, std: 0, used: 0 }; t.n += z[1].n; t.lines++; t.std += z[2].std; t.used += z[2].used; });
+        items.forEach(function (i, k) {
+          var r = r0 + k, t = IT[i], m = PI[i] || { nm: i, u: "" }, S = function (c) { return "SUMIFS(" + KR(c) + "," + KR("D") + ",$A" + r + ")"; }, vr = L.r2(t.used - t.std), vp = t.std > 0 ? vr / L.r2(t.std) : null;
+          put(wi, r, 0, i, { text: true, bold: true, left: true }); put(wi, r, 1, m.nm, { text: true, left: true }); put(wi, r, 2, m.u, { text: true, left: true });
+          [0, 1, 2].forEach(function (c) { var cl = wi.getCell(r, c + 1); cl.fill = { type: "pattern", pattern: "solid", fgColor: argb(tint(XPC(i))) }; }); wi.getCell(r, 1).border = { left: { style: "thick", color: argb(XPC(i)) } };
+          fx(wi, r, 3, "COUNTIFS(" + KR("D") + ",$A" + r + ")", t.lines); fx(wi, r, 4, S("G"), t.n); fx(wi, r, 5, S("I"), L.r2(t.std), "#,##0.##"); fx(wi, r, 6, S("J"), L.r2(t.used), "#,##0.##");
+          fx(wi, r, 7, "G" + r + "-F" + r, vr, '+#,##0.##;-#,##0.##;0'); fx(wi, r, 8, 'IF(F' + r + '>0,H' + r + '/F' + r + ',"")', vp === null ? "" : vp, '+0%;-0%;0%');
+          fx(wi, r, 9, stF(r, "I"), L.packGrade(vp), "@"); wi.getCell(r, 10).alignment = { vertical: "middle", horizontal: "center" };
         });
-        var T1 = TB + 1, T2 = TB + types.length, PN = q("Packing Material");
-        packCF("J" + T1 + ":J" + T2, 65);
-        var DB2 = T2 + 3, pdays = days.filter(function (d) { return get("pack", d); });
-        cc1 = ws.getCell(DB2 - 1, 1); cc1.value = "Stockinet per day"; style(cc1, { bold: true, size: 11, left: true });
-        sh2(DB2, ["Date", "", "Animals", "Std stockinet", "Used stockinet", "Difference", "Diff %"]);
-        pdays.forEach(function (d, i) {
-          var r = DB2 + 1 + i, t = L.packTot(pLines.filter(function (z) { return z[0] === d; }).map(function (z) { return z[1]; })), S5 = function (cl) { return "SUMIFS(" + KR(cl) + "," + KR("A") + ",$A" + r + ")"; };
-          put(ws, r, 0, dt(d), { fmt: "ddd dd-mmm", left: true });
-          fx(ws, r, 2, S5("D"), t.n); fx(ws, r, 3, S5("I"), t.ss); fx(ws, r, 4, S5("J"), t.sk); fx(ws, r, 5, "E" + r + "-D" + r, t.dk, '+#,##0;-#,##0;0');
-          fx(ws, r, 6, 'IFERROR(F' + r + '/D' + r + ',"")', t.v === null ? "" : t.v, '+0%;-0%;0%');
+        var r1 = r0 + items.length - 1;
+        cf(wi, "J" + r0 + ":J" + r1, [{ type: "expression", priority: 70, formulae: ['J' + r0 + '="Over use"'], style: cfStyle("FFFFFF", RED) }, { type: "expression", priority: 71, formulae: ['J' + r0 + '="Below standard"'], style: cfStyle("FFFFFF", AMBER) }, { type: "expression", priority: 72, formulae: ['J' + r0 + '="On standard"'], style: cfStyle("FFFFFF", GREEN) }]);
+        // ---- one row per item per period (day, week or month), with the trend against the period before
+        var by = prog === "d" || prog === "w" ? "d" : prog === "m" ? "w" : "m", pk = function (d) { return by === "d" ? d : by === "w" ? L.addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7)) : d.slice(0, 7) + "-01"; };
+        var pend = function (k) { if (by === "d") return k; if (by === "w") return L.addDays(k, 6); var y = +k.slice(0, 4), m = +k.slice(5, 7); return L.addDays((m === 12 ? (y + 1) + "-01" : y + "-" + (m < 9 ? "0" : "") + (m + 1)) + "-01", -1); };
+        var periods = []; days.forEach(function (d) { var k = pk(d); if (periods.indexOf(k) < 0) periods.push(k); });
+        var P0 = r1 + 3, pc = wi.getCell(P0 - 1, 1); pc.value = "Per item and " + ({ d: "day", w: "week", m: "month" })[by] + " (trend = change of Diff % against the " + ({ d: "day", w: "week", m: "month" })[by] + " before)"; style(pc, { bold: true, size: 11, left: true });
+        ["Item code", "Item", "Period from", "Period to", "Animals", "Standard", "Used", "Difference", "Diff %", "Trend"].forEach(function (t, c) { var x = wi.getCell(P0, c + 1); x.value = t; style(x, { size: 9, bold: true, color: "FFFFFF", bg: NAVY, align: c > 1 ? "right" : "left", wrap: true }); });
+        var PR = P0 + 1, blocks = {};
+        items.forEach(function (i) {
+          var m = PI[i] || { nm: i }; blocks[i] = [PR];
+          periods.forEach(function (k, n) {
+            var e = pend(k), zs = pRows.filter(function (z) { return z[2].i === i && pk(z[0]) === k; }), std = L.r2(zs.reduce(function (a, z) { return a + z[2].std; }, 0)), used = L.r2(zs.reduce(function (a, z) { return a + z[2].used; }, 0)), an = zs.reduce(function (a, z) { return a + z[1].n; }, 0);
+            var S = function (c) { return "SUMIFS(" + KR(c) + "," + KR("D") + ",$A" + PR + "," + KR("A") + ',">="&$C' + PR + "," + KR("A") + ',"<="&$D' + PR + ")"; }, vp = std > 0 ? L.r2(used - std) / std : null;
+            put(wi, PR, 0, i, { text: true, bold: true, left: true }); put(wi, PR, 1, m.nm, { text: true, left: true }); wi.getCell(PR, 1).border = { left: { style: "thick", color: argb(XPC(i)) } };
+            put(wi, PR, 2, dt(k < d1 ? d1 : k), { fmt: "dd-mmm-yy" }); put(wi, PR, 3, dt(e > d2 ? d2 : e), { fmt: "dd-mmm-yy" });
+            fx(wi, PR, 4, S("G"), an); fx(wi, PR, 5, S("I"), std, "#,##0.##"); fx(wi, PR, 6, S("J"), used, "#,##0.##"); fx(wi, PR, 7, "G" + PR + "-F" + PR, L.r2(used - std), '+#,##0.##;-#,##0.##;0');
+            fx(wi, PR, 8, 'IF(F' + PR + '>0,H' + PR + '/F' + PR + ',"")', vp === null ? "" : vp, '+0%;-0%;0%');
+            var prev = n ? (function () { var zp = pRows.filter(function (z) { return z[2].i === i && pk(z[0]) === periods[n - 1]; }), s0 = L.r2(zp.reduce(function (a, z) { return a + z[2].std; }, 0)), u0 = L.r2(zp.reduce(function (a, z) { return a + z[2].used; }, 0)); return s0 > 0 ? L.r2(u0 - s0) / s0 : null; })() : null;
+            if (n) fx(wi, PR, 9, 'IF(OR(I' + PR + '="",I' + (PR - 1) + '=""),"",IF(I' + PR + '>I' + (PR - 1) + '+0.005,"▲ higher",IF(I' + PR + '<I' + (PR - 1) + '-0.005,"▼ lower","= same")))', vp === null || prev === null ? "" : vp > prev + 0.005 ? "▲ higher" : vp < prev - 0.005 ? "▼ lower" : "= same", "@");
+            PR++;
+          });
+          blocks[i].push(PR - 1);
         });
-        var U1 = DB2 + 1, U2 = DB2 + pdays.length, CR2 = U2 + 1;
-        extra.push({ ws: ws, type: "bar", title: "Stockinet: standard and used", cat: { f: PN + "!$K$" + T1 + ":$K$" + T2, v: types.map(function (c) { var m = L.PACK()[c]; return m ? m.an + " · " + m.dst : c; }) },
-          ser: [{ n: "Standard", f: PN + "!$D$" + T1 + ":$D$" + T2, v: tts.map(function (x) { return x.ss; }), c: "B9CCF5" }, { n: "Used", f: PN + "!$E$" + T1 + ":$E$" + T2, v: tts.map(function (x) { return x.sk; }), c: NAVY }], at: [0, CR2, 8, CR2 + 18] });
-        if (pdays.length > 1) extra.push({ ws: ws, type: "line", pct: true, title: "Stockinet difference per day (%)", cat: { f: PN + "!$A$" + U1 + ":$A$" + U2, v: pdays.map(serial), num: true, fmt: "dd mmm" },
-          ser: [{ n: "Diff %", f: PN + "!$G$" + U1 + ":$G$" + U2, v: pdays.map(function (d) { var t = L.packTot(pLines.filter(function (z) { return z[0] === d; }).map(function (z) { return z[1]; })); return t.v || 0; }), c: EBLUE }], at: [8, CR2, 17, CR2 + 18] });
-        ws.pageSetup.printArea = "A1:Q" + (CR2 + 18);
+        wi.columns.forEach(function (c, k) { if (k === 2 || k === 3) c.width = 11; });
+        var IN = q("Packing by Item"), CR = PR + 1;
+        if (periods.length > 1) extra.push({ ws: wi, type: "line", pct: true, title: "Compare items: difference % per " + ({ d: "day", w: "week", m: "month" })[by], cat: { f: IN + "!$C$" + blocks[items[0]][0] + ":$C$" + blocks[items[0]][1], v: periods.map(function (k) { return serial(k < d1 ? d1 : k); }), num: true, fmt: "dd mmm" },
+          ser: items.map(function (i) { return { n: (PI[i] || { nm: i }).nm, f: IN + "!$I$" + blocks[i][0] + ":$I$" + blocks[i][1], v: periods.map(function (k) { var zs = pRows.filter(function (z) { return z[2].i === i && pk(z[0]) === k; }), s0 = L.r2(zs.reduce(function (a, z) { return a + z[2].std; }, 0)), u0 = L.r2(zs.reduce(function (a, z) { return a + z[2].used; }, 0)); return s0 > 0 ? (u0 - s0) / s0 : 0; }), c: XPC(i) }; }), at: [0, CR, 10, CR + 18] });
+        extra.push({ ws: wi, type: "bar", pct: true, title: "Difference % per item", cat: { f: IN + "!$B$" + r0 + ":$B$" + r1, v: items.map(function (i) { return (PI[i] || { nm: i }).nm; }) },
+          ser: [{ n: "Diff %", f: IN + "!$I$" + r0 + ":$I$" + r1, v: items.map(function (i) { var t = IT[i], s0 = L.r2(t.std); return s0 > 0 ? (L.r2(t.used) - s0) / s0 : 0; }), c: NAVY }], at: [0, periods.length > 1 ? CR + 19 : CR, 10, (periods.length > 1 ? CR + 19 : CR) + 16] });
+        wi.pageSetup.printArea = "A1:J" + (CR + 36);
       }
 
       // ------------------------------------------------ v20: By Species: cattle and goat & sheep never added together
@@ -1852,7 +1940,7 @@ var XL = (function () {
   function q(name) { return "'" + name.replace(/'/g, "''") + "'"; }
 
   function summary(wb, dash, daily, weekly, j, days, get, PV, HD, logo, prog, frame) {
-    var led = j.led || {}, charts = [], PRG = { d: "Daily", w: "Weekly", m: "Monthly" }[prog];
+    var led = j.led || {}, charts = [], PRG = { d: "Daily", w: "Weekly", m: "Monthly", q: "Quarterly", y: "Yearly" }[prog];
     // ---------- per-day figures
     var rows = days.map(function (d) {
       var p = L.plan(d, get), T = p.tot, x = { d: d, av: T.av, ins: T.ok + T.rj, rej: T.rj, rp: T.rp, rk: T.rk, ap: T.ap, ak: T.ak, dk: 0, sk: 0, sp: 0 };
@@ -2102,7 +2190,7 @@ var XL = (function () {
 <script>
 (function () {
   "use strict";
-  var APP_VERSION = "21.6";
+  var APP_VERSION = "21.7";
   var BUILT_IN_SERVER = "https://script.google.com/macros/s/AKfycbw86d7nv1pKppKQtUXPlJcbahNgPrvaWKGbus0TJNKwl34zSGjh4ZsqWBAyzomrrb42OQ/exec";
   var PHOTOS = { getamesay: "data:image/jpeg;base64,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", tekeste: "data:image/jpeg;base64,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", sinidu: "data:image/jpeg;base64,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", tadele: "LOGO", robel: "data:image/jpeg;base64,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" };
   var ICON = "data:image/png;base64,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";
@@ -2135,6 +2223,9 @@ var XL = (function () {
     CC = earth ? (dark ? { acc: "#A9BE7A", acc2: "#C3D59A", soft: "#4A5640", deep: "#D7B27F" } : { acc: "#556B2F", acc2: "#7A8F4E", soft: "#D9CBB4", deep: "#2F3B45" })
       : (dark ? { acc: "#4d94ff", acc2: "#7fb0ff", soft: "#3a4a66", deep: "#c9d6ea" } : { acc: "#0a5cff", acc2: "#3d84ff", soft: "#B9CCF5", deep: "#0B1F3A" });
   }
+  // v22: one fixed colour per packing item, the same on every screen, chart and Excel sheet
+  var PCOL = { "STK-L": "#556B2F", "STK-G": "#B07A3B", PSH: "#3E6A8A" }, PCOL_X = ["#8A5A9E", "#2E8B7A", "#A0522D", "#6B7A8F"];
+  function pcol(i) { if (PCOL[i]) return PCOL[i]; var k = L.PITEMS().map(function (x) { return x.i; }).indexOf(i); return PCOL_X[(k < 0 ? 0 : k) % PCOL_X.length]; }
   applyTheme();
   try { matchMedia("(prefers-color-scheme: dark)").addListener(function () { if (THEME.mode === "auto") applyTheme(); }); } catch (e) {}
   function chooseTheme() {
@@ -2230,7 +2321,7 @@ var XL = (function () {
     if (!server()) return connectScreen();
     if (!SESSION) return loginScreen();
     var cached = store("ctx");
-    if (cached && cached.u === SESSION.u && cached.app === APP_VERSION) { X = cached; if (X.std) L.setMasters(X.std.offal, X.std.pack); useItems(X); header(); show(TAB); pushStart(); setTimeout(callAfterStart, 0); }
+    if (cached && cached.u === SESSION.u && cached.app === APP_VERSION) { X = cached; if (X.std) L.setMasters(X.std.offal, X.std.pack, X.std.pitems); useItems(X); header(); show(TAB); pushStart(); setTimeout(callAfterStart, 0); }
     refresh(!X);
   }
   function refresh(showBusy) {
@@ -2249,7 +2340,7 @@ var XL = (function () {
     if (!(parseFloat(c.v) >= 18)) {           // the server still has the old data layout: show nothing it sent, ask for the update
       c.old = true; c.rep = []; c.days = []; c.stock = { now: {}, days: [] }; c.data = {}; c.meta = {}; c.pre = {}; c.st = {};
     }
-    if (c.std) L.setMasters(c.std.offal, c.std.pack);
+    if (c.std) L.setMasters(c.std.offal, c.std.pack, c.std.pitems);
     useItems(c);
     c.app = APP_VERSION; X = c; loadedAt = Date.now(); store("ctx", c); header(); REP = {};
     pushStart(); setTimeout(callAfterStart, 0);
@@ -2525,7 +2616,7 @@ var XL = (function () {
     prod: { no: 4, icon: "🏭", name: "Production", sub: "What was produced, against the reservation" },
     stock: { no: 5, icon: "🚚", name: "Dispatch & Stock", sub: "Local sale, service customers, export, losses, balance" },
     offal: { no: 6, icon: "🫀", name: "Offal Yield", sub: "Offal kg against the standard per piece" },
-    pack: { no: 7, icon: "📦", name: "Packing Material", sub: "Stockinet and polysheet against the standard" },
+    pack: { no: 7, icon: "📦", name: "Packing Material", sub: "Each packing item against its own standard" },
     xl: { no: 0, icon: "📊", name: "Excel report", sub: "" },
     rep: { no: 0, icon: "📋", name: "Report", sub: "" },
     train: { no: 0, icon: "🎓", name: "Training Center", sub: "" },
@@ -2651,12 +2742,14 @@ var XL = (function () {
 
   // ---------------- REPORTS: Daily, Weekly, Monthly dashboard; the full report opens full screen
   var REP = {}, RP = "t", RG = "d", RS = "plan";
-  var PERIODS = { d: [["t", "Today"], ["y", "Yesterday"], ["c", "📅 Pick"]], w: [["w", "This week"], ["lw", "Last week"], ["c", "📅 Pick"]], m: [["m", "This month"], ["lm", "Last month"], ["c", "📅 Pick"]] };
+  var PERIODS = { d: [["t", "Today"], ["y", "Yesterday"], ["c", "📅 Pick"]], w: [["w", "This week"], ["lw", "Last week"], ["c", "📅 Pick"]], m: [["m", "This month"], ["lm", "Last month"], ["c", "📅 Pick"]],
+    q: [["q", "This quarter"], ["lq", "Last quarter"], ["c", "📅 Pick"]], y: [["yr", "This year"], ["ly", "Last year"], ["c", "📅 Pick"]] };
+  var PRGN = { d: "Daily", w: "Weekly", m: "Monthly", q: "Quarterly", y: "Yearly" };
   // v21: dashboard filters (species, segment, service customer) and a chosen period; the Excel follows the same filter
-  var RF = { g: "", s: "", cu: "", d1: "", d2: "" };
-  function filterOn() { return !!(RF.g || RF.s || RF.cu); }
+  var RF = { g: "", s: "", cu: "", d1: "", d2: "", pi: "" };
+  function filterOn() { return !!(RF.g || RF.s || RF.cu || RF.pi); }
   function filtText() {
-    return [RF.g ? L.grpName(RF.g) : "", RF.s ? ({ OWN: "Own", EXP: "Export", SRV: "Service" })[RF.s] : "", RF.cu ? L.cuName(RF.cu) : ""].filter(Boolean).join(" · ");
+    return [RF.g ? L.grpName(RF.g) : "", RF.s ? ({ OWN: "Own", EXP: "Export", SRV: "Service" })[RF.s] : "", RF.cu ? L.cuName(RF.cu) : "", RF.pi ? (L.PITEM()[RF.pi] || { nm: RF.pi }).nm : ""].filter(Boolean).join(" · ");
   }
   function grpItem(ic) { var it = L.ITEM[ic] || {}; return it.g || L.PGROUP[it.p] || ""; }
   function keyOk(sp) {
@@ -2680,10 +2773,16 @@ var XL = (function () {
     if (RF.cu && r.cu !== RF.cu) return false;
     return true;
   }
+  // v22: the packing item filter keeps only that item of each line (the other items of the line are left out, never added in)
+  function packOnly(rows, i) {
+    return rows.map(L.packNorm).filter(function (r) { return r && !r.quar && ((r.it || {})[i] !== undefined || (r.pa || {})[i]); }).map(function (r) {
+      var y = clone(r), it = {}, pa = {}; if (r.it[i] !== undefined) it[i] = r.it[i]; if ((r.pa || {})[i] !== undefined) pa[i] = r.pa[i]; y.it = it; y.pa = pa; y.only = i; return y;
+    });
+  }
   function filt(j) {
     if (!filterOn()) return j;
     var docs = {}, led = {};
-    Object.keys(j.docs || {}).forEach(function (key) { var k = key.split("|")[0], x = j.docs[key]; docs[key] = { rows: (x.rows || []).filter(function (r) { return rowOk(k, r); }), by: x.by, at: x.at }; });
+    Object.keys(j.docs || {}).forEach(function (key) { var k = key.split("|")[0], x = j.docs[key]; docs[key] = { rows: (x.rows || []).filter(function (r) { return rowOk(k, r); }), by: x.by, at: x.at }; if (k === "pack" && RF.pi) docs[key].rows = packOnly(docs[key].rows, RF.pi); });
     Object.keys(j.led || {}).forEach(function (d) { var o = {}; Object.keys(j.led[d] || {}).forEach(function (sp) { if (keyOk(sp)) o[sp] = j.led[d][sp]; }); led[d] = o; });
     var out = {}; Object.keys(j).forEach(function (k) { out[k] = j[k]; });
     out.docs = docs; out.led = led; out.filt = filtText(); return out;
@@ -2696,7 +2795,12 @@ var XL = (function () {
     if (p === "lw") return [addDays(t, -wd - 7), addDays(t, -wd - 1)];
     if (p === "m") return [t.slice(0, 8) + "01", t];
     if (p === "lm") { var e = addDays(t.slice(0, 8) + "01", -1); return [e.slice(0, 8) + "01", e]; }
-    if (p === "c") { var a = L.isISO(RF.d1) ? RF.d1 : t, b = L.isISO(RF.d2) ? RF.d2 : a; if (b < a) b = a; if (b > t) b = t; if (L.diff(b, a) > 92) a = addDays(b, -92); return [a, b]; }
+    var qs = function (iso) { var m = +iso.slice(5, 7), q0 = m - (m - 1) % 3; return iso.slice(0, 5) + (q0 < 10 ? "0" : "") + q0 + "-01"; };
+    if (p === "q") return [qs(t), t];
+    if (p === "lq") { var e2 = addDays(qs(t), -1); return [qs(e2), e2]; }
+    if (p === "yr") return [t.slice(0, 4) + "-01-01", t];
+    if (p === "ly") { var y0 = +t.slice(0, 4) - 1; return [y0 + "-01-01", y0 + "-12-31"]; }
+    if (p === "c") { var a = L.isISO(RF.d1) ? RF.d1 : t, b = L.isISO(RF.d2) ? RF.d2 : a; if (b < a) b = a; if (b > t) b = t; if (L.diff(b, a) > 365) a = addDays(b, -365); return [a, b]; }
     return [t, t];
   }
   function getReport(d1, d2) {
@@ -2741,23 +2845,57 @@ var XL = (function () {
     g += "</svg>";
     return g + '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.c + '"></i>' + esc(s.n) + "</span>"; }).join("") + (unit ? '<span class="u">' + esc(unit) + "</span>" : "") + "</div>";
   }
+  // v22: packing materials, one row per item (used of standard, difference, %, status), the lines behind each item on a tap,
+  // and a compare-items chart: each item's use as a % of its own standard per day / week / month, one colour per item.
+  function packBuckets(days) {
+    var n = days.length, by = n <= 16 ? "d" : n <= 120 ? "w" : "m", out = [], idx = {};
+    days.forEach(function (d) {
+      var key = by === "d" ? d : by === "w" ? addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7)) : d.slice(0, 7);
+      if (idx[key] === undefined) { idx[key] = out.length; out.push({ k: key, l: by === "d" ? String(+d.slice(8)) : by === "w" ? dlabel(key).replace(/^\S+ /, "") : MONTHS[+key.slice(5, 7) - 1], days: [] }); }
+      out[idx[key]].days.push(d);
+    });
+    return { by: by, list: out };
+  }
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function packCompare(j, list) {
+    var days = L.range(j.d1, j.d2), B = packBuckets(days);
+    var lines = function (ds) { var o = []; ds.forEach(function (d) { var x = (j.docs || {})["pack|" + d]; if (x) o = o.concat(x.rows.map(L.packLine)); }); return L.packTot(o).items; };
+    var per = B.list.map(function (b) { return lines(b.days); }).map(function (t, i) { return { b: B.list[i], t: t }; }).filter(function (z) { return Object.keys(z.t).length; });
+    if (!per.length) return "";
+    var series = list.map(function (it) { return { n: it.nm, c: pcol(it.i), v: per.map(function (z) { var t = z.t[it.i]; return t && t.std ? Math.round(t.used / t.std * 100) : 0; }) }; });
+    return '<div class="h">Compare items<span class="sub">used as % of each item\'s own standard, per ' + ({ d: "day", w: "week", m: "month" })[B.by] + "</span></div>" + chart(per.map(function (z) { return z.b.l; }), series, "% of standard", B.by === "d" ? per.map(function (z) { return z.b.k; }) : null);
+  }
+  function packCard(pT, pL, j) { return '<div class="card"><div class="h">Packing materials<span class="sub">per item · never added together · tap an item for its lines</span></div>' + packItems(pT, pL, j) + "</div>"; }
+  function packItems(pT, pL, j) {
+    var h = "";
+    pT.list.forEach(function (t) {
+      var dec = t.u === "pcs" ? 0 : 1, rows = pL.filter(function (x) { return x.items.some(function (y) { return y.i === t.i; }); });
+      h += '<details class="pitem"><summary><span class="pnm"><i class="pdot" style="background:' + pcol(t.i) + '"></i>' + esc(t.nm) + "</span><b>" + fmt(t.used, dec) + "</b>&nbsp;<small>of " + fmt(t.std, dec) + " " + esc(t.u) + '</small><b class="' + (t.vr > 0 ? "bad-t" : "ok-t") + '">&nbsp;' + sgn(t.vr, dec) + (t.vp === null ? "" : " (" + sgn(Math.round(t.vp * 100)) + "%)") + "</b>" + gpill(t.st) + "</summary>" +
+        '<table class="rt"><tr><th>Line</th><th>Animals</th><th>Standard</th><th>Used</th><th>Diff</th></tr>' + rows.map(function (x) { var y = x.items.filter(function (z) { return z.i === t.i; })[0]; return "<tr><td>" + esc(x.nm) + (x.d ? "<br><small>" + esc(dlabel(x.d)) + "</small>" : "") + "</td><td>" + fmt(x.n) + "</td><td>" + fmt(y.std, dec) + "</td><td><b>" + fmt(y.used, dec) + '</b></td><td class="' + (y.vr > 0 ? "neg" : "") + '">' + sgn(y.vr, dec) + "</td></tr>"; }).join("") + "</table></details>";
+    });
+    if (pT.quar) h += '<div class="hint">' + pT.quar + " older packing line(s) are held for review and not counted. See Admin > Data quality.</div>";
+    if (pT.list.length > 1) h += packCompare(j, pT.list);
+    return h;
+  }
   function reportsTab() {
     if (!X.xl) { $("main").innerHTML = '<div class="card"><div class="empty">Reports are not enabled for you. Ask the admin.</div></div>'; return; }
     if (!PERIODS[RG].some(function (p) { return p[0] === RP; })) RP = PERIODS[RG][0][0];
     var pr = period(RP);
-    var h = '<div class="seg big">' + [["d", "Daily"], ["w", "Weekly"], ["m", "Monthly"]].map(function (g) { return '<button data-rg="' + g[0] + '" class="' + (RG === g[0] ? "on" : "") + '">' + g[1] + "</button>"; }).join("") + "</div>" +
+    var h = '<div class="seg big">' + [["d", "Daily"], ["w", "Weekly"], ["m", "Monthly"], ["q", "Quarterly"], ["y", "Yearly"]].map(function (g) { return '<button data-rg="' + g[0] + '" class="' + (RG === g[0] ? "on" : "") + '">' + g[1] + "</button>"; }).join("") + "</div>" +
       chips("", PERIODS[RG].map(function (p) { return { v: p[0], l: p[1] }; }), RP, "p", "sm") +
       (RP === "c" ? '<div class="two"><div class="fld"><label>From</label><input type="date" id="rfD1" max="' + X.t + '" value="' + esc(pr[0]) + '"></div><div class="fld"><label>To</label><input type="date" id="rfD2" max="' + X.t + '" value="' + esc(pr[1]) + '"></div></div>' : "") +
       chips("Species", [{ v: "", l: "All" }, { v: "SHG", l: "Goat & Sheep" }, { v: "CAT", l: "Cattle" }], RF.g, "rfg", "sm") +
       chips("Segment", [{ v: "", l: "All" }, { v: "OWN", l: "Own" }, { v: "EXP", l: "Export" }, { v: "SRV", l: "Service" }], RF.s, "rfs", "sm") +
+      (L.PITEMS().length ? chips("Packing item", [{ v: "", l: "All items" }].concat(L.PITEMS().filter(function (x) { return x.on || x.i === RF.pi; }).map(function (x) { return { v: x.i, l: x.nm }; })), RF.pi, "rfpi", "sm") : "") +
       (RF.s === "SRV" ? '<div class="fld"><select id="rfCu"><option value="">All service customers</option>' + L.CUSTOMER_ROWS.map(function (c) { return '<option value="' + esc(c[0]) + '"' + (RF.cu === c[0] ? " selected" : "") + ">" + esc(c[1]) + "</option>"; }).join("") + "</select></div>" : "") +
       '<div class="range">📅 ' + esc(pr[0] === pr[1] ? L.dLong(pr[0]) : dlabel(pr[0]) + " to " + dlabel(pr[1])) + "</div>" +
       '<div id="dash"><div class="card"><div class="empty">Loading…</div></div></div>' +
       '<div class="small-btns"><button class="btn" id="full">📋 Open the full report</button><button class="btn ghost" id="xlGo">📊 Excel</button></div>';
-    $("main").innerHTML = '<div class="sect">' + ({ d: "Daily", w: "Weekly", m: "Monthly" })[RG] + " report</div>" + h + '<div class="foot">' + esc(FOOTER) + "</div>";
+    $("main").innerHTML = '<div class="sect">' + PRGN[RG] + " report</div>" + h + '<div class="foot">' + esc(FOOTER) + "</div>";
     onChip($("main"), "rg", function (v) { RG = v; RP = PERIODS[v][0][0]; reportsTab(); });
     onChip($("main"), "p", function (v) { if (v === "c" && !RF.d1) { var q = period(RP); RF.d1 = q[0]; RF.d2 = q[1]; } RP = v; reportsTab(); });
     onChip($("main"), "rfg", function (v) { RF.g = v; reportsTab(); });
+    onChip($("main"), "rfpi", function (v) { RF.pi = v; reportsTab(); });
     onChip($("main"), "rfs", function (v) { RF.s = v; if (v !== "SRV") RF.cu = ""; reportsTab(); });
     if ($("rfCu")) $("rfCu").onchange = function () { RF.cu = this.value; reportsTab(); };
     if ($("rfD1")) $("rfD1").onchange = $("rfD2").onchange = function () { RF.d1 = $("rfD1").value; RF.d2 = $("rfD2").value; reportsTab(); };
@@ -2774,11 +2912,11 @@ var XL = (function () {
         k("Reserved", nz(T.rk, 1) + " <small>kg</small>", nz(T.rp) + " pcs") + k("Produced", nz(T.ak, 1) + " <small>kg</small>", (T.rk ? Math.round(T.ak / T.rk * 100) + "% of kg · " : "") + nz(T.ap) + " pcs", T.rk && T.ak / T.rk < 0.95 ? "warn" : "") +
         k("Dispatched", nz(T.dk, 1) + " <small>kg</small>", nz(T.dp) + " pcs") + k("Stock at the end", fmt(S.stock[1], 1) + " <small>kg</small>", fmt(S.stock[0]) + " pcs");
       var oL = [], pL = [];
-      L.range(j.d1, j.d2).forEach(function (dd) { var x1 = (j.docs || {})["offal|" + dd], x2 = (j.docs || {})["pack|" + dd]; if (x1) oL = oL.concat(x1.rows.map(L.offalLine)); if (x2) pL = pL.concat(x2.rows.map(L.packLine)); });
+      L.range(j.d1, j.d2).forEach(function (dd) { var x1 = (j.docs || {})["offal|" + dd], x2 = (j.docs || {})["pack|" + dd]; if (x1) oL = oL.concat(x1.rows.map(L.offalLine)); if (x2) pL = pL.concat(x2.rows.map(function (r) { var y = L.packLine(r); y.d = dd; return y; })); });
       if (oL.length) { var oT = L.offalTot(oL); d += k("Offal yield", oT.y === null ? "-" : Math.round(oT.y * 100) + "%", fmt(oT.kg, 1) + " of " + fmt(oT.sk, 1) + " kg · " + oT.st, oT.y !== null && oT.y < 0.9 ? "warn" : ""); }
       var pT = pL.length ? L.packTot(pL) : null, oTT = oL.length ? L.offalTot(oL) : null;
-      if (pL.length) { d += k("Stockinet", fmt(pT.sk), "of " + fmt(pT.ss) + " standard · " + pT.st, pT.dk > 0 ? "warn" : ""); }
       d += "</div>";
+      if (pL.length) d += packCard(pT, pL, j);
       d = insights(S, SP, oL, oTT, pT, j, len) + d;
       var labels, series;
       if (many) { labels = S.days.map(function (x) { return RG === "w" ? dlabel(x.d).split(" ")[0] : String(+x.d.slice(8)); }); series = [{ n: "Reserved kg", c: CC.soft, v: S.days.map(function (x) { return x.rk; }) }, { n: "Produced kg", c: CC.acc, v: S.days.map(function (x) { return x.ak; }) }, { n: "Dispatched kg", c: CC.deep, v: S.days.map(function (x) { return x.dk; }) }]; }
@@ -2809,8 +2947,8 @@ var XL = (function () {
       q: ["You dispatch more pieces than are in stock. What happens?", ["It saves anyway", "The app stops you and shows the balance", "The stock becomes negative"], 1] },
     { id: "offal", f: "offal", t: "Offal Yield (Standard v2)", m: 3, s: ["The number of animals is filled from production: check it.", "Weigh each part and enter the actual quantity. Bile is in litres and shoat tripe is counted in pieces.", "Standard = animals × standard per animal (the plant's Standard vs Actual sheet). Yield = actual ÷ standard.", "Damage is the condemned or damaged part; normal = actual − damage.", "Grades: Excellent ≥ 100%, Good ≥ 90%, Fair ≥ 75%, Poor below."],
       q: ["120 shoats, Shoat Liver standard 0.185 kg per animal, actual 20 kg. About what is the yield?", ["90%", "50%", "120%"], 0] },
-    { id: "pack", f: "pack", t: "Packing Material", m: 2, s: ["Enter the animals packed and the stockinets (and polysheet metres for beef export) used.", "The standard per animal is shown; using more than 25% over needs a remark with the reason."],
-      q: ["You used 30% more stockinets than the standard. What must you add?", ["A remark with the reason", "Nothing", "A photo"], 0] },
+    { id: "pack", f: "pack", t: "Packing Material", m: 2, s: ["Each packing material is its own item: large tailored stockinet (pieces), goat-size stockinet (pieces) and polysheet (metres).", "Enter the animals packed, then what was used of EACH item on its own line. Never add large and goat-size stockinets together.", "Each item has its own standard per animal; using more than 25% over needs a remark with the reason."],
+      q: ["Beef export used 8 large stockinets and 4 goat-size stockinets. How do you enter them?", ["12 stockinets in one box", "8 under Large tailored stockinet and 4 under Goat-size stockinet", "Only the 8 large ones"], 1] },
     { id: "reports", f: "xl", t: "Reports, filters and Excel", m: 3, s: ["Reports: choose Daily, Weekly or Monthly, or Pick any period.", "Filter by species, segment or service customer; What stands out explains the period in plain words.", "Tap a day in the chart to open it; tap a number card for the full report.", "Excel follows the same filter, and its headings say which filter was used."],
       q: ["You filter Cattle and tap Excel. The Excel shows…", ["all species", "only cattle, and says so in the heading", "nothing"], 1] },
     { id: "app", f: "", t: "Updates, theme and help", m: 1, s: ["The Android app updates itself: when you see App update, tap Update now, then Install.", "Tap your photo > Theme for LUNA Earth, Dark or Classic colours.", "Something looks wrong? Tap your photo > Diagnostics and share it with the admin."],
@@ -2882,7 +3020,8 @@ var XL = (function () {
       var ps = Object.keys(by).filter(function (n) { return by[n].sk > 0 && by[n].kg > 0; }).map(function (n) { return [n, by[n].kg / by[n].sk]; }).sort(function (a, b) { return a[1] - b[1]; });
       out.push([oT.y < 0.9 ? "a" : "", "Offal yield " + Math.round(oT.y * 100) + "% of the standard (" + oT.st + ")" + (ps.length > 1 ? "; lowest " + ps[0][0] + " " + Math.round(ps[0][1] * 100) + "%, highest " + ps[ps.length - 1][0] + " " + Math.round(ps[ps.length - 1][1] * 100) + "%" : "") + "."]);
     }
-    if (pT && pT.dk > 0) out.push(["a", "Stockinet: " + fmt(pT.dk) + " more used than the standard (" + fmt(pT.sk) + " of " + fmt(pT.ss) + ")."]);
+    if (pT) pT.list.forEach(function (t) { var dec = t.u === "pcs" ? 0 : 1; if (t.st === "Over use") out.push(["a", t.nm + ": " + fmt(t.vr, dec) + " " + t.u + " more used than the standard (" + fmt(t.used, dec) + " of " + fmt(t.std, dec) + ", " + sgn(Math.round(t.vp * 100)) + "%)."]); else if (t.st === "Below standard") out.push(["", t.nm + ": " + fmt(-t.vr, dec) + " " + t.u + " below the standard (" + fmt(t.used, dec) + " of " + fmt(t.std, dec) + "). Check the count."]); });
+    if (pT && pT.quar) out.push(["a", pT.quar + " older packing line(s) held for review."]);
     if (S.days.length > 2) { var best = S.days.slice().sort(function (a, b) { return b.ak - a.ak; })[0]; if (best.ak) out.push(["", "Busiest day: " + dlabel(best.d) + " with " + f1(best.ak) + " kg produced."]); }
     if (!out.length) return "";
     return '<div class="card"><div class="h">What stands out' + (j.filt ? '<span class="sub">' + esc(j.filt) + "</span>" : "") + '</div><div class="opens">' + out.map(function (x) {
@@ -3063,24 +3202,32 @@ var XL = (function () {
           '<div class="note">Standard = pieces × standard kg per piece. Yield = actual ÷ standard: Excellent ≥ 100%, Good ≥ 90%, Fair ≥ 75%, Poor below.</div><div class="tscroll"><table class="left"><tr>' + (many ? "" : dayTh) + "<th>Product</th><th>Pcs</th><th>Std kg</th><th>Actual</th><th>Normal</th><th>Damage</th><th>Diff</th><th>Yield</th><th>Status</th></tr>" + r6 + "</table></div>";
       } else body = none("No offal yield entered in this period.");
     }
-    if (RS === "pack") {               // v19: stockinet and polysheet, used against the standard
-      var r7 = "", all7 = [];
+    if (RS === "pack") {               // v22: every packing material is its own item, standard against used, never added together
+      var r7 = "", all7 = [], q7 = [];
       days.forEach(function (d) {
         (get("pack", d) || []).forEach(function (r) {
-          var x = L.packLine(r); all7.push(x);
-          r7 += "<tr>" + dayCol(d) + "<td><b>" + esc(x.an) + "</b><br><small>" + esc(x.dst) + "</small></td><td>" + fmt(x.n) + "</td><td>" + nz(x.q) + "</td><td>" + fmt(x.ss) + "</td><td><b>" + fmt(x.sk) + '</b></td><td class="' + (x.dk > 0 ? "neg" : "ok-t") + '">' + sgn(x.dk) + "</td><td>" + (x.sp || x.ps ? fmt(x.ps, 1) + "<small> / " + fmt(x.sp, 1) + "</small>" : "-") + "</td><td>" + gpill(x.st) + (x.rm ? "<br><small>" + esc(x.rm) + "</small>" : "") + "</td></tr>";
+          var x = L.packLine(r); x.d = d;
+          if (x.quar) { q7.push(x); return; }
+          all7.push(x);
+          x.items.forEach(function (y, k) {
+            var dec = y.u === "pcs" ? 0 : 1;
+            r7 += "<tr>" + dayCol(d) + "<td>" + (k ? "" : "<b>" + esc(x.an) + "</b><br><small>" + esc(x.dst) + "</small>") + "</td><td>" + (k ? "" : fmt(x.n)) + '</td><td><i class="pdot" style="background:' + pcol(y.i) + '"></i>' + esc(y.nm) + "</td><td>" + fmt(y.std, dec) + " " + esc(y.u) + "</td><td><b>" + fmt(y.used, dec) + '</b></td><td class="' + (y.vr > 0 ? "neg" : "ok-t") + '">' + sgn(y.vr, dec) + (y.vp === null ? "" : "<br><small>" + sgn(Math.round(y.vp * 100)) + "%</small>") + "</td><td>" + gpill(y.st) + (k === x.items.length - 1 && x.rm ? "<br><small>" + esc(x.rm) + "</small>" : "") + "</td></tr>";
+          });
         });
       });
-      if (all7.length) {
-        var t7 = L.packTot(all7);
-        r7 += '<tr class="tot">' + (many ? "<td></td>" : "") + "<td>Total</td><td>" + fmt(t7.n) + "</td><td></td><td>" + fmt(t7.ss) + "</td><td>" + fmt(t7.sk) + '</td><td class="' + (t7.dk > 0 ? "neg" : "ok-t") + '">' + sgn(t7.dk) + "</td><td>" + fmt(t7.ps, 1) + "<small> / " + fmt(t7.sp, 1) + "</small></td><td>" + gpill(t7.st) + "</td></tr>";
-        var byT = {}; all7.forEach(function (x) { (byT[x.c] = byT[x.c] || []).push(x); });
-        var tn = Object.keys(byT), tt = tn.map(function (k) { return L.packTot(byT[k]); });
-        if (many) r7 = tn.map(function (k, i) { var x = tt[i], m = L.PACK()[k] || { an: k, dst: "" }; return "<tr><td><b>" + esc(m.an) + "</b><br><small>" + esc(m.dst) + "</small></td><td>" + fmt(x.n) + "</td><td></td><td>" + fmt(x.ss) + "</td><td><b>" + fmt(x.sk) + '</b></td><td class="' + (x.dk > 0 ? "neg" : "ok-t") + '">' + sgn(x.dk) + "</td><td>" + (x.sp || x.ps ? fmt(x.ps, 1) + "<small> / " + fmt(x.sp, 1) + "</small>" : "-") + "</td><td>" + gpill(x.st) + "</td></tr>"; }).join("") +
-          '<tr class="tot"><td>Total</td><td>' + fmt(t7.n) + "</td><td></td><td>" + fmt(t7.ss) + "</td><td>" + fmt(t7.sk) + '</td><td class="' + (t7.dk > 0 ? "neg" : "ok-t") + '">' + sgn(t7.dk) + "</td><td>" + fmt(t7.ps, 1) + "<small> / " + fmt(t7.sp, 1) + "</small></td><td>" + gpill(t7.st) + "</td></tr>";
-        body = '<div class="kgrid">' + kpi("Stockinet used", fmt(t7.sk), "of " + fmt(t7.ss) + " standard") + kpi("Difference", sgn(t7.dk), t7.v === null ? "" : sgn(Math.round(t7.v * 100)) + "% · " + t7.st, t7.dk > 0 ? "warn" : "") + kpi("Polysheet", fmt(t7.ps, 1) + " <small>m</small>", "of " + fmt(t7.sp, 1) + " m standard") + "</div>" +
-          '<div class="h">Stockinet: standard and used</div>' + chart(tn.map(function (k) { return k; }), [{ n: "Standard", c: CC.soft, v: tt.map(function (x) { return x.ss; }) }, { n: "Used", c: CC.deep, v: tt.map(function (x) { return x.sk; }) }], "pcs") +
-          '<div class="note">Stockinet in goat-size pieces; one large tailored stockinet = two pieces. Polysheet in metres (export beef only). Within ±5% of the standard is on standard.</div><div class="tscroll"><table class="left"><tr>' + (many ? "" : dayTh) + "<th>Animal</th><th>Anim.</th><th>Qtrs</th><th>Std</th><th>Used</th><th>Diff</th><th>Poly m</th><th>Status</th></tr>" + r7 + "</table></div>";
+      if (all7.length || q7.length) {
+        var t7 = L.packTot(all7); t7.quar = q7.length;
+        if (many) {                    // a period: one line per packing line and item (the daily lines are in the Excel report)
+          var byT = {}; all7.forEach(function (x) { (byT[x.c] = byT[x.c] || []).push(x); });
+          r7 = Object.keys(byT).map(function (c) {
+            var m = L.PACK()[c] || { an: c, dst: "" }, tt = L.packTot(byT[c]), an = byT[c].reduce(function (a, x) { return a + x.n; }, 0);
+            return tt.list.map(function (y, k) { var dec = y.u === "pcs" ? 0 : 1; return "<tr><td>" + (k ? "" : "<b>" + esc(m.an) + "</b><br><small>" + esc(m.dst) + "</small>") + "</td><td>" + (k ? "" : fmt(an)) + '</td><td><i class="pdot" style="background:' + pcol(y.i) + '"></i>' + esc(y.nm) + "</td><td>" + fmt(y.std, dec) + " " + esc(y.u) + "</td><td><b>" + fmt(y.used, dec) + '</b></td><td class="' + (y.vr > 0 ? "neg" : "ok-t") + '">' + sgn(y.vr, dec) + (y.vp === null ? "" : "<br><small>" + sgn(Math.round(y.vp * 100)) + "%</small>") + "</td><td>" + gpill(y.st) + "</td></tr>"; }).join("");
+          }).join("");
+        }
+        body = '<div class="kgrid">' + t7.list.map(function (t) { var dec = t.u === "pcs" ? 0 : 1; return kpi('<i class="pdot" style="background:' + pcol(t.i) + '"></i>' + esc(t.nm), fmt(t.used, dec) + " <small>" + esc(t.u) + "</small>", "of " + fmt(t.std, dec) + " · " + sgn(t.vr, dec) + (t.vp === null ? "" : " (" + sgn(Math.round(t.vp * 100)) + "%)") + " · " + t.st, t.vr > 0 && t.st === "Over use" ? "warn" : ""); }).join("") + "</div>" +
+          packItems(t7, all7, j) +
+          (q7.length ? '<div class="hint">Held for review (not counted): ' + q7.map(function (x) { return esc(dlabel(x.d) + " · " + x.nm + ": " + x.quar); }).join("; ") + "</div>" : "") +
+          '<div class="note">Each packing material is its own item: large tailored stockinet (pieces), goat-size stockinet (pieces), polysheet (metres). Standard = animals × the item\'s standard per animal. Within ±' + Math.round(L.PACK_TOL * 100) + '% is on standard. Items are never added together.</div><div class="tscroll"><table class="left"><tr>' + (many ? "" : dayTh) + "<th>Line</th><th>Anim.</th><th>Item</th><th>Std</th><th>Used</th><th>Diff</th><th>Status</th></tr>" + r7 + "</table></div>";
       } else body = none("No packing material entered in this period.");
     }
     return '<div class="card">' + (noTabs ? "" : h) + body + "</div>";
@@ -3088,13 +3235,13 @@ var XL = (function () {
 
 
   function makeExcel(pr, prog) {
-    prog = prog || (pr[0] === pr[1] ? "d" : L.diff(pr[1], pr[0]) <= 7 ? "w" : "m");
+    prog = prog || (pr[0] === pr[1] ? "d" : L.diff(pr[1], pr[0]) <= 7 ? "w" : L.diff(pr[1], pr[0]) <= 31 ? "m" : L.diff(pr[1], pr[0]) <= 92 ? "q" : "y");
     busy(true, "Making the Excel…");
     Promise.all([getReport(pr[0], pr[1]), loadExcelJS()]).then(function (res) {
       var j = filt(res[0]);
       return XL.build(j, LOGO, FOOTER, prog).then(function (blob) {
         busy(false);
-        var name = ({ d: "Daily", w: "Weekly", m: "Monthly" })[prog] + "_Report_" + pr[0] + (pr[1] !== pr[0] ? "_to_" + pr[1] : "") + (j.filt ? "_" + j.filt.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") : "") + ".xlsx";
+        var name = PRGN[prog] + "_Report_" + pr[0] + (pr[1] !== pr[0] ? "_to_" + pr[1] : "") + (j.filt ? "_" + j.filt.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") : "") + ".xlsx";
         var file = null; try { file = new File([blob], name, { type: blob.type }); } catch (e) {}
         var btns = [{ t: "⬇️ Save to the phone", v: "dl" }];
         if (window.LunaApp || (file && navigator.canShare && navigator.canShare({ files: [file] }))) btns.push({ t: "📤 Share (WhatsApp, Telegram, email)", v: "sh", ghost: true });
@@ -3375,7 +3522,7 @@ var XL = (function () {
   function oyLoad(d) {
     var kind = OY.kind, rows = saved(kind, d) || [];
     OY.d = d; OY.v = {}; OY.sug = false;
-    rows.forEach(function (r) { OY.v[r.c] = kind === "offal" ? { pcs: r.pcs, kg: r.kg, dmg: r.dmg || "", rm: r.rm || "" } : { n: r.n, sk: r.sk, ps: r.ps || "", rm: r.rm || "" }; });
+    rows.forEach(function (r) { OY.v[r.c] = kind === "offal" ? { pcs: r.pcs, kg: r.kg, dmg: r.dmg || "", rm: r.rm || "" } : (function (y) { return { n: y.n, it: clone(y.it || {}), rm: y.rm || "", quar: y.quar || "" }; })(L.packNorm(r)); });
     if (!rows.length) {                      // the pieces or animals produced that day, as a start
       var s = ((X.pre || {})[kind === "offal" ? "sugO" : "sugP"] || {})[d] || {};
       Object.keys(s).forEach(function (c) { if (s[c]) { OY.v[c] = kind === "offal" ? { pcs: s[c] } : { n: s[c] }; OY.sug = true; } });
@@ -3385,23 +3532,31 @@ var XL = (function () {
   function oyRow(c) {
     var v = OY.v[c] || {};
     if (OY.kind === "offal") { var m = L.OFFAL()[c] || {}; return { c: c, pcs: Math.round(oyNum(v.pcs)), kg: oyNum(v.kg), dmg: oyNum(v.dmg), std: m.std, rm: v.rm || "", u: m.u, sv: m.v }; }
-    var p = L.PACK()[c] || {}; return { c: c, n: Math.round(oyNum(v.n)), sk: Math.round(oyNum(v.sk)), ps: oyNum(v.ps), qpa: p.qpa, spa: p.spa, ppa: p.ppa, rm: v.rm || "" };
+    var p = L.PACK()[c] || { pa: {} }, it = {};
+    Object.keys(v.it || {}).forEach(function (i) { var q = oyNum(v.it[i]); if (q) it[i] = (L.PITEM()[i] || {}).u === "pcs" ? Math.round(q) : q; });
+    return { c: c, n: Math.round(oyNum(v.n)), it: it, pa: clone(p.pa || {}), qpa: p.qpa, rm: v.rm || "", sv: L.PACK_STD };
   }
-  function oyFilled(r) { return OY.kind === "offal" ? r.kg || r.dmg : r.sk || r.ps; }
+  function oyFilled(r) { return OY.kind === "offal" ? r.kg || r.dmg : Object.keys(r.it || {}).length > 0; }
+  // v22: one small line per packing item: used of standard, difference, status. Items are never added together.
+  function packItemsHTML(items, short) {
+    return items.map(function (y) {
+      return '<span class="pit"><i class="pdot" style="background:' + pcol(y.i) + '"></i>' + esc(short ? y.i : y.nm) + " <b>" + fmt(y.used, y.u === "pcs" ? 0 : 1) + "</b> of " + fmt(y.std, y.u === "pcs" ? 0 : 1) + " " + esc(y.u) +
+        ' <b class="' + (y.vr > 0 ? "bad-t" : "ok-t") + '">' + sgn(y.vr, y.u === "pcs" ? 0 : 1) + (y.vp === null ? "" : " (" + sgn(Math.round(y.vp * 100)) + "%)") + "</b> " + gpill(y.st) + "</span>";
+    }).join("");
+  }
   var GRADE_CLS = { Excellent: "green", Good: "blue", Fair: "amber", Poor: "red", "On standard": "green", "Over use": "red", "Below standard": "amber" };
   function gpill(st) { return st ? '<span class="pill ' + (GRADE_CLS[st] || "") + '">' + esc(st) + "</span>" : ""; }
   function kpi(lab, val, sub, cls) { return '<div class="kc ' + (cls || "") + '"><span>' + lab + "</span><b>" + val + "</b><em>" + (sub || "&nbsp;") + "</em></div>"; }
   function sgn(x, d) { return (x > 0 ? "+" : x < 0 ? "−" : "") + fmt(Math.abs(x), d); }
   function oyResult(c) {
     var r = oyRow(c);
-    if (!oyFilled(r)) return '<span class="oy-mut">' + (OY.kind === "offal" ? "Not weighed yet: enter the actual quantity" : "Enter the stockinet used") + "</span>";
+    if (OY.kind === "pack" && (OY.v[c] || {}).quar && !oyFilled(r)) return '<span class="bad-t">Old entry held for review: ' + esc(OY.v[c].quar) + ". Enter each item again.</span>";
+    if (!oyFilled(r)) return '<span class="oy-mut">' + (OY.kind === "offal" ? "Not weighed yet: enter the actual quantity" : "Enter what was used of each item") + "</span>";
     if (OY.kind === "offal") {
       var x = L.offalLine(r), un = L.UNITS[x.u] || "kg";
       return "<span>Standard <b>" + fmt(x.sk, 2) + " " + un + "</b></span><span>Difference <b class=\"" + (x.dif < 0 ? "bad-t" : "ok-t") + '">' + sgn(x.dif, 2) + " " + un + "</b></span><span>Yield <b>" + (x.y === null ? "-" : Math.round(x.y * 100) + "%") + "</b></span>" + gpill(x.st);
     }
-    var p = L.packLine(r);
-    return "<span>Standard <b>" + fmt(p.ss) + "</b></span><span>Difference <b class=\"" + (p.dk > 0 ? "bad-t" : "ok-t") + '">' + sgn(p.dk) + (p.v === null ? "" : " (" + sgn(Math.round(p.v * 100)) + "%)") + "</b></span>" +
-      (p.ppa || p.ps ? "<span>Polysheet <b>" + fmt(p.ps, 1) + " of " + fmt(p.sp, 1) + " m</b></span>" : "") + gpill(p.st);
+    return packItemsHTML(L.packLine(r).items);
   }
   function oyTotal() {
     var lines = oyList().map(function (m) { return oyRow(m.c); }).filter(oyFilled);
@@ -3410,25 +3565,28 @@ var XL = (function () {
       var t = L.offalTot(lines.map(L.offalLine));
       return '<div class="oytot"><div><span>Actual</span><b>' + fmt(t.kg, 1) + ' <small>kg</small></b></div><div><span>Standard</span><b>' + fmt(t.sk, 1) + ' <small>kg</small></b></div><div><span>Yield</span><b>' + (t.y === null ? "-" : Math.round(t.y * 100) + "%") + "</b></div><div>" + gpill(t.st) + "</div></div>";
     }
-    var q = L.packTot(lines.map(L.packLine));
-    return '<div class="oytot"><div><span>Animals</span><b>' + fmt(q.n) + '</b></div><div><span>Stockinet</span><b>' + fmt(q.sk) + " <small>of " + fmt(q.ss) + '</small></b></div><div><span>Polysheet</span><b>' + fmt(q.ps, 1) + " <small>of " + fmt(q.sp, 1) + " m</small></b></div><div>" + gpill(q.st) + "</div></div>";
+    var pq = L.packTot(lines.map(L.packLine));
+    return '<div class="oytot">' + pq.list.map(function (t) { return '<div><span><i class="pdot" style="background:' + pcol(t.i) + '"></i>' + esc(t.nm) + "</span><b>" + fmt(t.used, t.u === "pcs" ? 0 : 1) + " <small>of " + fmt(t.std, t.u === "pcs" ? 0 : 1) + " " + esc(t.u) + "</small></b>" + gpill(t.st) + "</div>"; }).join("") + "</div>";
   }
   function oyIn(c, f, lab, dec) {
-    var v = (OY.v[c] || {})[f];
+    var v = f.indexOf("i:") === 0 ? ((OY.v[c] || {}).it || {})[f.slice(2)] : (OY.v[c] || {})[f];
     return '<div class="fld"><label>' + lab + '</label><input class="oyin" data-c="' + esc(c) + '" data-f="' + f + '" inputmode="' + (dec ? "decimal" : "numeric") + '" value="' + (v || v === 0 ? esc(v) : "") + '" placeholder="0"></div>';
   }
   function stdFmt(v) { return v >= 1 ? fmt(v, 2) : v >= 0.1 ? fmt(v, 3) : fmt(v, 4); }
   function oyDraw() {
     var kind = OY.kind, sav = !!saved(kind, OY.d), offal = kind === "offal";
     var note = offal ? "Weigh each offal product of the day. The standard is <b>animals × standard per animal</b> (Standard " + L.OFFAL_STD + ", the plant's Standard vs Actual sheet). Bile is in litres, shoat tripe is counted. Damage is the part that is condemned or damaged; normal = actual − damage. The totals add up the kg products only."
-      : "Stockinet (goat-size pieces) and polysheet (metres) used for the day's carcasses. The standard comes from the packing statement: one large tailored stockinet = two goat-size pieces.";
+      : "Each packing material is its own item: <b>large tailored stockinet</b> (pieces), <b>goat-size stockinet</b> (pieces) and <b>polysheet</b> (metres). Enter what was used of each item. The standard is animals × the item's standard per animal (packing statement, standard " + L.PACK_STD + "). Items are never added together.";
     var h = '<div class="note">' + note + (sav ? savedBy(kind, OY.d) + " <b>Correct and save again.</b>" : "") + "</div>" + dateSeg(kind, OY.d);
     if (OY.sug) h += '<div class="hint">Animals are filled in from the day\'s production. Check them.</div>';
     h += '<div id="oytot">' + oyTotal() + "</div>";
     oyList().forEach(function (m) {
-      h += '<div class="row has oyrow"><div class="rhead">' + esc(offal ? m.nm : m.an) + '<span class="rtag">' + esc(offal ? m.an + " · std " + stdFmt(m.std) + " " + (L.UNITS[m.u] || "kg") + " per animal" : m.dst + " · " + fmt(m.spa) + " per animal" + (m.ppa ? " + " + fmt(m.ppa, 1) + " m" : "")) + "</span></div>";
+      h += '<div class="row has oyrow"><div class="rhead">' + esc(offal ? m.nm : m.an) + '<span class="rtag">' + esc(offal ? m.an + " · std " + stdFmt(m.std) + " " + (L.UNITS[m.u] || "kg") + " per animal" : m.dst + " · " + m.items.map(function (i) { var t = L.PITEM()[i] || { nm: i, u: "" }; return fmt(m.pa[i] || 0, t.u === "pcs" ? 0 : 1) + " " + (t.u === "pcs" ? t.nm.toLowerCase() : t.u + " " + t.nm.toLowerCase()); }).join(" + ") + " per animal") + "</span></div>";
       if (offal) h += '<div class="three">' + oyIn(m.c, "pcs", "Animals") + oyIn(m.c, "kg", "Actual " + (L.UNITS[m.u] || "kg"), 1) + oyIn(m.c, "dmg", "Damage " + (L.UNITS[m.u] || "kg"), 1) + "</div>";
-      else h += '<div class="three">' + oyIn(m.c, "n", "Animals") + oyIn(m.c, "sk", "Stockinet used") + (m.ppa || (OY.v[m.c] || {}).ps ? oyIn(m.c, "ps", "Polysheet m", 1) : '<div class="fld"><label>Polysheet</label><div class="oy-na">not used</div></div>') + "</div>";
+      else {
+        var its = m.items.slice(); Object.keys((OY.v[m.c] || {}).it || {}).forEach(function (i) { if (its.indexOf(i) < 0) its.push(i); });
+        h += '<div class="three">' + oyIn(m.c, "n", "Animals") + its.map(function (i) { var t = L.PITEM()[i] || { nm: i, u: "pcs" }; return oyIn(m.c, "i:" + i, esc(t.nm) + (t.u === "pcs" ? "" : ", " + t.u), t.u !== "pcs"); }).join("") + "</div>";
+      }
       if (!offal && m.how) h += '<div class="mini">' + esc(m.how) + "</div>";
       h += '<div class="oyres" id="oyr_' + esc(m.c) + '">' + oyResult(m.c) + "</div>";
       h += '<input class="oyrm" data-c="' + esc(m.c) + '" placeholder="Remark (optional)" value="' + esc((OY.v[m.c] || {}).rm || "") + '"></div>';
@@ -3441,7 +3599,8 @@ var XL = (function () {
       inp.oninput = function () {
         var c = this.getAttribute("data-c"), f = this.getAttribute("data-f");
         this.value = this.value.replace(/[^\d.,]/g, "").slice(0, 9);
-        (OY.v[c] = OY.v[c] || {})[f] = this.value;
+        var o = OY.v[c] = OY.v[c] || {};
+        if (f.indexOf("i:") === 0) (o.it = o.it || {})[f.slice(2)] = this.value; else o[f] = this.value;
         $("oyr_" + c).innerHTML = oyResult(c); $("oytot").innerHTML = oyTotal();
       };
     });
@@ -3453,13 +3612,13 @@ var XL = (function () {
     rows.forEach(function (r) {
       var m = kind === "offal" ? L.OFFAL()[r.c] : L.PACK()[r.c], nm = m ? (m.nm || r.c) : r.c;
       if (kind === "offal") { if (r.kg && !r.pcs) err = err || nm + ": enter the number of animals."; if (r.dmg > r.kg) err = err || nm + ": damage is more than the actual quantity."; }
-      else if ((r.sk || r.ps) && !r.n) err = err || nm + ": enter the number of animals.";
+      else if (oyFilled(r) && !r.n) err = err || nm + ": enter the number of animals.";
     });
     if (err) return alertMsg(err);
     if (!rows.length) return alertMsg("Nothing to save.");
-    var send = rows.map(function (r) { return kind === "offal" ? { c: r.c, pcs: r.pcs, kg: r.kg, dmg: r.dmg, rm: r.rm } : { c: r.c, n: r.n, sk: r.sk, ps: r.ps, rm: r.rm }; });
+    var send = rows.map(function (r) { return kind === "offal" ? { c: r.c, pcs: r.pcs, kg: r.kg, dmg: r.dmg, rm: r.rm } : { c: r.c, n: r.n, it: r.it, rm: r.rm }; });
     var sum = kind === "offal" ? (function (t) { return fmt(t.kg, 1) + " kg, " + (t.y === null ? "-" : Math.round(t.y * 100) + "%") + " of the standard"; })(L.offalTot(rows.map(L.offalLine)))
-      : (function (t) { return fmt(t.sk) + " stockinets for " + fmt(t.n) + " animals"; })(L.packTot(rows.map(L.packLine)));
+      : (function (t) { return t.list.map(function (x) { return fmt(x.used, x.u === "pcs" ? 0 : 1) + " " + x.u + " " + x.nm.toLowerCase(); }).join(", "); })(L.packTot(rows.map(L.packLine)));
     submit({ k: kind, d: OY.d, rows: send }, "Save " + FORMS[kind].name + " for " + dlabel(OY.d) + " (" + sum + ")?");
   }
 
@@ -3730,7 +3889,7 @@ var XL = (function () {
       h += '<div class="card"><div class="h">Offal yield & packing<span class="sub">' + esc(dlabel(ox[0])) + '</span></div><div class="kline">' +
         "<div><span>Offal yield</span><b>" + (oo && oo.y !== null ? Math.round(oo.y * 100) + "%" : "-") + "</b><br>" + (oo ? gpill(oo.st) : "") + "</div>" +
         "<div><span>Offal kg</span><b>" + (oo ? fmt(oo.kg, 1) : "-") + " <small>of " + (oo ? fmt(oo.sk, 1) : "-") + "</small></b></div>" +
-        "<div><span>Stockinet</span><b>" + (pp ? fmt(pp.sk) : "-") + " <small>of " + (pp ? fmt(pp.ss) : "-") + "</small></b><br>" + (pp ? gpill(pp.st) : "") + "</div></div></div>";
+        "</div>" + (pp && pp.list && pp.list.length ? '<div class="oyres">' + packItemsHTML(pp.list) + "</div>" : "") + "</div>";
     }
     // 10-day trend and the list of days
     var days = (X.days || []).slice().reverse();

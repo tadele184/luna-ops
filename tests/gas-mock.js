@@ -19,6 +19,7 @@ class Sheet {
   getLastColumn() { return Math.max(0, ...this.data.map(r => r.length)); }
   getMaxRows() { return 1000; }
   getName() { return this.name; }
+  setName(n) { const m = Sheet.all; if (m) { delete m[this.name]; m[n] = this; } this.name = n; return this; }
   getRange(a, b, c, d) { if (typeof a === "string") { const p = parseA1(a); return new Range(this, p[0], p[1], p[2] - p[0] + 1, p[3] - p[1] + 1); } return new Range(this, a, b, c || 1, d || 1); }
   getDataRange() { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); }
   appendRow(v) { this.data.push(v.slice()); return this; }
@@ -29,6 +30,7 @@ class Sheet {
 ["setFrozenRows", "setColumnWidths", "setColumnWidth", "autoResizeColumns", "setTabColor", "hideSheet", "protect", "setConditionalFormatRules"].forEach(m => Sheet.prototype[m] = function () { return this; });
 function makeEnv(file, state) {
   const sheets = state.sheets;
+  Sheet.all = sheets;
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)), getSheets: () => Object.values(sheets), deleteSheet: s => { delete sheets[s.name]; }, setActiveSheet() {}, getId: () => "ss1" };
   const fmt = (d, tz, f) => { const z = new Date(d.getTime() + 3 * 3600e3), p = n => String(n).padStart(2, "0");
     return f.replace("yyyy", z.getUTCFullYear()).replace("MM", p(z.getUTCMonth() + 1)).replace("dd", p(z.getUTCDate())).replace("HH", p(z.getUTCHours())).replace("mm", p(z.getUTCMinutes())); };

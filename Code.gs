@@ -193,7 +193,7 @@ var L = (function () {
   function isNew(kind, rows) {
     if (!Array.isArray(rows)) return false;
     if (kind === "offal") return rows.every(function (r) { return r && r.c && typeof r.kg === "number"; });
-    if (kind === "pack") return rows.every(function (r) { return r && r.c && typeof r.n === "number"; });
+    if (kind === "pack") return rows.every(function (r) { return r && r.c && typeof r.n === "number"; });   // v1 or v2 lines
     if (kind === "stock") return rows.every(function (r) { return r && PROD[r.sp] && Object.keys(r.out || {}).every(function (k) { return typeof r.out[k] === "number" || Array.isArray(r.out[k]); }); });
     return rows.every(function (r) { return r && ITEM[r.ic]; });
   }
@@ -507,20 +507,36 @@ var L = (function () {
   ];
   var OFFAL_V1 = { VTRM: 0.84, VLIV: 0.82, VHRT: 0.8, GLIV: 1.61, GHRT: 1.12 };   // the v1 standards (per piece), for the record
   var UNITS = { KG: "kg", L: "litre", ST: "pcs" };
-  // Packing material per animal, from the Statement of stockinet and polysheet consumption (Production Head). Stockinet is
-  // counted in goat-size pieces (one large tailored stockinet = two goat-size pieces); polysheet in metres.
-  // code, animal, destination, quarters per animal, stockinet per animal, polysheet m per animal, how it is packed, src, active
-  var PACK_ROWS = [
-    ["SBFC-FC", "Special Beef FC", "Fresh Corners", 4, 8, 0, "One large tailored stockinet per quarter", "OWN:SBFC", "Y"],
-    ["VEAL-FC", "Veal", "Fresh Corners", 2, 2, 0, "One goat-size stockinet per quarter", "OWN:VEAL", "Y"],
-    ["BEEF-EXP", "Beef", "Export", 4, 16, 6.8, "Two large tailored stockinets and about 1.7 m polysheet per quarter", "EXP:SBFC", "Y"],
-    ["SHT-LOC", "Shoat", "Local", 0, 1, 0, "One goat-size stockinet per carcass", "OWN:LGOT+MUTN", "Y"],
-    ["SHT-EXP", "Shoat", "Export", 0, 1, 0, "One goat-size stockinet per carcass; large goats may need one more", "EXP:LGOT+MUTN", "Y"]
+  // Packing materials (Correction Release 2): every material is its own item and is never added to another one.
+  // code, name, category, unit, size / spec, active, standard version
+  var PACK_STD = "v2";
+  var PACK_ITEM_ROWS = [
+    ["STK-L", "Large tailored stockinet", "Stockinet", "pcs", "Beef quarter size", "Y", "v2"],
+    ["STK-G", "Goat-size stockinet", "Stockinet", "pcs", "Goat carcass or veal quarter size", "Y", "v2"],
+    ["PSH", "Polysheet", "Sheet", "m", "Roll, cut to length", "Y", "v2"]
   ];
+  // Packing lines, from the Statement of stockinet and polysheet consumption (Production Head):
+  // code, animal, destination, quarters per animal, stockinet per animal, polysheet m per animal, how, src, active,
+  // stockinet item, standard version. In v2 the stockinet per animal is counted in its own item (large OR goat-size);
+  // v1 counted every stockinet in goat-size pieces (one large = two goat-size), which mixed two materials.
+  var PACK_ROWS = [
+    ["SBFC-FC", "Special Beef FC", "Fresh Corners", 4, 4, 0, "One large tailored stockinet per quarter", "OWN:SBFC", "Y", "STK-L", "v2"],
+    ["VEAL-FC", "Veal", "Fresh Corners", 2, 2, 0, "One goat-size stockinet per quarter", "OWN:VEAL", "Y", "STK-G", "v2"],
+    ["BEEF-EXP", "Beef", "Export", 4, 8, 6.8, "Two large tailored stockinets and about 1.7 m polysheet per quarter", "EXP:SBFC", "Y", "STK-L", "v2"],
+    ["SHT-LOC", "Shoat", "Local", 0, 1, 0, "One goat-size stockinet per carcass", "OWN:LGOT+MUTN", "Y", "STK-G", "v2"],
+    ["SHT-EXP", "Shoat", "Export", 0, 1, 0, "One goat-size stockinet per carcass; large goats may need one more", "EXP:LGOT+MUTN", "Y", "STK-G", "v2"]
+  ];
+  var PACK_V1_ITEM = { "SBFC-FC": "STK-L", "BEEF-EXP": "STK-L" };     // which stockinet each v1 line used
+  var PITEM = {}, PITEMS = [];
   var OFFAL = {}, OFFALS = [], PACK = {}, PACKS = [];
   // Yield status: actual kg against the standard kg. Packing: used against the standard, within +-5% is on standard.
   var GRADES = [[1, "Excellent"], [0.9, "Good"], [0.75, "Fair"], [0, "Poor"]], PACK_TOL = 0.05;
-  function setMasters(offal, pack) {
+  function setMasters(offal, pack, pitems) {
+    if (Array.isArray(pitems) && pitems.length) PACK_ITEM_ROWS = pitems;
+    PITEM = {}; PITEMS = PACK_ITEM_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
+      var o = { i: String(r[0]).trim().toUpperCase(), nm: String(r[1] || r[0]), cat: String(r[2] || ""), u: String(r[3] || "pcs"), spec: String(r[4] || ""), on: String(r[5] || "Y").trim().toUpperCase() !== "N", v: String(r[6] || "v2") };
+      PITEM[o.i] = o; return o;
+    });
     var num = function (v, d) { var x = Number(v); return isFinite(x) && x >= 0 ? x : d; };
     if (Array.isArray(offal) && offal.length) OFFAL_ROWS = offal;
     if (Array.isArray(pack) && pack.length) PACK_ROWS = pack;
@@ -531,6 +547,11 @@ var L = (function () {
     });
     PACK = {}; PACKS = PACK_ROWS.filter(function (r) { return r && r[0]; }).map(function (r) {
       var o = { c: String(r[0]).trim().toUpperCase(), an: String(r[1] || r[0]), dst: String(r[2] || ""), qpa: num(r[3], 0), spa: num(r[4], 0), ppa: num(r[5], 0), how: String(r[6] || ""), src: String(r[7] || ""), on: String(r[8] || "Y").trim().toUpperCase() !== "N" };
+      o.v = String(r[10] || "").trim() || "v1";
+      o.si = String(r[9] || "").trim().toUpperCase() || PACK_V1_ITEM[o.c] || (/large tailored/i.test(o.how) ? "STK-L" : "STK-G");
+      if (o.v === "v1" && o.si === "STK-L") o.spa = o.spa / 2;           // a v1 row counted large stockinets twice (goat-size pieces)
+      o.pa = {}; if (o.spa) o.pa[o.si] = o.spa; if (o.ppa) o.pa.PSH = o.ppa;
+      o.items = Object.keys(o.pa); if (!o.items.length) o.items = [o.si];
       o.nm = o.an + " · " + o.dst; PACK[o.c] = o; return o;
     });
   }
@@ -546,7 +567,8 @@ var L = (function () {
     keys.forEach(function (k) {
       if (!B[k]) return out.push([k, "line", "entered", "removed"]);
       if (!A[k]) return out.push([k, "line", "", "added"]);
-      var x = A[k], y = B[k], fs = [];
+      var flat = function (r) { var o = {}; Object.keys(r).forEach(function (f) { var v = r[f]; if (v && typeof v === "object" && !Array.isArray(v)) Object.keys(v).forEach(function (g) { o[f + "." + g] = v[g]; }); else o[f] = v; }); return o; };
+      var x = flat(A[k]), y = flat(B[k]), fs = [];      // v22: a packing line's items are compared one by one (it.STK-L ...)
       Object.keys(x).concat(Object.keys(y)).forEach(function (f) { if (KEYF.indexOf(f) < 0 && fs.indexOf(f) < 0) fs.push(f); });
       fs.forEach(function (f) {
         var o = x[f] === undefined ? "" : x[f], v = y[f] === undefined ? "" : y[f];
@@ -567,16 +589,17 @@ var L = (function () {
     var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" })]); eq("litres stay out of the kg totals", [tot.kg, tot.other], [8.5, 1]);
     eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
     eq("audit diff", diffRows([{ ic: "A", q: 1 }], [{ ic: "A", q: 2 }]), [["A", "q", 1, 2]]);
+    var pk = packLine({ c: "BEEF-EXP", n: 3, it: { "STK-L": 25, PSH: 20 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" });
+    eq("packing: one result per item", pk.items.map(function (x) { return [x.i, x.std, x.used, x.vr]; }), [["STK-L", 24, 25, 1], ["PSH", 20.4, 20, -0.4]]);
+    var pv1 = packNorm({ c: "SBFC-FC", n: 2, sk: 16, ps: 0, spa: 8 }); eq("packing v1 large stockinet split", [pv1.it, pv1.pa["STK-L"], pv1.quar], [{ "STK-L": 8 }, 4, ""]);
+    eq("packing v1 odd large count quarantined", !!packNorm({ c: "SBFC-FC", n: 2, sk: 15 }).quar, true);
+    var ptt = packTot([pk, packLine({ c: "VEAL-FC", n: 4, it: { "STK-G": 8 }, pa: { "STK-G": 2 }, sv: "v2" })]);
+    eq("audit diff per packing item", diffRows([{ c: "VEAL-FC", n: 2, it: { "STK-G": 4 } }], [{ c: "VEAL-FC", n: 2, it: { "STK-G": 5 } }]), [["VEAL-FC", "it.STK-G", 4, 5]]);
+    eq("packing totals are per item only", Object.keys(ptt).sort().concat(Object.keys(ptt.items)), ["items", "list", "quar", "STK-L", "PSH", "STK-G"]);
     eq("audit diff, line removed and added", diffRows([{ ic: "A", q: 1 }], [{ ic: "B", q: 1 }]), [["A", "line", "entered", "removed"], ["B", "line", "", "added"]]);
     return t;
   }
   function grade(y) { if (y === null || y === undefined) return ""; for (var i = 0; i < GRADES.length; i++) if (y >= GRADES[i][0] - 1e-9) return GRADES[i][1]; return "Poor"; }
-  // packing status: over use when the stockinet or the polysheet is more than 5% above its standard, below standard when under
-  function packGrade(v, vp) {
-    if ((v === null || v === undefined) && (vp === null || vp === undefined)) return "";
-    var over = v > PACK_TOL || vp > PACK_TOL, under = (v !== null && v < -PACK_TOL) || (vp !== null && vp !== undefined && vp < -PACK_TOL);
-    return over ? "Over use" : under ? "Below standard" : "On standard";
-  }
   // One saved offal line, worked out: standard kg, normal kg, difference, yield and status
   function offalLine(r) {
     var o = OFFAL[r.c] || { nm: r.c, an: "" }, std = r.std !== undefined ? r.std : o.std || 0, sk = r2(r.pcs * std), dmg = r.dmg || 0;
@@ -584,22 +607,52 @@ var L = (function () {
     var y = sk > 0 ? r.kg / sk : null;
     return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, st: grade(y), rm: r.rm || "", u: u, sv: sv };
   }
+  // A saved packing line in the v2 form: {c, n, it: {item: quantity}, pa: {item: standard per animal}, rm, sv}.
+  // Lines saved before (v1: sk in goat-size pieces, ps in metres) are split per item; a large-stockinet count that is
+  // not even cannot be split and is quarantined (kept, shown for review, not counted).
+  function packNorm(r) {
+    if (!r) return r;
+    if (r.it) return r;
+    var o = PACK[r.c] || { si: PACK_V1_ITEM[r.c] || "STK-G" }, si = PACK_V1_ITEM[r.c] || o.si || "STK-G", it = {}, pa = {}, quar = "";
+    var spa = r.spa !== undefined ? r.spa : (o.spa || 0) * (si === "STK-L" ? 2 : 1), sk = r.sk || 0;
+    if (si === "STK-L") { if (sk % 2) quar = sk + " stockinets (goat-size count) cannot be split into large stockinets"; else { if (sk) it[si] = sk / 2; pa[si] = spa / 2; } }
+    else { if (sk) it[si] = sk; pa[si] = spa; }
+    var ppa = r.ppa !== undefined ? r.ppa : o.ppa || 0;
+    if (r.ps) it.PSH = r.ps; if (ppa) pa.PSH = ppa;
+    return { c: r.c, n: r.n || 0, it: it, pa: pa, qpa: r.qpa, rm: r.rm || "", sv: "v1", quar: quar, raw: quar ? { sk: r.sk, ps: r.ps } : undefined };
+  }
+  function packGrade1(vp) { return vp === null || vp === undefined ? "" : vp > PACK_TOL ? "Over use" : vp < -PACK_TOL ? "Below standard" : "On standard"; }
+  // One packing line worked out per item: standard = animals x standard per animal, used, variance, variance %, status
   function packLine(r) {
-    var o = PACK[r.c] || { nm: r.c, an: r.c, dst: "" }, spa = r.spa !== undefined ? r.spa : o.spa || 0, ppa = r.ppa !== undefined ? r.ppa : o.ppa || 0, qpa = r.qpa !== undefined ? r.qpa : o.qpa || 0;
-    var ss = r.n * spa, sp = r2(r.n * ppa), v = ss > 0 ? (r.sk - ss) / ss : null, vp = sp > 0 ? (r.ps - sp) / sp : null;
-    return { c: r.c, nm: o.nm, an: o.an, dst: o.dst, n: r.n, q: r.n * qpa, spa: spa, ppa: ppa, ss: ss, sk: r.sk, dk: r.sk - ss, v: v, sp: sp, ps: r.ps || 0, dp: r2((r.ps || 0) - sp), vp: vp, st: packGrade(v, vp), rm: r.rm || "" };
+    r = packNorm(r);
+    var o = PACK[r.c] || { nm: r.c, an: r.c, dst: "", pa: {}, items: [], qpa: 0 }, qpa = r.qpa !== undefined ? r.qpa : o.qpa || 0, codes = [];
+    Object.keys(r.pa || {}).concat(Object.keys(r.it || {})).forEach(function (i) { if (codes.indexOf(i) < 0) codes.push(i); });
+    var items = codes.map(function (i) {
+      var m = PITEM[i] || { nm: i, u: "" }, pa = (r.pa || {})[i] !== undefined ? r.pa[i] : (o.pa || {})[i] || 0, std = r2(r.n * pa), used = r2((r.it || {})[i] || 0), vr = r2(used - std), vp = std > 0 ? vr / std : null;
+      return { i: i, nm: m.nm, u: m.u, pa: pa, std: std, used: used, vr: vr, vp: vp, st: packGrade1(vp) };
+    }).filter(function (x) { return x.pa || x.used; });
+    if (r.quar) items = [];                    // held for review: not counted in any item
+    return { c: r.c, nm: o.nm, an: o.an, dst: o.dst, n: r.n, q: r.n * qpa, items: items, rm: r.rm || "", sv: r.sv || "v2", quar: r.quar || "", raw: r.raw };
+  }
+  // Totals of several lines, per packing item only (GROUP BY item). There is no total across items: they are different materials.
+  function packTot(lines) {
+    var by = {}, quar = 0;
+    lines.forEach(function (x) {
+      if (x.quar) quar++;
+      (x.items || []).forEach(function (y) {
+        var t = by[y.i] = by[y.i] || { i: y.i, nm: y.nm, u: y.u, n: 0, std: 0, used: 0, lines: 0 };
+        t.n += x.n; t.std += y.std; t.used += y.used; t.lines++;
+      });
+    });
+    Object.keys(by).forEach(function (i) { var t = by[i]; t.std = r2(t.std); t.used = r2(t.used); t.vr = r2(t.used - t.std); t.vp = t.std > 0 ? t.vr / t.std : null; t.st = packGrade1(t.vp); });
+    var order = PITEMS.map(function (x) { return x.i; });
+    return { items: by, list: Object.keys(by).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).map(function (i) { return by[i]; }), quar: quar };
   }
   // totals of several lines (any days)
   function offalTot(lines) {
     var t = { pcs: 0, sk: 0, kg: 0, dmg: 0, other: 0 };
     lines.forEach(function (x) { if (x.u && x.u !== "KG") { t.other++; return; } t.pcs += x.pcs; t.sk += x.sk; t.kg += x.kg; t.dmg += x.dmg; });   // only kg lines add up to kg
     t.sk = r2(t.sk); t.kg = r2(t.kg); t.dmg = r2(t.dmg); t.nor = r2(t.kg - t.dmg); t.dif = r2(t.kg - t.sk); t.y = t.sk > 0 ? t.kg / t.sk : null; t.st = grade(t.y);
-    return t;
-  }
-  function packTot(lines) {
-    var t = { n: 0, ss: 0, sk: 0, sp: 0, ps: 0 };
-    lines.forEach(function (x) { t.n += x.n; t.ss += x.ss; t.sk += x.sk; t.sp += x.sp; t.ps += x.ps; });
-    t.sp = r2(t.sp); t.ps = r2(t.ps); t.dk = t.sk - t.ss; t.dp = r2(t.ps - t.sp); t.v = t.ss > 0 ? t.dk / t.ss : null; t.vp = t.sp > 0 ? t.dp / t.sp : null; t.st = packGrade(t.v, t.vp);
     return t;
   }
   // pieces produced that day for a src such as "VEAL", "LGOT+MUTN" or "EXP:SBFC" (Own and Export unless a segment is given)
@@ -638,14 +691,26 @@ var L = (function () {
         else if (L1.y !== null && kg > 0 && L1.y < 0.5) warn.push(m.nm + ": " + n1(kg) + " " + un + " is only " + Math.round(L1.y * 100) + "% of the standard " + n1(L1.sk) + " " + un + ". Check the animals and the quantity.");
         out.push(x);
       } else {
-        var an = int_(z(r.n), 0, 100000), sk = int_(z(r.sk), 0, 1000000), ps = num_(z(r.ps), 0, 1e6);
-        if (an === null || sk === null) return bad(m.nm + ": animals and stockinet must be whole numbers.");
-        if (ps === null) return bad(m.nm + ": polysheet must be a number of metres.");
-        if (!sk && !ps) continue;                // animals alone (filled in from production) are not a count
+        var an = int_(z(r.n), 0, 100000), it0 = r.it;
+        if (!it0 && (r.sk || r.ps)) {                 // an entry from an app that is not updated yet (v1): split it per item
+          var nv = packNorm({ c: c, n: an || 0, sk: int_(z(r.sk), 0, 1000000) || 0, ps: num_(z(r.ps), 0, 1e6) || 0 });
+          if (nv.quar) return bad(m.nm + ": " + nv.quar + ". Update the app and enter each stockinet type separately.");
+          it0 = nv.it;
+        }
+        if (an === null) return bad(m.nm + ": animals must be a whole number.");
+        var it = {}, any = false;
+        for (var ic in (it0 || {})) {
+          var pm = PITEM[ic]; if (!pm) return bad(m.nm + ": unknown packing item " + ic + ".");
+          var qv = pm.u === "pcs" ? int_(z(it0[ic]), 0, 1000000) : num_(z(it0[ic]), 0, 1e6);
+          if (qv === null) return bad(m.nm + ": " + pm.nm + (pm.u === "pcs" ? " must be a whole number." : " must be a number of " + pm.u + "."));
+          if (qv) { it[ic] = pm.u === "pcs" ? qv : r2(qv); any = true; }
+        }
+        if (!any) continue;                       // animals alone (filled in from production) are not a count
         if (!m.on) return bad(m.nm + " is no longer in use.");
-        if ((sk || ps) && !an) return bad(m.nm + ": enter the number of animals.");
-        var y = { c: c, n: an, sk: sk, ps: r2(ps), qpa: m.qpa, spa: m.spa, ppa: m.ppa, rm: rm }, P = packLine(y);
-        if (P.v !== null && P.v > 0.25 && !rm) warn.push(m.nm + ": " + sk + " stockinets used, " + P.ss + " expected (+" + Math.round(P.v * 100) + "%). Add a remark with the reason.");
+        if (!an) return bad(m.nm + ": enter the number of animals.");
+        var pa = {}; m.items.forEach(function (ic2) { pa[ic2] = m.pa[ic2] || 0; }); Object.keys(it).forEach(function (ic2) { if (pa[ic2] === undefined) pa[ic2] = m.pa[ic2] || 0; });
+        var y = { c: c, n: an, it: it, pa: pa, qpa: m.qpa, rm: rm, sv: PACK_STD }, P = packLine(y);
+        P.items.forEach(function (q) { if (q.vp !== null && q.vp > 0.25 && !rm) warn.push(m.nm + ": " + q.used + " " + q.u + " " + q.nm.toLowerCase() + " used, " + q.std + " expected (+" + Math.round(q.vp * 100) + "%). Add a remark with the reason."); });
         out.push(y);
       }
     }
@@ -655,7 +720,7 @@ var L = (function () {
 
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
@@ -677,11 +742,13 @@ var L = (function () {
 //   offal_entry      Offal Yield lines: pieces, standard kg, actual kg, damage, difference, yield and status (formulas)
 //   pack_entry       Packing Material lines: animals, stockinet and polysheet, standard against used (formulas)
 //   offal_master     the offal products and their standard kg per piece (the admin may change a standard or add a product)
-//   pack_master      stockinet and polysheet per animal, per animal type and destination
+//   pack_master      stockinet and polysheet per animal, per animal type and destination (v22: which stockinet item)
+//   pack_item_master the packing materials, each its own item: large stockinet, goat-size stockinet, polysheet (v22)
+//   pack_entry_v1    the old packing sheet (one row per line, stockinets added together), kept read-only after the v22 migration
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "21.6";
+var VERSION = "21.7";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -690,9 +757,10 @@ var HEAD = {
   daily_entry: ["entry_date", "item_code", "channel_code", "customer_code", "qty", "remarks", "entered_by", "created_at", "updated_at"],
   stock_entry: ["entry_date", "product", "line", "pcs", "kg", "entered_by", "updated_at"],
   offal_entry: ["entry_date", "code", "product", "animal", "pcs", "std_kg_per_pc", "std_kg", "actual_kg", "damage_kg", "normal_kg", "difference_kg", "yield", "status", "remarks", "entered_by", "updated_at", "unit", "standard_version"],
-  pack_entry: ["entry_date", "code", "animal", "destination", "animals", "quarters", "std_stockinet", "used_stockinet", "stockinet_diff", "std_polysheet_m", "used_polysheet_m", "polysheet_diff_m", "status", "remarks", "entered_by", "updated_at"],
+  pack_entry: ["entry_date", "code", "animal", "destination", "animals", "item_code", "item", "unit", "std_per_animal", "std_qty", "used_qty", "difference", "diff_pct", "status", "remarks", "entered_by", "updated_at", "standard_version"],
+  pack_item_master: ["code", "name", "category", "unit", "size_spec", "active", "standard_version"],
   offal_master: ["code", "product", "animal", "std_kg_per_pc", "pieces_from_production", "active", "unit", "standard_version"],
-  pack_master: ["code", "animal", "destination", "quarters_per_animal", "stockinet_per_animal", "polysheet_m_per_animal", "how_it_is_packed", "animals_from_production", "active"],
+  pack_master: ["code", "animal", "destination", "quarters_per_animal", "stockinet_per_animal", "polysheet_m_per_animal", "how_it_is_packed", "animals_from_production", "active", "stockinet_item", "standard_version"],
   item_master: ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active", "species_group"],
   customer_master: ["customer_code", "customer_name", "phone", "active", "contact_person", "email", "address", "notes", "region", "aliases", "merged_into"],
   Requests: ["Id", "At", "By", "Type", "Code", "Change (do not edit)", "Reason", "Status", "Decided by", "Decided at", "Note"],
@@ -704,7 +772,7 @@ var HEAD = {
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
   Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"]
 };
-var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -724,6 +792,7 @@ function setup() {
   heads_();                                       // v21: new columns, offal standard v2, the new customer list
   offalStd21_();
   customers21_();
+  pack22_();
   masters_();
   var us = ss.getSheetByName("Users");
   if (us.getRange(1, 9).getValues()[0][0] !== "Email") us.getRange(1, 9).setValue("Email");
@@ -789,6 +858,7 @@ function masters_() {
   fill("customer_master", L.CUSTOMER_ROWS.map(function (c) { return [c[0], c[1], "", "Y"]; }));
   fill("offal_master", L.OFFAL_ROWS());          // existing rows (the admin's standards) are kept
   fill("pack_master", L.PACK_ROWS());
+  fill("pack_item_master", L.PACK_ITEM_ROWS());
   var lk = sheet_("lookups");
   if (lk.getLastRow() < 2) {
     var rows = [];
@@ -836,7 +906,7 @@ function stdMasters_() {
     var sh = ss.getSheetByName(n); if (!sh || sh.getLastRow() < 2) return null;
     return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD[n].length).getValues().filter(function (r) { return String(r[0]).trim(); });
   };
-  L.setMasters(read("offal_master"), read("pack_master"));
+  L.setMasters(read("offal_master"), read("pack_master"), read("pack_item_master"));
   L.setItems(itemRows_(), cusRows_().map(function (c) { return [c[0], c[1]]; }));     // v20: products, species and customers added in the app
 }
 // v20: the item_master and customer_master rows as the app uses them
@@ -883,6 +953,52 @@ function offalStd21_() {
   changed.forEach(function (c) { log_("setup", "Offal standard " + L.OFFAL_STD, "offal", "", c); });
   setSetting_("offalstd", L.OFFAL_STD);
   stdMasters_();
+}
+// v22 (Correction Release 2): packing materials are separate items. Runs once (Settings "packv2"):
+//  1. pack_item_master gets the items; pack_master rows get their stockinet item, and a v1 "large" standard (counted in
+//     goat-size pieces) is halved into large stockinets.
+//  2. every saved Packing Material form is split per item (the old JSON goes to History). A line whose large-stockinet
+//     count cannot be split (an odd number of goat-size pieces) is left as it was and held for review in Data quality.
+//  3. the old pack_entry sheet is kept as pack_entry_v1 and a new pack_entry (one row per line and item) is written.
+function pack22_() {
+  if (settingsRaw_("packv2")) return;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), at = now_(), notes = [];
+  sheet_("pack_item_master");
+  stdMasters_();
+  var pm = sheet_("pack_master"), pv = pm.getDataRange().getValues(), n = HEAD.pack_master.length;
+  for (var i = 1; i < pv.length; i++) {
+    var c = String(pv[i][0]).trim().toUpperCase(), o = L.PACK()[c]; if (!c || !o) continue;
+    if (String(pv[i][10] || "").trim() === L.PACK_STD) continue;
+    var row = [pv[i][0], pv[i][1], pv[i][2], pv[i][3], o.spa, pv[i][5], pv[i][6], pv[i][7], pv[i][8], o.si, L.PACK_STD];
+    if (Number(pv[i][4]) !== o.spa) notes.push(c + ": " + pv[i][4] + " goat-size pieces per animal \u2192 " + o.spa + " " + ((L.PITEM()[o.si] || {}).nm || o.si) + " per animal");
+    pm.getRange(i + 1, 1, 1, n).setValues([row]);
+  }
+  stdMasters_();
+  var sh = sheet_("Data"), v = sh.getDataRange().getValues(), docs = 0, quar = 0, all = [];
+  for (var r = 1; r < v.length; r++) {
+    if (String(v[r][0]) !== "pack") continue;
+    var j; try { j = JSON.parse(String(v[r][2] || "{}")); } catch (e) { continue; }
+    var d = iso_(v[r][1]), rows = (j.rows || []).map(L.packNorm), bad = rows.filter(function (x) { return x && x.quar; });
+    if (bad.length) { quar += bad.length; bad.forEach(function (x) { notes.push(d + " " + x.c + ": held for review, " + x.quar); }); all.push([d, j.rows, v[r][3], v[r][4]]); continue; }
+    var out = rows.map(function (x) { return { c: x.c, n: x.n, it: x.it, pa: x.pa, qpa: x.qpa, rm: x.rm, sv: x.sv }; });
+    if ((j.rows || []).some(function (x) { return x && !x.it; })) {
+      var prev = sh.getRange(r + 1, 1, 1, 5).getValues()[0];
+      sheet_("History").appendRow([prev[0], d, prev[2], prev[3], at_(prev[4]), at]);
+      sh.getRange(r + 1, 3).setValue(JSON.stringify({ rows: out }));
+      docs++;
+    }
+    all.push([d, out, v[r][3], v[r][4]]);
+  }
+  var old = ss.getSheetByName("pack_entry");
+  if (old && String(old.getRange(1, 6).getValues()[0][0]) !== "item_code") {
+    if (ss.getSheetByName("pack_entry_v1")) ss.deleteSheet(ss.getSheetByName("pack_entry_v1"));
+    old.setName("pack_entry_v1");
+  }
+  sheet_("pack_entry");
+  all.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).forEach(function (x) { writeOffal_("pack", x[0], x[1], String(x[2] || ""), at_(x[3]) || at); });
+  notes.unshift(docs + " packing forms split per item, " + quar + " line(s) held for review");
+  notes.forEach(function (t) { log_("setup", "Packing items " + L.PACK_STD, "pack", "", t); });
+  setSetting_("packv2", JSON.stringify({ at: at, docs: docs, quar: quar }));
 }
 // v21: the service customer list chosen by Tadele. Matching customers are renamed (their code and history stay), new
 // ones are added, the rest are switched off (never deleted). Anything that cannot be matched is written to the Log.
@@ -1360,7 +1476,7 @@ function writeOffal_(k, d, rows, by, at) {
   var keep = (last > 1 ? sh.getRange(2, 1, last - 1, n).getValues() : []).filter(function (r) { return iso_(r[0]) !== d; }).map(function (r) { r[0] = iso_(r[0]); return r; });
   rows.forEach(function (r) {
     if (k === "offal") { var x = L.offalLine(r); keep.push([d, r.c, x.nm, x.an, r.pcs, r.std, "", r.kg, r.dmg, "", "", "", "", r.rm || "", by, at, x.u, x.sv]); }
-    else { var y = L.packLine(r); keep.push([d, r.c, y.an, y.dst, r.n, y.q, y.ss, r.sk, "", y.sp, r.ps, "", "", r.rm || "", by, at]); }
+    else { var y = L.packLine(r); y.items.forEach(function (z) { keep.push([d, r.c, y.an, y.dst, r.n, z.i, z.nm, z.u, z.pa, "", z.used, "", "", "", r.rm || "", by, at, y.sv]); }); }
   });
   keep.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
   if (last > 1) sh.getRange(2, 1, last - 1, n).clearContent();
@@ -1371,13 +1487,12 @@ function writeOffal_(k, d, rows, by, at) {
       r[6] = "=ROUND(E" + R + "*F" + R + ",2)"; r[9] = "=H" + R + "-I" + R; r[10] = "=H" + R + "-G" + R; r[11] = "=IFERROR(H" + R + "/G" + R + ',"")';
       r[12] = '=IF(L' + R + '="","",IF(L' + R + ">=" + L.GRADES[0][0] + ',"' + L.GRADES[0][1] + '",IF(L' + R + ">=" + L.GRADES[1][0] + ',"' + L.GRADES[1][1] + '",IF(L' + R + ">=" + L.GRADES[2][0] + ',"' + L.GRADES[2][1] + '","Poor"))))';
     } else {
-      r[8] = "=H" + R + "-G" + R; r[11] = "=K" + R + "-J" + R;
-      var sv = "(H" + R + "-G" + R + ")/G" + R, pv = "IF(J" + R + ">0,(K" + R + "-J" + R + ")/J" + R + ",0)";
-      r[12] = '=IF(G' + R + '=0,"",IF(OR(' + sv + ">" + L.PACK_TOL + "," + pv + ">" + L.PACK_TOL + '),"Over use",IF(OR(' + sv + "<-" + L.PACK_TOL + "," + pv + "<-" + L.PACK_TOL + '),"Below standard","On standard")))';
+      r[9] = "=ROUND(E" + R + "*I" + R + ",2)"; r[11] = "=K" + R + "-J" + R; r[12] = '=IF(J' + R + '>0,L' + R + '/J' + R + ',"")';     // one packing item per row
+      r[13] = '=IF(M' + R + '="","",IF(M' + R + ">" + L.PACK_TOL + ',"Over use",IF(M' + R + "<-" + L.PACK_TOL + ',"Below standard","On standard")))';
     }
   });
   sh.getRange(2, 1, keep.length, n).setValues(keep);
-  if (k === "offal") sh.getRange(2, 12, keep.length, 1).setNumberFormat("0%");
+  if (k === "offal") sh.getRange(2, 12, keep.length, 1).setNumberFormat("0%"); else sh.getRange(2, 13, keep.length, 1).setNumberFormat("0%");
 }
 
 // ---------------------------------------------------------------- what the app needs for one person
@@ -1453,7 +1568,7 @@ function ctx_(user, map) {
   var hhmm = now_().slice(11);
   return { v: VERSION, apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
-    data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
+    data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
 }
 
@@ -1461,7 +1576,7 @@ function ctx_(user, map) {
 function export_(q, user) {
   if (!user.xl) return { ok: false, error: "The Excel report is not enabled for you. Ask the admin." };
   var d1 = q.d1, d2 = q.d2;
-  if (!L.isISO(d1) || !L.isISO(d2) || d2 < d1 || L.diff(d2, d1) > 92) return { ok: false, error: "Choose a period of up to 3 months." };
+  if (!L.isISO(d1) || !L.isISO(d2) || d2 < d1 || L.diff(d2, d1) > 366) return { ok: false, error: "Choose a period of up to one year." };
   var map = loadData_(), lo = L.addDays(d1, -1), docs = {};
   Object.keys(map).forEach(function (key) {
     var d = key.split("|")[1];
@@ -1654,6 +1769,11 @@ function dq_(map, days) {
       Object.keys(day).forEach(function (sp) { var x = day[sp]; if (x.bal[0] < 0 || x.bal[1] < -0.05) add("high", d, "Stock", x.nm + ": balance below zero (" + x.bal[0] + " pcs, " + x.bal[1] + " kg)."); });
     });
   }
+  // v22: old packing lines that could not be split per item (any date), until they are entered again
+  Object.keys(map).forEach(function (key) {
+    var p = key.split("|"); if (p[0] !== "pack") return;
+    (map[key].rows || []).forEach(function (r) { var x = L.packNorm(r); checks++; if (x && x.quar) add("high", p[1], "Packing held for review", (L.PACK()[x.c] || { nm: x.c }).nm + ": " + x.quar + ". Open Packing Material for this day and enter each item again."); });
+  });
   // reconciliation: the saved forms and the entry sheets agree
   var oe = sheet_("offal_entry").getDataRange().getValues().slice(1), cnt = {};
   oe.forEach(function (r) { var d = iso_(r[0]); if (d >= from) cnt[d] = (cnt[d] || 0) + 1; });
