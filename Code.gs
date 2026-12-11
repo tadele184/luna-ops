@@ -620,9 +620,10 @@ var HEAD = {
   Log: ["At", "By", "Action", "Form", "Date", "Note"],
   Settings: ["Key", "Value"],
   Push: ["Username", "Channel key (do not share)"],
-  Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"]
+  Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"],
+  Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"]
 };
-var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 4, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12 };   // these first columns are kept as plain text
+var TEXT_COLS = { Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 4, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -660,6 +661,10 @@ function setup() {
   // the daily summary email at 18:00 (to everyone with an Email who is an admin or a manager)
   var has = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "dailyDigest"; });
   if (!has) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
+  // v20: the voice reminders are checked every hour on the server (sent every 2 hours by default, see Admin)
+  sheet_("Reminders");
+  var hasR = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "remindTick"; });
+  if (!hasR) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
   var first = ss.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
   ss.setActiveSheet(us);
@@ -1210,7 +1215,8 @@ function admin_(q, user) {
     var map = loadData_(), count = {};
     Object.keys(map).forEach(function (key) { var k = key.split("|")[0]; count[k] = (count[k] || 0) + 1; });
     var lg = sheet_("Log").getDataRange().getValues().slice(1).map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), String(r[3]), iso_(r[4]), String(r[5] || "")]; });
-    return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn") };
+    return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
+      comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse() };
   }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1254,6 +1260,21 @@ function admin_(q, user) {
     } else if (q.a === "adminClose") {
       setSetting_("opens", JSON.stringify(st.opens.filter(function (o) { return o.until >= t && !(o.k === q.k && o.d === q.d); })));
       log_(user.nm, "Closed", q.k === "all" ? "" : q.k, q.d);
+    } else if (q.a === "adminRemind") {             // v20: reminder settings
+      var c = { on: !!q.on, from: String(q.from || ""), to: String(q.to || ""), every: Number(q.every) || 2, esc: Number(q.esc), sun: !!q.sun };
+      if (!/^\d\d:\d\d$/.test(c.from) || !/^\d\d:\d\d$/.test(c.to) || c.from >= c.to) return { ok: false, error: "Choose the working hours (from before to)." };
+      setSetting_("remind", JSON.stringify(c));
+      log_(user.nm, c.on ? "Reminders on" : "Reminders off", "", "", c.from + "-" + c.to + ", every " + c.every + " h" + (c.esc ? ", escalate after " + c.esc : ""));
+    } else if (q.a === "adminRemindNow") {          // send the reminders now (to test), whatever the hour
+      var rr = remindTick(true);
+      log_(user.nm, "Reminders sent now", "", "", (rr.sent || []).map(function (x) { return x[0] + " " + x[1]; }).join("; ") || "nothing outstanding");
+      return { ok: true, sent: rr.sent || [] };
+    } else if (q.a === "adminDayClose") {           // v20: daily closing: check what is missing, then close the day
+      if (!L.isISO(q.d) || q.d > t) return { ok: false, error: "Choose a date up to today." };
+      var mp = loadData_(), miss = ["lv", "am", "order", "prod", "stock", "offal", "pack"].filter(function (k) { return !mp[k + "|" + q.d]; }).map(function (k) { return L.KINDS[k]; });
+      if (miss.length && !q.force) return { ok: false, miss: miss, error: "Not entered for " + q.d + ": " + miss.join(", ") + "." };
+      if (!st.cut || q.d > st.cut) setSetting_("cutoff", q.d);
+      log_(user.nm, "Day closed", "", q.d, miss.length ? "Closed with missing: " + miss.join(", ") : "All forms entered");
     } else if (q.a === "adminErase") {
       var ks = (q.kinds || []).filter(function (k) { return L.KINDS[k]; });
       if (!ks.length || !L.isISO(q.d1) || !L.isISO(q.d2) || q.d2 < q.d1) return { ok: false, error: "Choose the forms and the dates." };
@@ -1361,6 +1382,7 @@ function msg_(q, user) {
 
 // ---------------------------------------------------------------- the daily summary email (runs at 18:00)
 function dailyDigest() {
+  stdMasters_();
   var map = loadData_(), get = getter_(map), t = today_(), p = L.plan(t, get), nx = L.plan(L.addDays(t, 1), get), T = p.tot, N = nx.tot;
   var led = L.ledger(stockDays_(map).concat([t]), get, t).bal, sk = [0, 0];
   Object.keys(led).forEach(function (k) { sk[0] += led[k][0]; sk[1] += led[k][1]; });
@@ -1387,6 +1409,58 @@ function fbFetch_(db, path, method, body) {
     var r = UrlFetchApp.fetch(db + "/" + path + ".json", { method: method, contentType: "application/json", payload: JSON.stringify(body), muteHttpExceptions: true });
     return r.getResponseCode();
   } catch (e) { return 0; }
+}
+// ---------------------------------------------------------------- v20: voice reminders (server side, every hour)
+// Only the person responsible for a form that is still missing gets a reminder, at most every N hours, in working hours.
+// The note goes to the person's Luna inbox; the Android app speaks it aloud (Text-to-Speech) and shows a notification.
+var RNAME = { lv: "Livestock Availability", am: "Ante-mortem", order: "Order Management", prod: "Production", pack: "Packing Materials Usage", offal: "Offal Yield", stock: "Livestock Dispatch" };
+function remindCfg_() {
+  var c = {}; try { c = JSON.parse(settingsRaw_("remind") || "{}"); } catch (e) { c = {}; }
+  return { on: !!c.on, from: /^\d\d:\d\d$/.test(c.from) ? c.from : "08:00", to: /^\d\d:\d\d$/.test(c.to) ? c.to : "18:00",
+    every: Math.max(1, Math.min(8, Number(c.every) || 2)), esc: Math.max(0, Math.min(10, c.esc == null ? 3 : Number(c.esc))), sun: !!c.sun };
+}
+function remindText_(nm, ks) {
+  var list = ["lv", "am", "order", "prod", "pack", "offal", "stock"].filter(function (k) { return ks.indexOf(k) >= 0; }).map(function (k) { return RNAME[k]; });
+  var txt = list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0];
+  return "Dear " + nm + ", please update the required data for " + txt + ". Thank you.";
+}
+function outstanding_(u, map, t) { return u.k.filter(function (k) { return !map[k + "|" + L.defaultDate(k, t)]; }); }
+function remindLog_() {
+  return sheet_("Reminders").getDataRange().getValues().slice(1).map(function (r) { return { at: at_(r[0]), u: String(r[1]), nm: String(r[2]), ks: String(r[3]), msg: String(r[4]), res: String(r[5]), kind: String(r[6]) }; });
+}
+function remindTick(force) {
+  stdMasters_();                                    // products, species and customers added in the app
+  var cfg = remindCfg_(), t = today_(), hm = now_().slice(11), wd = new Date(t + "T00:00:00Z").getUTCDay();
+  if (!force && (!cfg.on || hm < cfg.from || hm >= cfg.to || (wd === 0 && !cfg.sun))) return { skipped: true };
+  var map = loadData_(), us = users_().filter(function (u) { return u.active; }), log = remindLog_().filter(function (r) { return r.at.slice(0, 10) === t; });
+  var db = fbUrl_(), sh = sheet_("Reminders"), out = [], mgrs = us.filter(function (u) { return u.mgr; });
+  var send = function (u, text) { if (!db) return "failed: calls and notifications are off (Admin)"; var c = fbFetch_(db, "inbox/" + pushKey_(u.u), "post", { t: "remind", text: text, at: Date.now() }); return c === 200 ? "sent" : "failed (code " + c + ")"; };
+  us.filter(function (u) { return !u.admin && u.k.length; }).forEach(function (u) {
+    var ks = outstanding_(u, map, t); if (!ks.length) return;
+    var mine = log.filter(function (r) { return r.u === u.u && r.kind === "reminder"; }), last = mine.length ? mine[mine.length - 1].at : "";
+    if (!force && last) { var mins = (Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3))) - (Number(last.slice(11, 13)) * 60 + Number(last.slice(14, 16))); if (mins < cfg.every * 60 - 10) return; }
+    var text = remindText_(u.nm, ks), res = send(u, text);
+    sh.appendRow([now_(), u.u, u.nm, ks.map(function (k) { return RNAME[k]; }).join(", "), text, res, "reminder"]);
+    out.push([u.nm, res]);
+    if (cfg.esc && mine.length + 1 >= cfg.esc && !log.some(function (r) { return r.u === u.u && r.kind === "escalation"; })) {
+      var et = "Reminder: " + u.nm + " has not updated " + ks.map(function (k) { return RNAME[k]; }).join(", ") + " after " + (mine.length + 1) + " reminders today.";
+      var er = mgrs.filter(function (m) { return m.u !== u.u; }).map(function (m) { return m.nm + ": " + send(m, et); }).join("; ") || "no manager";
+      sh.appendRow([now_(), u.u, u.nm, ks.map(function (k) { return RNAME[k]; }).join(", "), et, er, "escalation"]);
+    }
+  });
+  return { sent: out };
+}
+// the compliance dashboard in Admin: one row per responsible person
+function compliance_(map) {
+  var t = today_(), log = remindLog_(), us = users_().filter(function (u) { return u.active && !u.admin && u.k.length; });
+  return us.map(function (u) {
+    var last = "", done = 0, due = 0;
+    Object.keys(map).forEach(function (key) { var p = key.split("|"); if (u.k.indexOf(p[0]) >= 0 && map[key].at && String(map[key].at) > last) last = String(map[key].at); });
+    for (var i = 0; i < 7; i++) { var d = L.addDays(t, -i); u.k.forEach(function (k) { due++; if (map[k + "|" + d]) done++; }); }
+    var mine = log.filter(function (r) { return r.u === u.u && r.kind === "reminder"; }), today = mine.filter(function (r) { return r.at.slice(0, 10) === t; });
+    return { nm: u.nm, ks: u.k.map(function (k) { return RNAME[k]; }), out: outstanding_(u, map, t).map(function (k) { return RNAME[k]; }), last: at_(last),
+      lr: mine.length ? mine[mine.length - 1].at : "", n: today.length, fail: today.filter(function (r) { return r.res !== "sent"; }).length, rate: due ? Math.round(done / due * 100) : null };
+  });
 }
 function pushKey_(u) {
   var sh = sheet_("Push"), v = sh.getDataRange().getValues();

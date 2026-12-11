@@ -3516,6 +3516,10 @@ var XL = (function () {
       if (TAB === "team" && !onForm) teamTab(); else if (!onForm) tabbar();
       var what = { voice: "🎙️ Voice note", photo: "📷 Photo", video: "🎥 Video" }[it.kind] || it.text;
       notice(it.fromNm, what, it.from);
+    } else if (it.t === "remind") {             // v20: the data reminder, spoken aloud
+      if (it.at && Date.now() - it.at > 2 * 3600000) return;
+      notice("Luna reminder", it.text, "");
+      speak(it.text);
     } else if (it.t === "missed") {
       if (!PUSH.declined[it.id]) notice(it.fromNm, "📞 Missed call", it.from);
     } else if (it.t === "call") {
@@ -3525,6 +3529,10 @@ var XL = (function () {
         incoming(it.id, c.info, false);
       }).catch(function () {});
     }
+  }
+  function speak(text) {
+    try { if (window.LunaApp && LunaApp.speak) return LunaApp.speak(text); } catch (e) {}
+    try { var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.lang = "en-GB"; window.speechSynthesis.speak(u); } catch (e) {}
   }
   function appHidden() { try { return !!(window.LunaApp && LunaApp.visible && !LunaApp.visible()); } catch (e) { return false; } }
   window.lunaGo = function (t) { if (!X) return; if (onForm) goHome(); show(t === "team" ? "team" : "today"); };
@@ -3804,6 +3812,56 @@ var XL = (function () {
       '<button class="btn ghost" id="msAdd" style="margin-top:10px">＋ ' + (AMS.t === "prod" ? "Add product" : AMS.t === "sp" ? "Add species" : "New customer") + "</button></div>";
     return h;
   }
+  // v20: compliance dashboard, voice reminders and daily closing
+  function compCard(j) {
+    var c = j.comp || [], r = j.remind || { from: "08:00", to: "18:00", every: 2, esc: 3 };
+    var h = '<div class="card"><div class="h">Team compliance<span class="sub">today · last 7 days</span></div>';
+    h += c.length ? c.map(function (x) {
+      var st = x.out.length ? '<span class="pill red">Outstanding</span>' : '<span class="pill green">Complete</span>';
+      return '<div class="open-i"><div style="flex:1"><b>' + esc(x.nm) + " " + st + "</b><span>" + esc(x.ks.join(", ")) + "</span>" +
+        (x.out.length ? '<span class="bad-t" style="display:block">Missing: ' + esc(x.out.join(", ")) + "</span>" : "") +
+        "<span style=\"display:block\">Last update " + esc(x.last ? String(x.last).slice(5).replace(/^(\d\d)-(\d\d)/, "$2/$1") : "-") + " · reminders today " + x.n + (x.fail ? " (" + x.fail + " failed)" : "") + (x.lr ? ", last " + esc(String(x.lr).slice(11)) : "") + "</span></div>" +
+        '<div style="text-align:right;min-width:54px"><b' + (x.rate !== null && x.rate < 90 ? ' class="bad-t"' : ' class="ok-t"') + ' style="font-size:18px">' + (x.rate === null ? "-" : x.rate + "%") + '</b><span style="display:block;font-size:10.5px">7 days</span></div></div>';
+    }).join("") : '<div class="empty">Waiting for the server update (version 20).</div>';
+    h += "</div>";
+    h += '<div class="card"><div class="h">Voice reminders<span class="sub">' + (r.on ? '<b class="ok-t">on</b>' : '<b class="bad-t">off</b>') + '</span></div><div class="note">Every ' + r.every + " hours in working hours, the server reminds only the person whose data is still missing, by name. The Luna Android app speaks it aloud. Needs <b>Calls and notifications</b> switched on below" + (j.firebase ? "" : ' <b class="bad-t">(off now)</b>') + ".</div>" +
+      '<div class="two"><div class="fld"><label>From</label><input type="time" id="rmFrom" value="' + esc(r.from) + '"></div><div class="fld"><label>To</label><input type="time" id="rmTo" value="' + esc(r.to) + '"></div></div>' +
+      '<div class="two"><div class="fld"><label>Every (hours)</label><select id="rmEvery">' + [1, 2, 3, 4].map(function (n) { return '<option' + (n === r.every ? " selected" : "") + ">" + n + "</option>"; }).join("") + '</select></div><div class="fld"><label>Tell the managers after</label><select id="rmEsc">' + [[0, "Never"], [2, "2 reminders"], [3, "3 reminders"], [4, "4 reminders"]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === r.esc ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div></div>" +
+      '<label class="note"><input type="checkbox" id="rmSun"' + (r.sun ? " checked" : "") + "> Also on Sunday</label>" +
+      '<div class="two"><button class="btn" id="rmOn">' + (r.on ? "Save" : "Switch on") + '</button>' + (r.on ? '<button class="btn ghost" id="rmOff">Switch off</button>' : '<button class="btn ghost" id="rmNow">Send now (test)</button>') + "</div>" +
+      (r.on ? '<button class="btn ghost" id="rmNow">Send now (test)</button>' : "");
+    var rl = j.rlog || [];
+    if (rl.length) h += '<div class="opens">' + rl.slice(0, 12).map(function (x) { return '<div class="act"><i class="' + (x.kind === "escalation" ? "a" : x.res === "sent" ? "g" : "r") + '"></i><div><b>' + esc(x.kind === "escalation" ? "Escalated · " + x.nm : x.nm) + "</b><span>" + esc(String(x.at).slice(5).replace(/^(\d\d)-(\d\d)/, "$2/$1")) + " · " + esc(x.res) + "<br>" + esc(x.msg) + "</span></div></div>"; }).join("") + "</div>";
+    h += "</div>";
+    h += '<div class="card"><div class="h">Daily closing</div><div class="note">Checks that every form is entered for the day, then closes it (the cut-off moves to that day). Corrections after that need a reopen.</div>' +
+      '<div class="two"><div class="fld"><label>Day</label><input type="date" id="dcD" max="' + X.t + '" value="' + esc(addDays(X.t, -1)) + '"></div><div class="fld"><label>&nbsp;</label><button class="btn" id="dcGo">Close the day</button></div></div></div>';
+    return h;
+  }
+  function compBind(root, j) {
+    var cfg = function (on) { return { on: on, from: $("rmFrom").value, to: $("rmTo").value, every: +$("rmEvery").value, esc: +$("rmEsc").value, sun: $("rmSun").checked }; };
+    if ($("rmOn")) $("rmOn").onclick = function () { adminDo("adminRemind", cfg(true), "Switch on the voice reminders from " + $("rmFrom").value + " to " + $("rmTo").value + "?", "Yes"); };
+    if ($("rmOff")) $("rmOff").onclick = function () { adminDo("adminRemind", cfg(false), "Switch off the voice reminders?", "Switch off"); };
+    if ($("rmNow")) $("rmNow").onclick = function () {
+      confirmMsg("Send the reminders now to everyone whose data is missing today?", "Send").then(function (ok) {
+        if (!ok) return; busy(true, "Sending…");
+        api("adminRemindNow", {}).then(function (r) { busy(false); if (!r.ok) return alertMsg(r.error); alertMsg(r.sent.length ? r.sent.map(function (x) { return x[0] + ": " + x[1]; }).join("\n") : "Nothing is missing today: no reminder sent."); adminTab(); })
+          .catch(function (e) { busy(false); alertMsg(errText(e)); });
+      });
+    };
+    $("dcGo").onclick = function () {
+      var d = $("dcD").value; if (!d) return alertMsg("Choose the day.");
+      var go = function (force) {
+        busy(true, "Checking…");
+        api("adminDayClose", { d: d, force: force }).then(function (r) {
+          busy(false);
+          if (!r.ok && r.miss) return confirmMsg(r.error + " Close the day anyway?", "Close anyway").then(function (ok) { if (ok) go(true); });
+          if (!r.ok) return alertMsg(r.error);
+          ADM = r; if (r.ctx) setCtx(r.ctx); REP = {}; adminDraw(); alertMsg(dlabel(d) + " is closed.");
+        }).catch(function (e) { busy(false); alertMsg(errText(e)); });
+      };
+      confirmMsg("Close " + dlabel(d) + "?", "Check and close").then(function (ok) { if (ok) go(false); });
+    };
+  }
   function masterBind(root) {
     onChip(root, "mst", function (v) { AMS.t = v; AMS.q = ""; adminDraw(); });
     var qi = $("msQ"); if (qi) qi.oninput = function () { AMS.q = this.value; var pos = this.selectionStart; adminDraw(); var n = $("msQ"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };
@@ -3840,7 +3898,7 @@ var XL = (function () {
     var name = function (k) { return k === "all" ? "All forms" : L.KINDS[k]; };
     if (!AR.d) AR.d = addDays(X.t, -1);
     if (!AE.d1) { AE.d1 = X.t; AE.d2 = X.t; }
-    var h = '<div class="sect">Admin</div>' + masterCard();
+    var h = '<div class="sect">Admin</div>' + compCard(j) + masterCard();
     h += '<div class="card"><div class="h">Records<span class="sub">live entries</span></div><div class="kgrid">' + KS.map(function (k) { return '<div class="kc"><span>' + k[1] + "</span><b>" + fmt((j.count || {})[k[0]] || 0) + "</b><em>dates</em></div>"; }).join("") + "</div></div>";
     // calls and notifications
     h += '<div class="card"><div class="h">Calls and notifications<span class="sub">' + (j.firebase ? '<b class="ok-t">on</b>' : '<b class="bad-t">off</b>') + '</span></div><div class="note">Paste the link of your Firebase Realtime Database (Firebase console > Realtime Database > Data, the link at the top). Luna tests it before saving.</div>' +
@@ -3874,6 +3932,7 @@ var XL = (function () {
     $("main").innerHTML = h + '<div class="foot">' + esc(FOOTER) + "</div>";
     var root = $("main");
     masterBind(root);
+    compBind(root, j);
     $("fbGo").onclick = function () { var u = $("fbUrl").value.trim(); if (!u) return alertMsg("Paste the database link."); adminDo("adminFirebase", { url: u }, "Switch on calls and notifications with this database?", "Save and test"); };
     if ($("fbOff")) $("fbOff").onclick = function () { adminDo("adminFirebase", { url: "" }, "Switch off calls and notifications?", "Switch off"); };
     $("rlGo").onclick = function () { var u = $("rlUser").value.trim(), pw = $("rlPass").value.trim(); if (!u || !pw) return alertMsg("Paste the username and the password."); adminDo("adminRelay", { user: u, pass: pw }, "Switch on the call relay with this credential?", "Save"); };

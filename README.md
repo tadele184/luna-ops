@@ -186,6 +186,9 @@ on iOS, Android, Windows and macOS, including older macOS versions.
 - **Home: My tasks today** (phase 2): each person sees their forms as Done, Pending or Overdue and opens one in a tap. The full report has a search box.
 - **Excel** (phase 3): new **By Species** sheet (Cattle and Goat & Sheep never added together, SUMIFS on a new species_group column of daily_entry) and **Outstanding & Compliance** (every form and day: responsible person, Done or Missing, who saved it and when, compliance % per form). item_master and customer_master now include species_group, phone and active.
 
+- **Voice reminders** (phase 4): setup adds an hourly server trigger (remindTick). In working hours (Admin > Voice reminders: from, to, every 2 hours by default, Sunday optional) each person whose form for the day is still missing gets "Dear <name>, please update the required data for <forms>. Thank you." in their Luna inbox; the Android app shows it and speaks it aloud (Text-to-Speech; install the new APK). It stops by itself once the data is in. Every reminder, failure and escalation (to managers after N reminders) is in the Reminders tab. Needs Calls and notifications (Firebase) switched on.
+- **Admin**: Team compliance (status today, last update, reminders, 7-day compliance %) and Daily closing (checks every form for the day, then moves the cut-off to it).
+
 Update: paste the new Code.gs in Apps Script, Run > setup, then Deploy > Manage deployments > Edit > New version.
 
 ## Version 19 (December 2026)

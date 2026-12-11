@@ -375,6 +375,9 @@ jobs:
                   public boolean visible() { return visible; }
 
                   @JavascriptInterface
+                  public void speak(final String text) { Live.say(MainActivity.this, text); }
+
+                  @JavascriptInterface
                   public void saveFile(final String b64, final String name, final String mime) {
                       runOnUiThread(new Runnable() { public void run() { save(b64, name, mime, false); } });
                   }
@@ -468,6 +471,8 @@ jobs:
           import android.net.Uri;
           import android.os.Build;
           import android.os.IBinder;
+          import android.speech.tts.TextToSpeech;
+          import android.speech.tts.UtteranceProgressListener;
 
           import org.json.JSONObject;
 
@@ -477,6 +482,7 @@ jobs:
           import java.net.HttpURLConnection;
           import java.net.URL;
           import java.util.Iterator;
+          import java.util.Locale;
 
           /**
            * Keeps one quiet connection to the person's Luna inbox (Firebase), so a call rings and a message shows a
@@ -505,9 +511,42 @@ jobs:
                   NotificationChannel msgs = new NotificationChannel("messages", "Team messages", NotificationManager.IMPORTANCE_HIGH);
                   msgs.enableVibration(true);
                   nm.createNotificationChannel(msgs);
+                  NotificationChannel rem = new NotificationChannel("remind", "Data reminders", NotificationManager.IMPORTANCE_HIGH);
+                  rem.enableVibration(true);
+                  nm.createNotificationChannel(rem);
                   NotificationChannel live = new NotificationChannel("live", "Ready for calls", NotificationManager.IMPORTANCE_MIN);
                   live.setShowBadge(false);
                   nm.createNotificationChannel(live);
+              }
+
+              /** v20: speaks a reminder aloud with the phone's own voice (Text-to-Speech), then frees the engine. */
+              static TextToSpeech tts;
+              static synchronized void say(final Context c, final String text) {
+                  if (text == null || text.length() == 0) return;
+                  final Context app = c.getApplicationContext();
+                  new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                      public void run() {
+                          try {
+                              if (tts != null) { tts.speak(text, TextToSpeech.QUEUE_ADD, null, "r" + System.currentTimeMillis()); return; }
+                              tts = new TextToSpeech(app, new TextToSpeech.OnInitListener() {
+                                  public void onInit(int status) {
+                                      if (status != TextToSpeech.SUCCESS || tts == null) { tts = null; return; }
+                                      int ok = tts.setLanguage(Locale.UK);
+                                      if (ok < 0) tts.setLanguage(Locale.US);
+                                      tts.setSpeechRate(0.92f);
+                                      if (Build.VERSION.SDK_INT >= 21) tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                                      tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                                          public void onStart(String id) {}
+                                          public void onDone(String id) { done(); }
+                                          public void onError(String id) { done(); }
+                                          void done() { new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { public void run() { if (tts != null && !tts.isSpeaking()) { tts.shutdown(); tts = null; } } }, 4000); }
+                                      });
+                                      tts.speak(text, TextToSpeech.QUEUE_ADD, null, "r" + System.currentTimeMillis());
+                                  }
+                              });
+                          } catch (Exception e) { tts = null; }
+                      }
+                  });
               }
 
               static Notification.Builder builder(Context c, String channel) {
@@ -612,6 +651,16 @@ jobs:
                   http("DELETE", db + "/inbox/" + key + "/" + id + ".json", null);
                   String t = it.optString("t"), from = it.optString("fromNm", "Luna");
                   NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                  if ("remind".equals(t)) {                               // v20: the 2-hourly data reminder, spoken aloud
+                      if (age > 2 * 3600000L) return;
+                      String text = it.optString("text");
+                      Notification n = builder(this, "remind").setSmallIcon(R.drawable.ic_note).setContentTitle("Luna reminder").setContentText(text)
+                          .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
+                          .setContentIntent(open(this, 3, "go", "today", null)).build();
+                      nm.notify(3000, n);
+                      say(this, text);
+                      return;
+                  }
                   if ("msg".equals(t) || "missed".equals(t)) {
                       if (age > 6 * 3600000L) return;
                       String kind = it.optString("kind"), text = "missed".equals(t) ? "📞 Missed call" : "voice".equals(kind) ? "🎙️ Voice note" : "photo".equals(kind) ? "📷 Photo" : "video".equals(kind) ? "🎥 Video" : it.optString("text");
