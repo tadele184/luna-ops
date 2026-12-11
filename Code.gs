@@ -681,7 +681,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "21.5";
+var VERSION = "21.6";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -694,7 +694,8 @@ var HEAD = {
   offal_master: ["code", "product", "animal", "std_kg_per_pc", "pieces_from_production", "active", "unit", "standard_version"],
   pack_master: ["code", "animal", "destination", "quarters_per_animal", "stockinet_per_animal", "polysheet_m_per_animal", "how_it_is_packed", "animals_from_production", "active"],
   item_master: ["item_code", "stage_code", "segment_code", "item_name", "uom", "channel_required", "customer_required", "sort_order", "active", "species_group"],
-  customer_master: ["customer_code", "customer_name", "phone", "active", "contact_person", "email", "address", "notes"],
+  customer_master: ["customer_code", "customer_name", "phone", "active", "contact_person", "email", "address", "notes", "region", "aliases", "merged_into"],
+  Requests: ["Id", "At", "By", "Type", "Code", "Change (do not edit)", "Reason", "Status", "Decided by", "Decided at", "Note"],
   lookups: ["stage_code", "stage_name", "segment_code", "segment_name", "channel_code", "channel_name", "uom", "yes_no"],
   Log: ["At", "By", "Action", "Form", "Date", "Note"],
   Settings: ["Key", "Value"],
@@ -703,7 +704,7 @@ var HEAD = {
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
   Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"]
 };
-var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 8, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -850,10 +851,10 @@ function itemRows_() {
 }
 function cusRows_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("customer_master"); if (!sh || sh.getLastRow() < 2) return [];
-  var w = Math.max(4, Math.min(8, sh.getLastColumn()));
+  var w = Math.max(4, Math.min(11, sh.getLastColumn()));
   return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(function (r) {
     var t = function (i) { return String(r[i] == null ? "" : r[i]).trim(); };
-    return [t(0), t(1), t(2), t(3).toUpperCase() === "N" ? "N" : "Y", t(4), t(5), t(6), t(7)];
+    return [t(0), t(1), t(2), t(3).toUpperCase() === "N" ? "N" : "Y", t(4), t(5), t(6), t(7), t(8), t(9), t(10)];
   }).filter(function (r) { return r[0] && r[1]; });
 }
 // v21: the header row of every sheet gets the columns added since it was made (data is never moved)
@@ -909,6 +910,104 @@ function customers21_() {
   notes.forEach(function (n) { log_("setup", "Customer list v21", "", "", n); });
   setSetting_("v21cust", now_());
 }
+// ---------------------------------------------------------------- v21 CR2: customers. Codes never change; names are labels.
+var CUS_F = { nm: [1, "name"], ph: [2, "phone"], cp: [4, "contact person"], em: [5, "email"], ad: [6, "address"], nt: [7, "notes"], rg: [8, "region"] };
+function phones_(v) { return String(v || "").split(/[,;\/]/).map(function (p) { return p.replace(/[^\d+ ]/g, "").replace(/\s+/g, " ").trim(); }).filter(Boolean); }
+function lev_(a, b) {
+  if (a === b) return 0; var m = a.length, n = b.length, d = [], i, j; if (!m || !n) return m + n;
+  for (i = 0; i <= m; i++) { d[i] = [i]; } for (j = 1; j <= n; j++) d[0][j] = j;
+  for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+// Checks and saves one customer (new when q.c is empty). Returns {ok} or {ok:false, error, near}.
+function cusSave_(q, user) {
+  var list = cusRows_(), c = String(q.c || "").trim(), at = now_();
+  if (c) {                                     // fields not sent keep their value
+    var cur0 = list.filter(function (x) { return x[0] === c; })[0]; if (!cur0) return { ok: false, error: "Customer not found." };
+    q = JSON.parse(JSON.stringify(q)); Object.keys(CUS_F).forEach(function (f) { if (q[f] == null) q[f] = cur0[CUS_F[f][0]]; });
+  }
+  var v = { nm: String(q.nm || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 60), cp: String(q.cp || "").replace(/\s+/g, " ").trim().slice(0, 60),
+    em: String(q.em || "").trim().toLowerCase().slice(0, 80), ad: String(q.ad || "").replace(/\s+/g, " ").trim().slice(0, 120), nt: String(q.nt || "").trim().slice(0, 300),
+    rg: String(q.rg || "").replace(/\s+/g, " ").trim().slice(0, 60) };
+  var ps = phones_(q.ph); v.ph = ps.join(", ").slice(0, 60);
+  if (v.nm.length < 2 || v.nm.length > 50) return { ok: false, error: "Type the customer name (2 to 50 letters)." };
+  if (v.em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.em)) return { ok: false, error: "The email address is not valid." };
+  for (var i = 0; i < ps.length; i++) { var dg = ps[i].replace(/\D/g, "").length; if (dg < 9 || dg > 15) return { ok: false, error: "Phone " + ps[i] + " is not valid (9 to 15 digits)." }; }
+  var others = list.filter(function (x) { return x[0] !== c; }), nn = normName_(v.nm);
+  var same = others.filter(function (x) { return normName_(x[1]) === nn && x[3] !== "N"; })[0] || others.filter(function (x) { return normName_(x[1]) === nn; })[0];
+  if (same) return { ok: false, error: "\u201c" + same[1] + "\u201d is already a customer" + (same[3] === "N" ? " (switched off; switch it on instead)." : ".") };
+  var dig = function (p) { return p.replace(/\D/g, "").slice(-9); };
+  var sp = others.filter(function (x) { return ps.some(function (p) { return phones_(x[2]).some(function (o) { return dig(o) === dig(p); }); }); })[0];
+  if (sp) return { ok: false, error: "Phone " + v.ph + " already belongs to " + sp[1] + "." };
+  var se = v.em && others.filter(function (x) { return String(x[5]).toLowerCase() === v.em; })[0];
+  if (se) return { ok: false, error: "Email " + v.em + " already belongs to " + se[1] + "." };
+  var near = others.filter(function (x) { var o = normName_(x[1]); return o.length > 3 && nn.length > 3 && (lev_(o, nn) <= 2 || o.indexOf(nn) >= 0 || nn.indexOf(o) >= 0); }).map(function (x) { return x[1]; });
+  var why = String(q.why || "").trim().slice(0, 300);
+  if (near.length && !q.force) return { ok: false, near: near, error: "Looks like an existing customer: " + near.join(", ") + ". If it is really different, save again with a reason." };
+  if (near.length && !why) return { ok: false, near: near, error: "Give the reason it is a different customer." };
+  var cs = sheet_("customer_master");
+  if (!c) {
+    var n = list.reduce(function (m, x) { var k = Number(String(x[0]).replace(/\D/g, "")); return Math.max(m, k || 0); }, 0) + 1;
+    c = "CUS-" + ("00" + n).slice(-3);
+    cs.getRange(cs.getLastRow() + 1, 1, 1, 11).setValues([[c, v.nm, v.ph, "Y", v.cp, v.em, v.ad, v.nt, v.rg, "", ""]]);
+    sheet_("Audit").appendRow([at, user.nm, "Customer", "", c, "added", "", v.nm, why || (near.length ? "" : "")]);
+    log_(user.nm, "Customer added", "", "", v.nm + " (" + c + ")");
+    return { ok: true, c: c };
+  }
+  var cv = cs.getDataRange().getValues(), row = 0, old;
+  for (var k2 = 1; k2 < cv.length; k2++) if (String(cv[k2][0]).trim() === c) { row = k2 + 1; old = cv[k2]; }
+  if (!row) return { ok: false, error: "Customer not found." };
+  var ov = function (col) { return String(old[col] == null ? "" : old[col]).trim(); };
+  var oldOn = ov(3).toUpperCase() === "N" ? "N" : "Y", newOn = q.on === true || q.on === "Y" ? "Y" : q.on === false || q.on === "N" ? "N" : oldOn;
+  if (newOn === "Y" && oldOn === "N" && ov(10)) return { ok: false, error: "This customer was merged into " + ov(10) + " and stays off." };
+  var changes = [];
+  Object.keys(CUS_F).forEach(function (f) { var col = CUS_F[f][0]; if (ov(col) !== v[f]) changes.push([CUS_F[f][1], ov(col), v[f], col]); });
+  if (oldOn !== newOn) changes.push(["active", oldOn, newOn, 3]);
+  if (!changes.length) return { ok: true, c: c, same: true };
+  if (changes.some(function (x) { return x[0] === "name" || x[0] === "active"; }) && !why) return { ok: false, needWhy: true, error: "Give the reason for changing the " + changes.filter(function (x) { return x[0] === "name" || x[0] === "active"; }).map(function (x) { return x[0] === "active" ? "status" : "name"; }).join(" and ") + "." };
+  changes.forEach(function (x) { cs.getRange(row, x[3] + 1).setValue(x[2]); });
+  if (changes.some(function (x) { return x[0] === "name"; })) {     // the old name stays findable
+    var al = ov(9) ? ov(9).split("|") : []; if (al.indexOf(ov(1)) < 0) al.push(ov(1)); cs.getRange(row, 10).setValue(al.join("|"));
+  }
+  var aud = changes.map(function (x) { return [at, user.nm, "Customer", "", c, x[0], x[1], x[2], why]; }), as = sheet_("Audit");
+  as.getRange(as.getLastRow() + 1, 1, aud.length, 9).setValues(aud);
+  log_(user.nm, "Customer changed", "", "", c + ": " + changes.map(function (x) { return x[0] + " " + (x[1] || "–") + " → " + (x[2] || "–"); }).join("; ") + (why ? " · " + why : ""));
+  return { ok: true, c: c, changed: changes.length };
+}
+// Moves every saved entry of one customer to another, adds the old name as an alias, switches the old one off.
+function cusMerge_(from, into, why, user) {
+  var list = cusRows_(), A = list.filter(function (x) { return x[0] === from; })[0], B = list.filter(function (x) { return x[0] === into; })[0];
+  if (!A || !B || from === into) return { ok: false, error: "Choose two different customers." };
+  if (!why) return { ok: false, error: "Give the reason for the merge." };
+  var sh = sheet_("Data"), v = sh.getDataRange().getValues(), at = now_(), moved = 0, docs = 0;
+  for (var i = 1; i < v.length; i++) {
+    var k = String(v[i][0]); if (!k) continue;
+    var j; try { j = JSON.parse(String(v[i][2] || "{}")); } catch (e) { continue; }
+    var rows = j.rows || [], hit = rows.some(function (r) { return r && r.cu === from; }); if (!hit) continue;
+    var out = [], idx = {};
+    rows.forEach(function (r) {
+      if (r && r.cu === from) { r = JSON.parse(JSON.stringify(r)); r.cu = into; moved++; }
+      var key = [r.ic, r.ch || "", r.cu || ""].join("|");
+      if (r.ic && idx[key] !== undefined) { var t = out[idx[key]]; ["q", "rj"].forEach(function (f) { if (typeof r[f] === "number") t[f] = (t[f] || 0) + r[f]; }); if (r.why && t.why !== r.why) t.why = [t.why, r.why].filter(Boolean).join("; "); }
+      else { idx[key] = out.length; out.push(r); }
+    });
+    var d = iso_(v[i][1]), prev = sh.getRange(i + 1, 1, 1, 5).getValues()[0];
+    sheet_("History").appendRow([prev[0], d, prev[2], prev[3], at_(prev[4]), at]);
+    sh.getRange(i + 1, 3).setValue(JSON.stringify({ rows: out }));
+    writeEntries_(k, d, out, String(v[i][3] || user.nm), at_(v[i][4]) || at);
+    docs++;
+  }
+  var cs = sheet_("customer_master"), cv = cs.getDataRange().getValues();
+  for (var r2 = 1; r2 < cv.length; r2++) {
+    var cd = String(cv[r2][0]).trim();
+    if (cd === from) { cs.getRange(r2 + 1, 4).setValue("N"); cs.getRange(r2 + 1, 11).setValue(into); }
+    if (cd === into) { var al = String(cv[r2][9] || "") ? String(cv[r2][9]).split("|") : []; [A[1]].concat(A[9] ? A[9].split("|") : []).forEach(function (n) { if (al.indexOf(n) < 0) al.push(n); }); cs.getRange(r2 + 1, 10).setValue(al.join("|")); }
+  }
+  var as = sheet_("Audit");
+  as.getRange(as.getLastRow() + 1, 1, 2, 9).setValues([[at, user.nm, "Customer", "", from, "merged into", A[1], into + " " + B[1], why], [at, user.nm, "Customer", "", into, "merged in", "", from + " " + A[1] + " (" + moved + " lines, " + docs + " forms)", why]]);
+  log_(user.nm, "Customers merged", "", "", A[1] + " (" + from + ") → " + B[1] + " (" + into + "): " + moved + " lines in " + docs + " forms · " + why);
+  return { ok: true, moved: moved, docs: docs };
+}
 function normName_(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
 
 // v20: products, livestock species and service customers are added and edited in the app. Codes never change, so
@@ -963,30 +1062,54 @@ function master_(q, user) {
         if (q.on === true || q.on === false) im.getRange(j + 1, 9).setValue(q.on ? "Y" : "N");
       }
       log_(user.nm, st2 === "LA" ? "Species changed" : "Product changed", "", "", mine[0][3] + (nm && nm !== mine[0][3] ? " \u2192 " + nm : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
-    } else if (q.a === "masterCustomer") {             // add or edit a service customer
-      if (!can(["lv", "am", "order", "prod", "stock"])) return { ok: false, error: "Only the data entry team or the admin can change customers." };
-      var cs = sheet_("customer_master"), list = cusRows_(), c = String(q.c || "").trim(), ph = String(q.ph || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
-      var cp = String(q.cp || "").trim().slice(0, 60), em = String(q.em || "").trim().slice(0, 80), ad = String(q.ad || "").trim().slice(0, 120), nt = String(q.nt || "").trim().slice(0, 200);
-      if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return { ok: false, error: "The email address is not valid." };
-      if (ph && ph.replace(/\D/g, "").length < 9) return { ok: false, error: "The phone number is too short." };
-      if (nm.length < 2 || nm.length > 50) return { ok: false, error: "Type the customer name (2 to 50 letters)." };
-      var same = list.filter(function (x) { return x[0] !== c && normName_(x[1]) === normName_(nm); })[0];
-      if (same) return { ok: false, error: "\u201c" + same[1] + "\u201d is already a customer" + (same[3] === "N" ? " (switched off; the admin can switch it on)." : ".") };
-      if (!c) {
-        var n = list.reduce(function (m, x) { var k = Number(String(x[0]).replace(/\D/g, "")); return Math.max(m, k || 0); }, 0) + 1;
-        c = "CUS-" + ("00" + n).slice(-3);
-        cs.getRange(cs.getLastRow() + 1, 1, 1, 8).setValues([[c, nm.toUpperCase(), ph, "Y", cp, em, ad, nt]]);
-        log_(user.nm, "Customer added", "", "", nm.toUpperCase() + " (" + c + ")");
-      } else {
-        var cv = cs.getDataRange().getValues(), row = 0, old;
-        for (var k = 1; k < cv.length; k++) if (String(cv[k][0]).trim() === c) { row = k + 1; old = cv[k]; }
-        if (!row) return { ok: false, error: "Customer not found." };
-        if ((q.on === true || q.on === false) && !user.admin) return { ok: false, error: "Only the admin can switch a customer off or on." };
-        cs.getRange(row, 2, 1, 2).setValues([[nm.toUpperCase(), ph]]);
-        cs.getRange(row, 5, 1, 4).setValues([[cp, em, ad, nt]]);
-        if (q.on === true || q.on === false) cs.getRange(row, 4).setValue(q.on ? "Y" : "N");
-        log_(user.nm, "Customer changed", "", "", String(old[1]) + (String(old[1]) !== nm.toUpperCase() ? " \u2192 " + nm.toUpperCase() : "") + (ph !== String(old[2] || "") ? ", phone " + (ph || "removed") : "") + (q.on === false ? " (switched off)" : q.on === true ? " (switched on)" : ""));
+    } else if (q.a === "masterCustomer") {             // add a customer (data entry team or admin); edit an existing one (admin only)
+      var cc = String(q.c || "").trim();
+      if (cc && !user.admin) return { ok: false, error: "Only the admin can change a customer. Send a change request instead." };
+      if (!cc && !can(["lv", "am", "order", "prod", "stock"])) return { ok: false, error: "Only the data entry team or the admin can add customers." };
+      var res = cusSave_(q, user);
+      if (!res.ok) return res;
+    } else if (q.a === "masterCustomerBulk") {          // v21 CR2: switch several customers off or on
+      if (!user.admin) return { ok: false, error: "Only the admin can do this." };
+      var why = String(q.why || "").trim(); if (!why) return { ok: false, error: "Give the reason." };
+      var codes = (q.codes || []).map(String), on = !!q.on, cs2 = sheet_("customer_master"), cv2 = cs2.getDataRange().getValues(), at2 = now_(), aud = [];
+      for (var i2 = 1; i2 < cv2.length; i2++) {
+        var cd = String(cv2[i2][0]).trim(); if (codes.indexOf(cd) < 0) continue;
+        var was = String(cv2[i2][3]).toUpperCase() === "N" ? "N" : "Y"; if (was === (on ? "Y" : "N")) continue;
+        if (on && String(cv2[i2][10] || "")) continue;                 // merged-away customers stay off
+        cs2.getRange(i2 + 1, 4).setValue(on ? "Y" : "N");
+        aud.push([at2, user.nm, "Customer", "", cd, "active", was, on ? "Y" : "N", why]);
       }
+      if (aud.length) { var as2 = sheet_("Audit"); as2.getRange(as2.getLastRow() + 1, 1, aud.length, 9).setValues(aud); }
+      log_(user.nm, on ? "Customers switched on" : "Customers switched off", "", "", aud.map(function (x) { return x[4]; }).join(", ") + " · " + why);
+    } else if (q.a === "masterCustomerMerge") {         // v21 CR2: merge a duplicate into the customer that stays
+      if (!user.admin) return { ok: false, error: "Only the admin can do this." };
+      var mr = cusMerge_(String(q.from || ""), String(q.into || ""), String(q.why || "").trim(), user);
+      if (!mr.ok) return mr;
+      stdMasters_(); return { ok: true, moved: mr.moved, docs: mr.docs, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+    } else if (q.a === "masterCustomerRequest") {       // v21 CR2: anyone else asks the admin for a change
+      var rc = String(q.c || "").trim(), rwhy = String(q.why || "").trim();
+      if (!cusRows_().some(function (x) { return x[0] === rc; })) return { ok: false, error: "Customer not found." };
+      if (!rwhy) return { ok: false, error: "Say what should change and why." };
+      var ch = {}; ["nm", "cp", "ph", "em", "ad", "rg", "nt", "on"].forEach(function (f) { if (q[f] != null) ch[f] = q[f]; });
+      sheet_("Requests").appendRow(["R" + Date.now(), now_(), user.nm, "Customer", rc, JSON.stringify(ch), rwhy.slice(0, 300), "open", "", "", ""]);
+      log_(user.nm, "Customer change requested", "", "", rc + " · " + rwhy);
+      return { ok: true, requested: true, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+    } else if (q.a === "masterRequestDecide") {         // admin approves (applies) or rejects a request
+      if (!user.admin) return { ok: false, error: "Only the admin can do this." };
+      var rs = sheet_("Requests"), rv = rs.getDataRange().getValues(), rrow = 0;
+      for (var i3 = 1; i3 < rv.length; i3++) if (String(rv[i3][0]) === String(q.id) && String(rv[i3][7]) === "open") rrow = i3 + 1;
+      if (!rrow) return { ok: false, error: "This request is already decided." };
+      var rq = rs.getRange(rrow, 1, 1, 11).getValues()[0];
+      if (q.ok) {
+        var body = JSON.parse(String(rq[5] || "{}")); body.c = String(rq[4]); body.why = "Request from " + rq[2] + ": " + rq[6]; body.force = !!q.force;
+        var ar = cusSave_(body, user); if (!ar.ok) return ar;
+      }
+      rs.getRange(rrow, 8, 1, 4).setValues([[q.ok ? "approved" : "rejected", user.nm, now_(), String(q.note || "")]]);
+      log_(user.nm, q.ok ? "Request approved" : "Request rejected", "", "", rq[4] + " from " + rq[2]);
+    } else if (q.a === "masterCustomerHistory") {
+      var hc = String(q.c || "");
+      return { ok: true, hist: sheet_("Audit").getDataRange().getValues().slice(1).filter(function (r) { return String(r[2]) === "Customer" && String(r[4]) === hc; })
+        .map(function (r) { return [at_(r[0]), String(r[1]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }).reverse() };
     } else return { ok: false, error: "Unknown request." };
   } finally { lock.releaseLock(); }
   stdMasters_();
@@ -1365,6 +1488,7 @@ function admin_(q, user) {
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
       apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
   }

@@ -59,6 +59,40 @@ ok("admin: offal reconciles with offal_entry", !ad.dq.issues.some(x => x.k === "
 r = call({ a: "trainDone", id: "offal" }, "robel");
 ok("training lesson recorded", r.ok && r.trained && r.trained.offal);
 ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).offal);
+// Part A (Correction Release 2): customers
+{
+  const cus = () => call({ a: "ctx" }).ctx.customers, find = n => cus().find(c => c[1] === n);
+  const yabu = find("YABU TRADING");
+  let x = call({ a: "masterCustomer", c: yabu[0], nm: "YABU TRADING PLC" });
+  ok("rename needs a reason", !x.ok && /reason/i.test(x.error), x);
+  x = call({ a: "masterCustomer", c: yabu[0], nm: "YABU TRADING PLC", cp: "Ato Yabu", ph: "0911 111111, 0922 222222", em: "yabu@example.et", rg: "Addis Ababa", why: "Registered name" });
+  ok("admin edits every field", x.ok && find("YABU TRADING PLC") && find("YABU TRADING PLC")[8] === "Addis Ababa" && find("YABU TRADING PLC")[2] === "0911 111111, 0922 222222", x);
+  ok("rename keeps the code", find("YABU TRADING PLC")[0] === yabu[0] && /YABU TRADING/.test(find("YABU TRADING PLC")[9]));
+  const au2 = st.sheets.Audit.data.filter(r => r[2] === "Customer" && r[4] === yabu[0]);
+  ok("customer audit old -> new", au2.some(r => r[5] === "name" && r[6] === "YABU TRADING" && r[7] === "YABU TRADING PLC" && r[8] === "Registered name"), au2);
+  ok("history action", call({ a: "masterCustomerHistory", c: yabu[0] }).hist.length >= 2);
+  x = call({ a: "masterCustomer", c: yabu[0], nm: "yabu trading plc", cp: "Robel" }, "robel");
+  ok("non-admin cannot edit", !x.ok);
+  x = call({ a: "masterCustomerRequest", c: yabu[0], cp: "Ato Kebede", why: "New contact person" }, "robel");
+  ok("non-admin can request a change", x.ok);
+  const reqs = call({ a: "admin" }).requests; ok("admin sees the request", reqs.length === 1, reqs);
+  x = call({ a: "masterRequestDecide", id: reqs[0][0], ok: true }); ok("approve applies it", x.ok && find("YABU TRADING PLC")[4] === "Ato Kebede", x);
+  x = call({ a: "masterCustomer", nm: "BBM TRADING" }); ok("exact duplicate blocked", !x.ok);
+  x = call({ a: "masterCustomer", nm: "New Shop", ph: "0911111111" }); ok("duplicate phone blocked", !x.ok && /phone/i.test(x.error), x);
+  x = call({ a: "masterCustomer", nm: "BBM TRADNG" }); ok("near duplicate warns", !x.ok && x.near, x);
+  x = call({ a: "masterCustomer", nm: "BBM TRADNG", force: true }); ok("near duplicate needs a reason", !x.ok);
+  x = call({ a: "masterCustomer", nm: "BBM TRADNG", force: true, why: "Different owner" }); ok("near duplicate with reason", x.ok, x);
+  const dupc = find("BBM TRADNG")[0], bbm = find("BBM TRADING")[0];
+  call({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 118, rj: 2, why: "Lame / injured" }, { ic: "AM-OWN-CAT", q: 6 }, { ic: "AM-SRV-SHG", cu: bbm, q: 10 }, { ic: "AM-SRV-SHG", cu: dupc, q: 5 }] });
+  x = call({ a: "masterCustomerMerge", from: dupc, into: bbm, why: "Same company" });
+  ok("merge", x.ok && x.moved === 1, x);
+  const am = JSON.parse(st.sheets.Data.data.find(r => r[0] === "am" && String(r[1]).startsWith(d))[2]).rows.filter(r => r.ic === "AM-SRV-SHG");
+  ok("merge moves and combines the entries", am.length === 1 && am[0].cu === bbm && am[0].q === 15, am);
+  ok("merge updates daily_entry", !st.sheets.daily_entry.data.some(r => r[3] === dupc) && st.sheets.daily_entry.data.some(r => r[3] === bbm && r[1] === "AM-SRV-SHG" && Number(r[4]) === 15));
+  ok("merged customer is off with an alias on the one that stays", find("BBM TRADNG")[3] === "N" && find("BBM TRADNG")[10] === bbm && /BBM TRADNG/.test(find("BBM TRADING")[9]));
+  x = call({ a: "masterCustomerBulk", codes: [bbm], on: false, why: "Stopped" }); ok("bulk switch off", x.ok && find("BBM TRADING")[3] === "N");
+  call({ a: "masterCustomerBulk", codes: [bbm], on: true, why: "Back" });
+}
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
