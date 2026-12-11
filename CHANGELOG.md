@@ -1,0 +1,90 @@
+# Changelog
+
+## 22.0: Correction Release 2 (11 Dec 2026)
+
+Server: paste the new `Code.gs` into Apps Script, **Run > setup** once, then **Deploy > Manage deployments > New version**.
+Setup runs the migrations below once each (guarded by Settings keys). Running it again changes nothing.
+
+### A. Customers: admin editing with a review queue (21.6)
+- **Who can edit.** Only the Admin edits an existing service customer. Everyone else opens the customer and sends a
+  **change request**, which lands in Admin > Change requests to approve or reject. Adding a new customer works as
+  before.
+- **Fields.** Every field can be edited: name, contact person, phone(s), email, address, region, notes, active.
+- **Inline checks.** Name 2 to 50 characters, a valid email, and each phone 9 to 15 digits.
+- **Duplicates.** An exact duplicate of a name, a phone (same last 9 digits) or an email is blocked. A near-duplicate
+  name needs an override with a reason.
+- **Rename.** A rename keeps the customer code, and the old name is kept as an alias, which search still finds.
+- **Reasons.** Changing the name or the active status needs a reason.
+- **Audit.** Every change is written to the Audit sheet as old → new, with who made it, when and why. The customer
+  screen shows it under **View history**.
+- **Unsaved changes.** Leaving the screen with unsaved changes asks first, and **Undo** right after a save puts the
+  old values back.
+- **Merge.** A merge moves all entries to the customer that stays. Lines of the same product are added up, the
+  daily_entry rows are rewritten, and the merged customer is switched off with a pointer and an alias.
+- **Bulk actions.** "Select several" switches customers off or on in bulk (with a reason) and exports the selected
+  ones as a CSV file.
+- **No hard delete,** as before.
+- **Schema.** `customer_master` gains `region`, `aliases` and `merged_into`, and a new `Requests` sheet is added.
+  Old rows stay valid.
+
+### B. Packing materials as separate items (21.7)
+- **Three items.** Large tailored stockinet (pcs), goat-size stockinet (pcs) and polysheet (m) are now separate
+  items in a new `pack_item_master` sheet. Each one is stored, calculated, summarised and reported on its own, and
+  they are never added together.
+- **Entry form.** There is one box per item, with a live "used of standard" result, difference, difference % and
+  status for each item. A remark is still needed when an item is more than 25% over its standard.
+- **Standards.** `pack_master` gains `stockinet_item` and `standard_version`. Version 2 counts the standard per
+  animal in the item's own pieces:
+  - Special Beef FC: 4 large
+  - Beef export: 8 large + 6.8 m polysheet
+  - Veal: 2 goat-size
+  - Shoat: 1 goat-size
+  - Version 1 counted every stockinet in goat-size pieces, so large stockinets were counted twice.
+- **Migration** (Settings `packv2`):
+  - Every saved Packing Material form is split per item, and the old version is kept in History.
+  - A line whose old goat-size count can't be split into large stockinets (an odd number) is left exactly as entered
+    and **held for review**. It is listed in Admin > Data quality and not counted until it is entered again.
+  - The old `pack_entry` sheet is kept as `pack_entry_v1`, and the new `pack_entry` has one row per day, line and
+    item, with formulas.
+- **Older apps.** A save from a phone that hasn't updated yet (old format) is still accepted and split per item. If it
+  can't be split, it is refused with a clear message.
+- **Reports.**
+  - New **Quarterly** and **Yearly** periods, and a custom range of up to a year (the server limit is now 366 days).
+  - A **Packing item** filter.
+  - A per-item packing card: tap an item to see its lines.
+  - A **compare-items** chart: each item's use as a % of its own standard per day, week or month, with one fixed
+    colour per item.
+  - Insights per item.
+  - The slaughter-day card shows each item.
+  - The "Stockinet" KPI, which used to add two different items, is gone.
+- **Excel.**
+  - The *Packing Material* sheet has one row per day, line and item, with the item's colour.
+  - A new *Packing by Item* summary sheet holds totals per item (SUMIFS by item code), one row per item per day, week
+    or month with a trend column, a compare-items chart and a difference % chart.
+  - Any total is per item only. The Excel follows the report filters.
+- **Guard.** An automatic test fails the build if any code adds packing items together.
+
+### C. Clean look (22.0), presentation only
+- **New default look.** Surfaces #FBFBF9 / #0E0F0D, text #111311 / #F2F2EE, secondary text at 70% and 55%.
+  Olive and slate are primary, tan is secondary and rust is for alerts.
+- **Style.** Hairlines instead of shadows, no gradients and one font. The type scale is 34/28/22/17/17/15/13 in rem,
+  with tabular numbers, inset grouped lists, and KPIs as a large number with a small label.
+- **Bottom bar.** It is reduced to **Today, Enter, Reports, Training, More**, and **Training** is a permanent tab.
+  Enter lists your forms. More holds Team, Carcass stock, Admin, Service customers, Theme, the Style guide and your
+  profile. Nothing was removed.
+- **Style guide.** There is an in-app **Style guide** (More > Style guide) and `docs/STYLE-GUIDE.md`, both with the
+  tokens and a WCAG AA contrast table.
+- **Accessibility checks.** Checked at 200% text, in dark mode and in right-to-left layout.
+- **Older looks.** LUNA Earth, LUNA Earth dark and Classic are still in More > Theme.
+- **Logos** are unchanged, and a test checks their fingerprints.
+
+### D/E. Tests and documents
+- The automatic tests grew from 63 to 152 (see `docs/TEST-REPORT.md`). They run on every upload in GitHub Actions.
+- New files: this changelog, `docs/STYLE-GUIDE.md` and `docs/TEST-REPORT.md`.
+
+## Earlier versions
+- **v21** (11 Dec 2026): offal standard version 2, the 16-customer list, the in-app APK updater, data quality and
+  audit, the LUNA Earth theme and dark mode, report filters and drill-down, and the Training Center.
+- **v20:** products and species editable in the app, role changes, the My tasks home, Excel by species, voice
+  reminders, daily closing, and lots and traceability.
+- **v19:** the Offal Yield and Packing Material forms, and the navy, white and electric-blue look.

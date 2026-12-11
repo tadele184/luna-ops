@@ -1,3 +1,20 @@
+# LUNA Ops
+
+The daily operations app of LUNA Slaughterhouse: livestock, ante mortem, reservation, production, dispatch and stock,
+offal yield and packing materials, reports and Excel, team messages and a training center.
+
+- **Web app:** `index.html` (served by GitHub Pages at https://tadele184.github.io/luna-ops/). The Android app is a thin
+  WebView around it (built by `.github/workflows/android.yml`).
+- **Server:** `Code.gs` (Google Apps Script on a Google Sheet). After a new version: paste it into Apps Script,
+  **Run > setup**, then **Deploy > New version**.
+- **Tests:** `node tests/run.js`, which also runs on every upload.
+- **What changed:** [CHANGELOG.md](CHANGELOG.md) · **Look and contrast:** [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) ·
+  **Test results:** [docs/TEST-REPORT.md](docs/TEST-REPORT.md)
+
+---
+
+*The original description of the first version (a Telegram Mini App) follows, kept for history.*
+
 # Slaughterhouse Operations Mini App
 
 A Telegram Mini App for the daily operations of a meat processing plant. It covers livestock intake, ante-mortem

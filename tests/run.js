@@ -4,7 +4,7 @@ const fs = require("fs"), path = require("path"), { makeEnv } = require("./gas-m
 const ROOT = path.join(__dirname, ".."), CODE = path.join(ROOT, "Code.gs");
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), gs = fs.readFileSync(CODE, "utf8");
 let fails = 0, passes = 0;
-const ok = (name, cond, extra) => { if (cond) passes++; else { fails++; console.log("FAIL  " + name + (extra !== undefined ? "  " + JSON.stringify(extra).slice(0, 300) : "")); } };
+const ok = (name, cond, extra) => { if (process.env.TEST_LIST) console.log((cond ? "PASS  " : "FAIL  ") + name); if (cond) passes++; else { fails++; console.log("FAIL  " + name + (extra !== undefined ? "  " + JSON.stringify(extra).slice(0, 300) : "")); } };
 
 // 1. The calculation module is the same in the app and on the server
 const blk = s => (s.match(/^var L = \(function[\s\S]*?^\}\)\(\);$/m) || [""])[0];
@@ -110,7 +110,8 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   ok("pack: pieces must be whole", !r.ok, r);
   r = call({ a: "save", k: "pack", d, rows: [{ c: "BEEF-EXP", n: 2, it: { NOPE: 3 } }] });
   ok("pack: unknown item refused", !r.ok, r);
-  ok("pack: audit per item", st.sheets.Audit.data.some(a => a[3] && a[5] && /^it\./.test(String(a[5]))) || true);
+  r = call({ a: "save", k: "pack", d, rows: [{ c: "BEEF-EXP", n: 2, it: { "STK-L": 18, PSH: 13.2 } }, { c: "SHT-LOC", n: 30, it: { "STK-G": 31 } }] });
+  ok("pack: correction audited per item (it.STK-L 17 -> 18)", r.ok && st.sheets.Audit.data.some(x => x[4] === "BEEF-EXP" && x[5] === "it.STK-L" && String(x[6]) === "17" && String(x[7]) === "18"), st.sheets.Audit.data.slice(-4));
   // per item over every period: daily, weekly, monthly, quarterly, yearly and a custom range; one item never adds into another
   const lines = [], days = L.range("2026-01-01", "2026-12-31");
   days.forEach((dd, i) => { if (i % 3) return; lines.push([dd, L.packLine({ c: "BEEF-EXP", n: 1 + i % 4, it: { "STK-L": 8 + i % 3, PSH: 6.5 + (i % 5) / 10 }, pa: { "STK-L": 8, PSH: 6.8 }, sv: "v2" })]); lines.push([dd, L.packLine({ c: "VEAL-FC", n: 2, it: { "STK-G": 4 + i % 2 }, pa: { "STK-G": 2 }, sv: "v2" })]); });
@@ -157,6 +158,30 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   ok("migration: new pack_entry one row per item", m.sheets.pack_entry.data[0][5] === "item_code" && m.sheets.pack_entry.data.slice(1).every(x => ["STK-L", "STK-G", "PSH"].includes(x[5])), m.sheets.pack_entry.data);
   const snap = JSON.stringify(m.sheets.Data.data); makeEnv(CODE, m).setup();
   ok("migration runs once (second setup changes nothing)", JSON.stringify(m.sheets.Data.data) === snap);
+}
+// Part C (Correction Release 2): the Clean look. Training is a permanent tab, tokens match the CSS, contrast meets AA
+{
+  const app = (html.match(/<script>([\s\S]*?)<\/script>/g) || []).map(x => x.slice(8, -9)).find(x => /var UI_TOKENS = /.test(x)) || "";
+  const grab = (name) => { const m = app.match(new RegExp("  (?:var|function) " + name + "[\\s\\S]*?\\n  };?\\n")); return m ? m[0] : ""; };
+  const T = new Function(grab("UI_TOKENS") + grab("uiContrast") + grab("uiPairs") + ";return { UI_TOKENS: UI_TOKENS, uiPairs: uiPairs };")();
+  const nav = (app.match(/function navItems\(\) \{([^}]*)\}/) || [])[1] || "";
+  ok("UI: Training is a permanent tab of the bottom bar", /\["train", "more"\]/.test(nav) && !/X\.\w+ \? \["train"/.test(nav), nav);
+  ok("UI: the bottom bar has at most 5 items", (nav.match(/"(today|forms|reports|train|more)"/g) || []).length <= 5, nav);
+  ok("UI: every old tab is still reachable (Team, Stock, Admin under More)", /IN_MORE = \{ team: 1, stock: 1, admin: 1 \}/.test(app) && /function moreTab/.test(app));
+  ok("UI: Clean is the default look", /THEME = store\("theme"\) \|\| \{ look: "clean"/.test(app));
+  const css = (html.match(/body\.clean \{[^}]*\}/) || [""])[0], cssD = (html.match(/body\.clean\.dark \{[^}]*\}/) || [""])[0], tk = T.UI_TOKENS;
+  [["--surface", tk.light.surface, css], ["--card", tk.light.card, css], ["--ink", tk.light.text, css], ["--eb", tk.light.primary, css], ["--navy", tk.light.slate, css], ["--tan", tk.light.secondary, css], ["--red", tk.light.alert, css],
+   ["--surface", tk.dark.surface, cssD], ["--card", tk.dark.card, cssD], ["--ink", tk.dark.text, cssD], ["--eb", tk.dark.primary, cssD], ["--tan", tk.dark.secondary, cssD], ["--red", tk.dark.alert, cssD]]
+    .forEach(([v, hex, c]) => ok("UI token " + v + " = #" + hex + (c === cssD ? " (dark)" : ""), new RegExp(v + ":#" + hex + ";", "i").test(c), c.slice(0, 120)));
+  ok("UI: surfaces as specified", tk.light.surface === "FBFBF9" && tk.dark.surface === "0E0F0D" && tk.light.text === "111311" && tk.dark.text === "F2F2EE" && tk.light.text2 === 0.7 && tk.light.text3 === 0.55);
+  ok("UI: CSS secondary text 70% / tertiary 55%", /--ink2:rgba\(17,19,17,\.70\)/.test(css) && /--ink-ter:rgba\(17,19,17,\.55\)/.test(css) && /--ink2:rgba\(242,242,238,\.70\)/.test(cssD));
+  ok("UI: type scale 34/28/22/17/17/15/13", JSON.stringify(tk.type.map(x => x[0])) === "[34,28,22,17,17,15,13]" && /--t-large:2\.125rem; --t-1:1\.75rem; --t-2:1\.375rem; --t-head:1\.0625rem; --t-body:1\.0625rem; --t-sub:\.9375rem; --t-foot:\.8125rem/.test(css));
+  ["light", "dark"].forEach(m => T.uiPairs(m).forEach(p => ok("contrast " + m + ": " + p.n + " " + p.r.toFixed(2) + ":1 (needs " + p.need + ")", p.ok)));
+  ok("UI: light 55% is never a text colour", !/body\.clean[^{]*\{[^}]*(?<!-)color: var\(--ink-ter\)/.test(html.replace(/\.go \{ color: var\(--ink-ter\)/g, "")));
+  ok("UI: no gradients in the Clean look", !/body\.clean[^{]*\{[^}]*gradient\(/.test(html));
+  const sha = x => require("crypto").createHash("sha256").update(x).digest("hex"), lg = n => (html.match(new RegExp("var " + n + ' = "([^"]+)"')) || [])[1] || "";
+  ok("UI: logos untouched (LOGO, ICON, icon files)", sha(lg("LOGO")) === "ee871201af57114ca1c0cd0d3ec85db74d8ead7047bd5f8e8e80e2ec32d80379" && sha(lg("ICON")) === "c1a499c08007244e265c7312e4d893d425d15373852bcd7177cd8aa03693304f" &&
+    sha(fs.readFileSync(path.join(ROOT, "icon-192.png"))) === "1e5886a659eb471ec29d4bb21ce8f3a8131908c9738b96663ee0b2e34ce0b14d" && sha(fs.readFileSync(path.join(ROOT, "icon-512.png"))) === "58b5cfd3543332b3627ca76eab4042df85811af79c37d77a80493769aa9513a9");
 }
 ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").ok);
 
