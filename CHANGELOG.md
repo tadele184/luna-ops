@@ -1,5 +1,8 @@
 # Changelog
 
+## 22.3.1: fix (11 Dec 2026)
+- Fixed "name is not a function" in the daily briefing when someone had not sent a form.
+
 ## 22.3: Dr. Robel's daily management note (11 Dec 2026)
 - **Daily management note** (Today and More, for Dr. Robel; Settings `mnoteUsers`, the Admin can also write):
   per customer (Export or Local/FC), pieces and kg per product, "of which export kg" for a split like Luna's,

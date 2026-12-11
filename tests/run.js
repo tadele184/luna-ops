@@ -311,6 +311,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("brief: admin changes who sees it", ch.ok && call({ a: "ctx" }, "robel").ctx.brief === true && call({ a: "ctx" }, "henok").ctx.brief === false);
   call({ a: "adminBriefUsers", users: "tadele, henok" });
   ok("brief: back to Tadele and Dr. Henok", call({ a: "ctx" }, "henok").ctx.brief === true && call({ a: "ctx" }, "robel").ctx.brief === false);
+  ok("brief: no call to a helper that does not exist in the app (bug 22.3: name is not a function)", !/[^.\w]name\(/.test((html.match(/function briefBuild\(j\) \{[\s\S]*?\n  \}\n/) || [""])[0]) && /function briefBuild/.test(html));
   ok("brief: the app shows it only to people the server allows (or Tadele / Dr. Henok while the server is older)", /if \(!canBrief\(\)\) return "";/.test(html) && /canBrief\(\) \? row\("briefd"/.test(html) && /X\.brief \|\| \(oldSrv\(\) && X\.xl && BRIEF_OLD\.indexOf/.test(html) && /var BRIEF_OLD = \["tadele", "henok"\];/.test(html));
 }
 
