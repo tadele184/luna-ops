@@ -1,5 +1,8 @@
 # Changelog
 
+## 22.3.2: round seal (11 Dec 2026)
+- The small logo now has "LUNA EXPORT SLAUGHTERHOUSE PLC" around it in a circle (sign-in screen and the Today header), light and dark. The logo itself is unchanged.
+
 ## 22.3.1: fix (11 Dec 2026)
 - Fixed "name is not a function" in the daily briefing when someone had not sent a form.
 
