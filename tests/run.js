@@ -223,7 +223,16 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("note: overall 8196.4 kg gross, 17.2 deducted, 8179.2 net (local not counted twice)", c.gross.kg === 8196.4 && c.ded.kg === 17.2 && c.net.kg === 8179.2, [c.gross, c.ded, c.net]);
   ok("note: Luna export / FC split", /1500\.0 kg export, 428\.1 kg FC/.test(L.mnoteText("2026-12-10", L.mnoteClean(N).note)));
   const NC = L.mnoteClean(Object.assign({}, N, { ch: ["Chiller 2 down for 3 hours", "", "Late truck from Fortune"] })).note;
-  ok("note: daily challenges kept as a list (blank lines dropped) and shown", NC.ch.length === 2 && /Challenges:\n  1\. Chiller 2 down for 3 hours\n  2\. Late truck from Fortune/.test(L.mnoteText(d, NC)));
+  ok("note: daily challenges kept as a list (blank lines dropped) and shown", NC.ch.length === 2 && /Challenges:\n1\. Chiller 2 down for 3 hours\n2\. Late truck from Fortune/.test(L.mnoteText(d, NC)));
+  {  // 22.6: Tadele's own layout, lots, local deducted, mixed-species net, FC block
+    const T6 = L.mnoteClean({ secs: [{ cu: "Homeside", t: "EXP", rows: [{ p: "GOAT", pcs: 233, kg: 1733.7 }] }, { cu: "Homeside", t: "EXP", rows: [{ p: "GOAT", pcs: 273, kg: 2564.2 }, { p: "LGOT", pcs: 2, kg: 12.4 }] },
+      { cu: "BBM", t: "EXP", rows: [{ p: "GOAT", pcs: 172, kg: 1567.2 }, { p: "LGOT", pcs: 5, kg: 60 }] }, { cu: "Fortune", t: "EXP", rows: [{ p: "GOAT", pcs: 365, kg: 3375 }, { p: "LGOT", pcs: 6, kg: 68.4 }, { p: "MUTN", pcs: 30, kg: 307.6 }] },
+      { cu: "FC", t: "FC", rows: [{ p: "MUTN", pcs: 35, kg: 267 }, { p: "VEAL", pcs: 10, kg: 447.9 }, { p: "BEEF", pcs: 1, kg: 198.9 }] }], ch: ["Chiller 2 down"] }).note;
+    const tx = L.mnoteText("2026-12-11", T6);
+    ok("note: reads like the plant's message (date, lots 1.1/1.2, local, Net, FC, challenges)", tx === ["11/12/26", "Export:", "", "1. Homeside:", "1.1 233 pcs Goat 1733.7 kg", "1.2 273 pcs Goat 2564.2 kg", "    2 pcs local 12.4 kg", "    Net: 271 pcs 2551.8 kg",
+      "", "2. BBM", "    172 pcs Goat 1567.2 kg", "    5 pcs local 60.0 kg", "    Net: 167 pcs 1507.2 kg", "", "3. Fortune", "    365 pcs Goat 3375.0 kg", "    6 pcs local 68.4 kg", "    30 pcs Mutton 307.6 kg", "    Net: 389 pcs (Goat and Mutton) 3614.2 kg",
+      "", "FC", "    Mutton 35 pcs 267.0 kg", "    Veal 10 pcs 447.9 kg", "    Beef 1 pcs 198.9 kg", "", "Challenges:", "1. Chiller 2 down"].join("\n"), tx);
+  }
   ok("note: challenges alone can be saved", !L.mnoteClean({ secs: [], ch: ["Power cut"] }).err);
   ok("note: export kg cannot exceed the kg", !!L.mnoteClean({ secs: [{ cu: "Luna", t: "EXP", rows: [{ p: "GOAT", pcs: 1, kg: 10, xk: 11 }] }] }).err);
   ok("note: Dr. Robel saves (with challenges)", call({ a: "mnoteSave", d, note: Object.assign({}, N, { ch: ["Chiller 2 down for 3 hours"] }) }, "robel").ok && /Chiller 2/.test(JSON.stringify(call({ a: "brief", w: "day", d }, "tadele").mnotes)));

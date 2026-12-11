@@ -252,20 +252,42 @@ var L = (function () {
     MN_SPECIES.forEach(function (x) { sp[x].kg = r2(sp[x].kg); });
     return { secs: secs, sp: sp, gross: { pcs: T.pcs, kg: r2(T.kg) }, ded: { pcs: T.dpcs, kg: r2(T.dkg) }, net: { pcs: T.pcs - T.dpcs, kg: r2(T.kg - T.dkg) } };
   }
+  // 22.6: the note reads exactly like the plant's own message (Tadele, 11 Dec 2026):
+  //   11/12/26 / Export: / 1. Homeside: / 1.1 233 pcs Goat 1733.7 kg / 1.2 273 pcs Goat ... / 2 pcs local 12.4 kg /
+  //   Net: 271 pcs 2551.8 kg / ... / FC / Mutton 35 pcs 267.0 kg / ... / Challenges: 1. ...
+  // Lots of one customer are its sections in a row with the same name. Net is shown when something is deducted or
+  // species are mixed. Older notes (export kg split, remarks, named FC customers) still read correctly.
   function mnoteText(d, note, by) {
-    var c = mnoteCalc(note), f = function (x) { return (Math.round(x * 10) / 10).toFixed(1); }, o = [dShort(d) + (by ? " · " + by : "")];
-    ["EXP", "FC"].forEach(function (t) {
-      var list = c.secs.filter(function (s) { return s.t === t; }); if (!list.length) return;
-      o.push("", t === "EXP" ? "Export:" : "Local / FC:");
-      list.forEach(function (s) {
-        o.push(s.cu + ":");
-        s.rows.forEach(function (r) { o.push((r.ded ? "  less " : "  ") + r.pcs + " pcs " + mnProd(r.p)[1] + " " + f(r.kg) + " kg" + (r.xk != null ? " (" + f(r.xk) + " kg export, " + f(r.kg - r.xk) + " kg FC)" : "")); });
-        if (s.d.pcs || s.d.kg) o.push("  Net: " + s.net.pcs + " pcs " + f(s.net.kg) + " kg");
+    var c = mnoteCalc(note), f = function (x) { return (Math.round(x * 10) / 10).toFixed(1); };
+    var dd = String(d || ""), o = [dd.length === 10 ? dd.slice(8, 10) + "/" + dd.slice(5, 7) + "/" + dd.slice(2, 4) : dd];
+    var nm = function (r) { return r.p === "LGOT" ? "local" : r.p === "REJ" ? "reject" : mnProd(r.p)[1]; };
+    var xk = function (r) { return r.xk != null ? " (" + f(r.xk) + " kg export, " + f(r.kg - r.xk) + " kg FC)" : ""; };
+    var net = function (s, ind) {
+      var sps = []; s.rows.forEach(function (r) { var sp = mnProd(r.p)[2]; if (!r.ded && sp && sps.indexOf(sp) < 0) sps.push(sp); });
+      if (s.d.pcs || s.d.kg || sps.length > 1) o.push(ind + "Net: " + s.net.pcs + " pcs" + (sps.length > 1 ? " (" + sps.join(" and ") + ")" : "") + " " + f(s.net.kg) + " kg");
+    };
+    var exp = c.secs.filter(function (s) { return s.t === "EXP"; }), fc = c.secs.filter(function (s) { return s.t !== "EXP"; });
+    if (exp.length) {
+      o.push("Export:");
+      var groups = []; exp.forEach(function (s) { var g = groups[groups.length - 1]; if (g && g.cu === s.cu) g.lots.push(s); else groups.push({ cu: s.cu, lots: [s] }); });
+      groups.forEach(function (g, gi) {
+        o.push("", (gi + 1) + ". " + g.cu + (g.lots.length > 1 ? ":" : ""));
+        g.lots.forEach(function (s, li) {
+          s.rows.forEach(function (r, ri) { o.push((g.lots.length > 1 && ri === 0 ? (gi + 1) + "." + (li + 1) + " " : "    ") + r.pcs + " pcs " + nm(r) + " " + f(r.kg) + " kg" + xk(r)); });
+          net(s, "    ");
+        });
       });
-    });
-    o.push("", "Total by pcs (net):"); MN_SPECIES.forEach(function (x) { if (c.sp[x].pcs || c.sp[x].kg) o.push("  " + x + ": " + c.sp[x].pcs + " pcs " + f(c.sp[x].kg) + " kg"); });
-    o.push("", "Overall weight: " + f(c.gross.kg) + " kg" + (c.ded.kg ? " gross, less " + f(c.ded.kg) + " kg local/reject = " + f(c.net.kg) + " kg net" : ""));
-    if (note && note.ch && note.ch.length) { o.push("", "Challenges:"); note.ch.forEach(function (x, i) { o.push("  " + (i + 1) + ". " + x); }); }
+    }
+    if (fc.length) {
+      o.push("", "FC");
+      fc.forEach(function (s) {
+        var named = s.cu && !/^(fc|fresh corner)$/i.test(s.cu) && fc.length > 1;
+        if (named) o.push("  " + s.cu + ":");
+        s.rows.forEach(function (r) { o.push("    " + (r.ded ? r.pcs + " pcs " + nm(r) + " " + f(r.kg) + " kg" : nm(r) + " " + r.pcs + " pcs " + f(r.kg) + " kg") + xk(r)); });
+        if (s.d.pcs || s.d.kg) net(s, "    ");
+      });
+    }
+    if (note && note.ch && note.ch.length) { o.push("", "Challenges:"); note.ch.forEach(function (x, i) { o.push((i + 1) + ". " + x); }); }
     if (note && note.rm) o.push("", note.rm);
     return o.join("\n");
   }
@@ -862,7 +884,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.5";
+var VERSION = "22.6";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],

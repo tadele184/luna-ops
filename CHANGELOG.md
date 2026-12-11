@@ -1,5 +1,12 @@
 # Changelog
 
+## 22.6: Dr. Robel's note in the plant's own layout (11 Dec 2026)
+- The note now reads exactly like the message the plant sends: the date (11/12/26), **Export** with numbered
+  customers, lots 1.1 / 1.2 when a customer has more than one, "2 pcs local 12.4 kg" deducted and an automatic
+  **Net** (with "(Goat and Mutton)" when species are mixed), then **FC** (Mutton, Veal, Beef lines), then **Challenges**.
+- Entry is simpler: Export customers with Lot and Line buttons, one FC block, challenges. The export-kg split, the
+  remarks box and the overall totals are gone from the note (older notes that have them still read correctly).
+
 ## 22.5: Dr. Robel's note on every server, briefings as a management meeting (11 Dec 2026)
 - **Cause found:** the management note needs a server on 22.3 or newer, and the live server is older, so the app
   hid the note from Dr. Robel. Now the note works on the current server: on save it is sent as private messages to
