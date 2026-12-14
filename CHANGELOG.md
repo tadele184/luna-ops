@@ -1,5 +1,15 @@
 # Changelog
 
+## 26.0: remarks, liver performance, the daily management briefing, notifications, corrective actions (14 Dec 2026)
+- Every data form has an optional Remarks box. Who wrote it and when are saved; an edit keeps the old text in History and the Audit sheet.
+- Production has an optional Production Manager Remarks box, shown first to management on Today, in the briefing and in Excel.
+- Post Mortem: liver inspection per species (goat, sheep, calf, bull): approved, partly trimmed, rejected, the reasons and observations. Inspected = approved + rejected. Rates come from the counts only, no standard. Livers are checked against the heads slaughtered.
+- Reports: a Liver performance screen (rates per species, change against the days before, top reasons, day by day) and flags for an unusual rise in rejections.
+- Exceptions and corrective actions: management records a problem, the responsible person, the action and a target date; the responsible person updates it; only management closes it. Every change is in the Audit sheet. Overdue actions are marked.
+- The Daily Management Briefing replaces the LUNA daily summary email for managers (no financials). Tadele and Dr. Henok get it with financials. Seven sections: executive overview, species, inspection and food safety, offal, production management observations, critical observations, management attention. Continuous operation, no shifts.
+- Notifications: a bell with history, read and unread, a popup with a short sound for the person responsible (pending forms, overdue forms, actions assigned, liver flags for management), sound on or off and volume. The voice reminders stay.
+- Excel: sheets in the management order with a section column on Read me, the generation time and a validation status, and new Liver Inspection, Condemnation, Production Manager Remarks, Remarks & Exceptions and Corrective Actions sheets.
+
 ## 25.0: traceability from delivery to post mortem (14 Dec 2026)
 - Livestock: a new Deliveries received section, one line per truck, species and supplier, with supplier address, origin and truck. Each delivery gets its own lot number (R + date + number, e.g. R261210-01), never reused. Availability stays as before and old days without deliveries stay valid.
 - Blocked and logged: a species that does not match its line (own or a service customer), no truck, no supplier for own animals, zero heads, or the same truck and supplier twice. A change to a saved delivery asks for a reason and is kept in History and the Audit sheet. More received than available is flagged.

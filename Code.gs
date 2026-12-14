@@ -434,6 +434,89 @@ var L = (function () {
   }
   // Slaughtered heads, saved with Production: per lot line, in one or more batches. Never more than approved at ante
   // mortem for that day; held and rejected animals cannot be slaughtered; products need their slaughtered heads.
+  // ---------------------------------------------------------------- 26.0: liver inspection (actual results, never a standard)
+  // Per species: inspected = approved + rejected. Trimmed (partly condemned) livers are approved after trimming, so they
+  // are a part of the approved count, shown apart, and never counted again as rejected. Saved with Post Mortem (doc "liv").
+  var LIVER_SP = [["GOT", "Goat", "SHG"], ["SHP", "Sheep", "SHG"], ["CLF", "Calf", "CAT"], ["BUL", "Bull", "CAT"]];
+  var LIVER_REASONS = ["Liver fluke", "Hydatid cyst", "Abscess", "Cirrhosis / fibrosis", "Telangiectasis", "Milk spots (parasites)", "Discolouration", "Contamination", "Other"];
+  function livName(c) { var x = LIVER_SP.filter(function (y) { return y[0] === c; })[0]; return x ? x[1] : c; }
+  function livGroup(c) { var x = LIVER_SP.filter(function (y) { return y[0] === c; })[0]; return x ? x[2] : ""; }
+  function cleanLiv(d, rows, getDoc) {
+    var bad = function (m) { return { err: m, warn: [] }; }, out = [], warn = [], seen = {};
+    if (!Array.isArray(rows) || rows.length > 8) return bad("The liver inspection is not valid.");
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || {}, sp = String(r.lsp || ""), nm = livName(sp), who = "Livers, " + nm;
+      if (!livGroup(sp)) return bad("Liver inspection: unknown species.");
+      if (seen[sp]) return bad(who + ": entered twice.");
+      seen[sp] = 1;
+      var ok = int_(r.ok === "" || r.ok == null ? 0 : r.ok, 0, 100000), rj = int_(r.rj === "" || r.rj == null ? 0 : r.rj, 0, 100000), tr = int_(r.tr === "" || r.tr == null ? 0 : r.tr, 0, 100000);
+      if (ok === null || rj === null || tr === null) return bad(who + ": the numbers must be whole numbers.");
+      if (tr > ok) return bad(who + ": " + tr + " trimmed but only " + ok + " approved. Trimmed livers are part of the approved ones.");
+      var x = { lsp: sp, n: ok + rj, ok: ok, tr: tr, rj: rj, rc: [], ob: txt(r.ob, 300) };
+      if (rj) {
+        var c = rcClean(Array.isArray(r.rc) ? r.rc : [], rj, LIVER_REASONS, "rejected");
+        if (c.err) return bad(who + ": " + c.err);
+        x.rc = c.rc;
+      }
+      if (!x.n && !x.ob) continue;
+      out.push(x);
+    }
+    if (getDoc) {                       // livers inspected against the heads slaughtered (Production), per species group
+      var sl = slHeads(getDoc("sl", d));
+      if (sl) ["SHG", "CAT"].forEach(function (g) {
+        var hd = 0, n = 0; Object.keys(sl).forEach(function (k) { if (k.split("|").pop() === g) hd += sl[k]; });
+        out.forEach(function (x) { if (livGroup(x.lsp) === g) n += x.n; });
+        if (n > hd) warn.push(grpName(g) + ": " + n + " livers inspected but " + hd + " heads slaughtered. Check the counts.");
+        else if (n && n < hd) warn.push(grpName(g) + ": " + n + " livers inspected of " + hd + " heads slaughtered (" + (hd - n) + " not recorded).");
+      });
+    }
+    return { rows: out, warn: warn };
+  }
+  // Liver performance of a period, from the actual counts only. Daily rates per species, reasons and their frequency,
+  // and a flag when a day's rejection rate is unusually high against that species' own last 7 days (actual, not a standard).
+  function livPerf(d1, d2, getDoc) {
+    var Z = function () { return { n: 0, ok: 0, tr: 0, rj: 0, rc: {}, days: 0 }; }, sp = {}, days = [], flags = [], hist = {};
+    LIVER_SP.forEach(function (x) { sp[x[0]] = Z(); });
+    var rate = function (o) { o.ar = o.n ? o.ok / o.n : null; o.rr = o.n ? o.rj / o.n : null; o.trr = o.n ? o.tr / o.n : null; return o; };
+    range(addDays(d1, -7), d2).forEach(function (d) {
+      var rows = getDoc("liv", d); if (!rows) return;
+      var day = { d: d, sp: {} };
+      rows.forEach(function (r) {
+        if (!sp[r.lsp]) return;
+        var o = rate({ n: r.n || 0, ok: r.ok || 0, tr: r.tr || 0, rj: r.rj || 0, rc: r.rc || [], ob: r.ob || "" });
+        (hist[r.lsp] = hist[r.lsp] || []).push([d, o]);
+        if (d < d1) return;
+        day.sp[r.lsp] = o;
+        var t = sp[r.lsp]; t.n += o.n; t.ok += o.ok; t.tr += o.tr; t.rj += o.rj; if (o.n) t.days++;
+        (r.rc || []).forEach(function (c) { t.rc[c[0]] = (t.rc[c[0]] || 0) + c[1]; });
+        if (o.n) {                         // the species' own last 7 days before this one
+          var prev = hist[r.lsp].filter(function (h) { return h[0] < d && h[0] >= addDays(d, -7) && h[1].n; }), pn = 0, pr = 0;
+          prev.forEach(function (h) { pn += h[1].n; pr += h[1].rj; });
+          var base = pn ? pr / pn : null;
+          o.base = base;
+          if (o.n >= 5 && o.rr >= 0.3 || (base !== null && prev.length >= 2 && o.n >= 5 && o.rr >= base * 1.5 && o.rr - base >= 0.05))
+            flags.push({ d: d, sp: r.lsp, nm: livName(r.lsp), rr: o.rr, base: base, n: o.n, rj: o.rj, t: livName(r.lsp) + " livers: " + Math.round(o.rr * 100) + "% rejected (" + o.rj + " of " + o.n + ")" + (base !== null ? ", against " + Math.round(base * 100) + "% in the 7 days before" : "") });
+        }
+      });
+      if (d >= d1) days.push(day);
+    });
+    Object.keys(sp).forEach(function (c) { var t = rate(sp[c]); t.list = Object.keys(t.rc).map(function (k) { return [k, t.rc[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); });
+    return { sp: sp, days: days, flags: flags };
+  }
+  // 26.0: remarks per form and day (doc "rm"): one entry per form ("fm" = the form, or "pmr" for the Production Manager),
+  // with who and when. A save changes only its own entry; the others are kept as they are.
+  function rmMerge(old, fm, text, by, at) {
+    var t = String(text == null ? "" : text).replace(/\r/g, "").replace(/[ \t]+/g, " ").trim().slice(0, 1500), out = [], had = null;
+    (old || []).forEach(function (r) { if (r.fm === fm) had = r; else out.push(r); });
+    if (had && had.t === t) return null;           // unchanged
+    if (!had && !t) return null;
+    if (t) out.push({ fm: fm, t: t, by: by, at: at });
+    out.sort(function (a, b) { return a.fm < b.fm ? -1 : 1; });
+    return out;
+  }
+  function rmOf(rows, fm) { var r = (rows || []).filter(function (x) { return x.fm === fm; })[0]; return r || null; }
+  var RM_NAME = { pmr: "Production Manager" };
+  function rmName(fm) { return RM_NAME[fm] || KINDS[fm] || fm; }
   function cleanHeads(d, rows, prodRows, getDoc) {
     var bad = function (m) { return { err: m, warn: [] }; }, out = [], at = {}, warn = [];
     if (!Array.isArray(rows) || rows.length > 100) return bad("The slaughtered heads are not valid.");
@@ -879,7 +962,7 @@ var L = (function () {
   setMasters();
   function r2(x) { return rnd(x, 2); }
   // v21 audit: what changed between two saves of a form, line by line: [[line, field, old, new], ...]
-  var KEYF = ["lot", "ic", "c", "cu", "ch", "sg", "g", "p"];     // "lot": a delivery (25.0), so two trucks of one species stay apart
+  var KEYF = ["lot", "ic", "c", "cu", "ch", "sg", "g", "p", "fm", "lsp"];     // "lot": a delivery (25.0), so two trucks of one species stay apart
   function rowKey(r) { return KEYF.filter(function (f) { return r[f] !== undefined && r[f] !== ""; }).map(function (f) { return r[f]; }).join(" / ") || "line"; }
   function diffRows(a, b) {
     var A = {}, B = {}, out = [], keys = [];
@@ -1345,10 +1428,11 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, MD_SP: MD_SP, mdPName: mdPName, mdProducts: mdProducts, mdCustomers: mdCustomers, mdOffal: mdOffal, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
+    LIVER_SP: LIVER_SP, LIVER_REASONS: LIVER_REASONS, livName: livName, livGroup: livGroup, cleanLiv: cleanLiv, livPerf: livPerf, rmMerge: rmMerge, rmOf: rmOf, rmName: rmName,
     outKeys: outKeys, outLabel: outLabel, prodName: prodName, prodUnit: prodUnit, cleanStock: cleanStock, normStock: normStock, pair: pair, units: units, add2: add2, prodByProduct: prodByProduct, useOf: useOf, stockLine: stockLine, ledger: ledger
   };
 })();
@@ -1371,7 +1455,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "25.0";
+var VERSION = "26.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1394,9 +1478,10 @@ var HEAD = {
   Messages: ["Id", "At", "From", "To", "Kind", "Text", "File", "Mime", "Topic", "Reply to", "Heard by", "Done by", "Seconds"],
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
   Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"],
-  MgmtNotes: ["Date", "By", "At", "Note (do not edit)", "Text"]
+  MgmtNotes: ["Date", "By", "At", "Note (do not edit)", "Text"],
+  Actions: ["Id", "Created at", "Created by", "Date", "Problem", "Responsible (username)", "Responsible", "Corrective action", "Target date", "Status", "Resolution", "Updated at", "Updated by", "Source"]
 };
-var TEXT_COLS = { MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2035,6 +2120,7 @@ function doPost(e) {
     if (q.a === "trainDone") return json_(trainDone_(q, user));
     if (q.a === "brief") return json_(brief_(q, user));
     if (/^mnote/.test(q.a)) return json_(mnote_(q, user));
+    if (/^ca[A-Z]/.test(q.a)) return json_(ca_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
@@ -2106,14 +2192,17 @@ function pin_(q, user) {
 }
 
 // ---------------------------------------------------------------- data
+// 26.0: documents saved together with a form, each with History and Audit like any entry
+var SIDE_ = { sl: "Slaughtered heads", rcv: "Deliveries", rm: "Remarks", liv: "Liver inspection" };
 function loadData_() {
   var v = sheet_("Data").getDataRange().getValues(), map = {};
   for (var i = 1; i < v.length; i++) {
     var k = String(v[i][0] || "").trim(), d = iso_(v[i][1]);
-    if (!(L.KINDS[k] || k === "sl" || k === "rcv") || !L.isISO(d)) continue;     // "sl": slaughtered heads (with Production); "rcv": deliveries (with Livestock)
+    if (!(L.KINDS[k] || SIDE_[k]) || !L.isISO(d)) continue;     // side documents: "sl" slaughtered heads, "rcv" deliveries, "rm" remarks, "liv" liver inspection
     var rows = null;
     try { rows = JSON.parse(v[i][2]).rows; } catch (e) { rows = null; }
-    if (!L.isNew(k === "sl" ? "am" : k === "rcv" ? "lv" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
+    if (k === "rm" || k === "liv") { if (!Array.isArray(rows)) continue; }
+    else if (!L.isNew(k === "sl" ? "am" : k === "rcv" ? "lv" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
     if (k === "stock") rows = L.normStock(rows);      // pieces and kg
     map[k + "|" + d] = { rows: rows, by: String(v[i][3] || ""), at: at_(v[i][4]), row: i + 1 };
   }
@@ -2186,13 +2275,21 @@ function save_(q, user) {
       c.warn = c.warn.concat(rv.warn);
       if (!rv.rows.length && !oldRv) rv = null;
     }
+    // 26.0: Post Mortem also carries the liver inspection per species (doc "liv"): approved, trimmed, rejected, reasons
+    var lv = null, oldLiv = map["liv|" + c.d];
+    if (k === "pm" && Array.isArray(q.liv)) {
+      lv = L.cleanLiv(c.d, q.liv, getter_(map));
+      if (lv.err) { log_(user.nm, "Blocked", "pm", c.d, lv.err); return { ok: false, error: lv.err }; }
+      c.warn = c.warn.concat(lv.warn);
+      if (!lv.rows.length && !oldLiv) lv = null;
+    }
     if (rv && oldRv && L.diffRows(oldRv.rows, rv.rows).length && !String(q.why || "").trim()) {
       if (!q.queued) return { ok: false, needWhy: true, warn: c.warn.concat(["You are changing saved deliveries. Say why; the old and new values and your reason are kept in the audit trail."]) };
       q.why = "(sent later from the phone, no reason given)";
     }
     // v21: with the "reasons" switch on, a save with warnings needs a reason (entries sent later from the outbox are kept, marked)
     var why = String(q.why || "").trim().slice(0, 300);
-    var old = map[k + "|" + c.d], amend = (old && (k === "am" || k === "prod" || k === "pm") && L.diffRows(old.rows, c.rows).length) || (hs && oldSl && L.diffRows(oldSl.rows, hs.rows).length);
+    var old = map[k + "|" + c.d], amend = (old && (k === "am" || k === "prod" || k === "pm") && L.diffRows(old.rows, c.rows).length) || (hs && oldSl && L.diffRows(oldSl.rows, hs.rows).length) || (lv && oldLiv && L.diffRows(oldLiv.rows, lv.rows).length);
     if (amend && !why) {        // Dec 2026: a correction of ante mortem, production or post mortem keeps the reason in the audit trail
       if (!q.queued) return { ok: false, needWhy: true, warn: c.warn.concat(["You are changing a saved " + L.KINDS[k] + " entry. Say why; the old and new numbers and your reason are kept in the audit trail."]) };
       why = "(sent later from the phone, no reason given)";
@@ -2211,7 +2308,17 @@ function save_(q, user) {
     var ch = audit_(user.nm, k, c.d, old ? old.rows : null, c.rows, why, c.warn, at);
     if (hs) ch += saveSide_(sh, map, "sl", c.d, hs.rows, oldSl, user, at, why);     // the slaughtered heads: same History and Audit as any entry
     if (rv) ch += saveSide_(sh, map, "rcv", c.d, rv.rows, oldRv, user, at, why);    // the deliveries
+    if (lv) ch += saveSide_(sh, map, "liv", c.d, lv.rows, oldLiv, user, at, why);    // 26.0: the liver inspection
+    // 26.0: the remarks of this form (any form), and the Production Manager's remarks (Production): who and when are kept,
+    // an edit keeps the old text in History and Audit. Remarks of other forms on the same day are not touched.
+    var oldRm = map["rm|" + c.d], rmRows = oldRm ? oldRm.rows : [], rmCh = [];
+    [[k, q.rm], ["pmr", k === "prod" ? q.pmr : undefined]].forEach(function (x) {
+      if (typeof x[1] !== "string") return;
+      var m = L.rmMerge(rmRows, x[0], x[1], user.nm, at); if (m) { rmRows = m; rmCh.push(L.rmName(x[0])); }
+    });
+    if (rmCh.length) saveSide_(sh, map, "rm", c.d, rmRows, oldRm, user, at, "");
     log_(user.nm, old ? "Corrected" : "Saved", k, c.d, (old ? ch + " change" + (ch === 1 ? "" : "s") : "") + (why ? (old ? "; " : "") + "reason: " + why : ""));
+    if (rmCh.length) log_(user.nm, "Remarks", k, c.d, rmCh.join(", ") + (oldRm ? " (edited, old text in History)" : ""));
     return { ok: true, replaced: !!old, warn: c.warn, ctx: ctx_(user, map) };
   } finally {
     lock.releaseLock();
@@ -2230,6 +2337,7 @@ function saveSide_(sh, map, k, d, rows, old, user, at, why) {
   map[k + "|" + d] = { rows: rows, by: user.nm, at: at, row: old ? old.row : sh.getLastRow() };
   if (!old) return 0;
   var out = L.diffRows(old.rows, rows).map(function (x) { return [at, user.nm, k === "sl" ? "Slaughtered heads" : "Deliveries", d, String(x[0]), String(x[1]), String(x[2]), String(x[3]), why || ""]; });
+  out.forEach(function (r) { r[2] = SIDE_[k] || k; });
   if (out.length) { var a = sheet_("Audit"); a.getRange(a.getLastRow() + 1, 1, out.length, 9).setValues(out); }
   return out.length;
 }
@@ -2244,7 +2352,7 @@ function rcvUsed_(d) {
 // channel and customer; created_at is kept for a key that already existed). Dispatch & Stock goes to stock_entry.
 function writeEntries_(k, d, rows, by, at) {
   if (k === "offal" || k === "pack") return writeOffal_(k, d, rows, by, at);
-  if (k === "pm" || k === "sl" || k === "rcv") return;       // post mortem and slaughtered heads live in Data (with History and Audit) only
+  if (k === "pm" || SIDE_[k]) return;       // post mortem and slaughtered heads live in Data (with History and Audit) only
   var stock = k === "stock", sh = sheet_(stock ? "stock_entry" : "daily_entry"), n = HEAD[stock ? "stock_entry" : "daily_entry"].length, last = sh.getLastRow();
   var all = last > 1 ? sh.getRange(2, 1, last - 1, n).getValues() : [], keep = [], created = {};
   var mine = function (r) { return iso_(r[0]) === d && (stock || String(r[1]).slice(0, 2) === L.STAGE[k]); };
@@ -2335,6 +2443,17 @@ function ctx_(user, map) {
     pre.res = {}; pre.ap = {}; pre.hl = {}; data.sl = {};
     days("prod").forEach(function (d) { pre.res[d] = get("order", d) || []; pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; pre.hl[d] = L.heldBy(get("am", d)); if (get("sl", d)) data.sl[d] = get("sl", d); });
   }
+  data.rm = {};                            // 26.0: the remarks of each open day of the user's forms
+  ks.forEach(function (k) { days(k).forEach(function (d) { if (get("rm", d)) data.rm[d] = get("rm", d); }); });
+  if (ks.indexOf("pm") >= 0) { data.liv = {}; days("pm").forEach(function (d) { if (get("liv", d)) data.liv[d] = get("liv", d); }); }
+  var mg = mgmt_(user);
+  if (mg) {                                // 26.0: management: remarks of the last 3 days (Production Manager first), liver flags of the week
+    pre.rmk = [];
+    for (var ri = 0; ri < 3; ri++) { var rd = L.addDays(t, -ri); (get("rm", rd) || []).forEach(function (r) { pre.rmk.push([rd, r.fm, r.t, r.by, r.at]); }); }
+    pre.rmk.sort(function (a, b) { return a[0] !== b[0] ? (a[0] < b[0] ? 1 : -1) : (a[1] === "pmr" ? -1 : b[1] === "pmr" ? 1 : 0); });
+    pre.lf = L.livPerf(L.addDays(t, -6), t, get).flags;
+  }
+  pre.ca = caFor_(user, mg).filter(function (a) { return a.st !== "Closed"; }).slice(0, 60);
   if (ks.indexOf("pm") >= 0) {             // post mortem: the heads slaughtered in Production, per lot line
     pre.slh = {}; pre.ap = pre.ap || {}; days("pm").forEach(function (d) { pre.slh[d] = L.slHeads(get("sl", d)); if (!(d in pre.ap)) pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; });
   }
@@ -2383,10 +2502,85 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
+}
+
+// ---------------------------------------------------------------- 26.0: corrective actions
+// Management (admin, managers, the briefing people, the MD) records a problem, the person responsible, the action and a
+// target date. The responsible person moves it on (In progress, Resolved with what was done); management closes it.
+// Every change is in the Log and in Audit (old and new value). Only active users can be made responsible.
+var CA_ST = ["Open", "In progress", "Resolved", "Closed"];
+function mgmt_(u) { return !!u && (u.admin || u.mgr || canBrief_(u) || isMd_(u)); }
+function actions_() {
+  var v = sheet_("Actions").getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    if (!v[i][0]) continue;
+    out.push({ id: String(v[i][0]), at: at_(v[i][1]), by: String(v[i][2]), d: iso_(v[i][3]), pb: String(v[i][4]), ru: String(v[i][5]), rn: String(v[i][6]), ac: String(v[i][7]),
+      tg: iso_(v[i][8]), st: String(v[i][9] || "Open"), rs: String(v[i][10]), ua: at_(v[i][11]), ub: String(v[i][12]), src: String(v[i][13]), row: i + 1 });
+  }
+  return out;
+}
+function caFor_(user, mg) {
+  var t = today_();
+  return actions_().filter(function (a) { return mg || a.ru === user.u; })
+    .map(function (a) { var o = {}; Object.keys(a).forEach(function (x) { if (x !== "row") o[x] = a[x]; }); o.late = a.st !== "Resolved" && a.st !== "Closed" && a.tg && a.tg < t ? 1 : 0; return o; })
+    .sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+}
+function caNotify_(u, text) {
+  var db = fbUrl_(); if (!db || !u) return;
+  try { fbFetch_(db, "inbox/" + pushKey_(u.u), "post", { t: "ca", text: text, at: Date.now(), pri: "high" }); } catch (e) { /* the action stays in the list */ }
+}
+function ca_(q, user) {
+  var mg = mgmt_(user), t = today_();
+  if (q.a === "caList") return { ok: true, ca: caFor_(user, mg), mg: mg, people: mg ? users_().filter(function (u) { return u.active; }).map(function (u) { return [u.u, u.nm]; }) : [] };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = sheet_("Actions"), at = now_(), us = users_(), clean = function (v, n) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n); };
+    var audit = function (id, f, o, n) { if (String(o) !== String(n)) sheet_("Audit").appendRow([at, user.nm, "Corrective action", "", id, f, String(o), String(n), ""]); };
+    if (q.a === "caAdd") {
+      if (!mg) return { ok: false, error: "Only management records corrective actions." };
+      var pb = clean(q.pb, 500), ac = clean(q.ac, 500), r = us.filter(function (u) { return u.active && u.u === String(q.ru || ""); })[0];
+      if (!pb) return { ok: false, error: "Describe the problem." };
+      if (!r) return { ok: false, error: "Choose the person responsible (an active user)." };
+      if (!ac) return { ok: false, error: "Write the corrective action." };
+      if (!L.isISO(q.tg) || q.tg < t) return { ok: false, error: "Choose a target date from today on." };
+      var d = L.isISO(q.d) ? q.d : t, pre = "CA-" + t.slice(2).replace(/-/g, "") + "-", n = 0;
+      actions_().forEach(function (a) { if (a.id.indexOf(pre) === 0) n = Math.max(n, Number(a.id.slice(pre.length)) || 0); });
+      var id = pre + ("0" + (n + 1)).slice(-2);
+      sh.appendRow([id, at, user.nm, d, pb, r.u, r.nm, ac, q.tg, "Open", "", at, user.nm, clean(q.src, 200)]);
+      audit(id, "Recorded", "", pb + " / " + r.nm + " / " + ac + " / by " + q.tg);
+      log_(user.nm, "Corrective action", "", d, id + " to " + r.nm + ": " + pb);
+      caNotify_(r, "Dear " + r.nm + ", a corrective action was assigned to you: " + ac + " (problem: " + pb + "). Target date " + q.tg + ". Thank you.");
+      return { ok: true, id: id, ca: caFor_(user, mg) };
+    }
+    if (q.a === "caUpdate") {
+      var a = actions_().filter(function (x) { return x.id === String(q.id || ""); })[0];
+      if (!a) return { ok: false, error: "This corrective action is not in the list any more." };
+      var mine = a.ru === user.u;
+      if (!mg && !mine) return { ok: false, error: "Only the person responsible or management can update this action." };
+      var nx = { st: a.st, rs: a.rs, pb: a.pb, ac: a.ac, tg: a.tg, ru: a.ru, rn: a.rn };
+      if (q.st != null) { if (CA_ST.indexOf(q.st) < 0) return { ok: false, error: "Unknown status." }; if (q.st === "Closed" && !mg) return { ok: false, error: "Management closes an action." }; nx.st = q.st; }
+      if (q.rs != null) nx.rs = clean(q.rs, 500);
+      if (nx.st === "Resolved" && !nx.rs) return { ok: false, error: "Say what was done (the resolution)." };
+      if (mg) {
+        if (q.pb != null && clean(q.pb, 500)) nx.pb = clean(q.pb, 500);
+        if (q.ac != null && clean(q.ac, 500)) nx.ac = clean(q.ac, 500);
+        if (q.tg != null) { if (!L.isISO(q.tg)) return { ok: false, error: "Choose the target date." }; nx.tg = q.tg; }
+        if (q.ru != null && q.ru !== a.ru) { var r2 = us.filter(function (u) { return u.active && u.u === String(q.ru); })[0]; if (!r2) return { ok: false, error: "Choose an active user." }; nx.ru = r2.u; nx.rn = r2.nm; }
+      }
+      var F = [["Problem", "pb", 5], ["Responsible", "rn", 7], ["Corrective action", "ac", 8], ["Target date", "tg", 9], ["Status", "st", 10], ["Resolution", "rs", 11]], n2 = 0;
+      F.forEach(function (f) { if (String(a[f[1]]) !== String(nx[f[1]])) { audit(a.id, f[0], a[f[1]], nx[f[1]]); n2++; } });
+      if (!n2) return { ok: true, ca: caFor_(user, mg) };
+      sh.getRange(a.row, 5, 1, 9).setValues([[nx.pb, nx.ru, nx.rn, nx.ac, nx.tg, nx.st, nx.rs, at, user.nm]]);
+      log_(user.nm, "Corrective action", "", a.d, a.id + ": " + nx.st + (nx.rs ? " (" + nx.rs + ")" : ""));
+      if (nx.ru !== a.ru) caNotify_(us.filter(function (u) { return u.u === nx.ru; })[0], "Dear " + nx.rn + ", a corrective action was assigned to you: " + nx.ac + ". Target date " + nx.tg + ". Thank you.");
+      return { ok: true, ca: caFor_(user, mg) };
+    }
+    return { ok: false, error: "Unknown request." };
+  } finally { lock.releaseLock(); }
 }
 
 // ---------------------------------------------------------------- data for the Excel report (built on the phone)
@@ -2394,7 +2588,7 @@ function export_(q, user) {
   if (!user.xl) return { ok: false, error: "The Excel report is not enabled for you. Ask the admin." };
   var d1 = q.d1, d2 = q.d2;
   if (!L.isISO(d1) || !L.isISO(d2) || d2 < d1 || L.diff(d2, d1) > 366) return { ok: false, error: "Choose a period of up to one year." };
-  var map = loadData_(), lo = L.addDays(d1, -1), docs = {};
+  var map = loadData_(), lo = L.addDays(d1, -7), docs = {};   // 26.0: 7 days before, for the liver baselines
   Object.keys(map).forEach(function (key) {
     var d = key.split("|")[1];
     if (d >= lo && d <= d2) docs[key] = { rows: map[key].rows, by: map[key].by, at: map[key].at };
@@ -2407,7 +2601,8 @@ function export_(q, user) {
     var own = us.filter(function (u) { return !u.admin && u.k.indexOf(k) >= 0; });
     resp[k] = (own.length ? own : us.filter(function (u) { return u.admin; })).map(function (u) { return u.nm; });
   });
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_() };
+  var ca = actions_().filter(function (a) { return (a.d >= d1 && a.d <= d2) || (a.st !== "Closed" && a.d <= d2); }).map(function (a) { delete a.row; return a; });
+  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca };
 }
 
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
@@ -2567,7 +2762,7 @@ function admin_(q, user) {
       log_(user.nm, "Email settings", "", "", mc.prov + " · " + mc.name + " · daily " + (mc.d ? "on" : "off") + ", weekly " + (mc.w ? "on" : "off") + ", monthly " + (mc.m ? "on" : "off"));
     } else if (q.a === "adminMailTest") {           // 22.7: send an MD briefing to the admin's own email, to see it
       if (!okEmail_(user.email)) return { ok: false, error: "Add your email in the Users sheet (column I) first." };
-      var sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email], canBrief_(user) && !isMd_(user));
+      var own = canBrief_(user) && !isMd_(user), sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email], own, own);   // 26.0: the daily one as received: the Daily Management Briefing
       log_(user.nm, "Email test", "", "", "sent through " + sm.via);
     } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
       var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
@@ -2594,6 +2789,8 @@ function admin_(q, user) {
       var ks = (q.kinds || []).filter(function (k) { return L.KINDS[k]; });
       if (ks.indexOf("prod") >= 0) ks.push("sl");
       if (ks.indexOf("lv") >= 0) ks.push("rcv");
+      if (ks.indexOf("pm") >= 0) ks.push("liv");
+      if (Object.keys(L.KINDS).every(function (k) { return ks.indexOf(k) >= 0; })) ks.push("rm");    // the remarks go only when every form of the days goes
       if (!ks.length || !L.isISO(q.d1) || !L.isISO(q.d2) || q.d2 < q.d1) return { ok: false, error: "Choose the forms and the dates." };
       if (q.confirm !== "ERASE") return { ok: false, error: "Type ERASE to confirm." };
       var sh = sheet_("Data"), v = sh.getDataRange().getValues(), at = now_(), gone = [];
@@ -2603,7 +2800,7 @@ function admin_(q, user) {
         sheet_("History").appendRow([k, d, v[i][2], v[i][3], at_(v[i][4]), "ERASED " + at + " by " + user.nm]);
         sh.deleteRow(i + 1);
         writeEntries_(k, d, [], "", "");
-        if (k !== "sl" && k !== "rcv") gone.push(k + " " + d);
+        if (!SIDE_[k]) gone.push(k + " " + d);
       }
       log_(user.nm, "Erased", "", q.d1 + " to " + q.d2, ks.map(function (k) { return L.KINDS[k]; }).join(", ") + ": " + gone.length + " entries");
       var r = admin_({ a: "admin" }, user); r.erased = gone.length; r.gone = gone; r.ctx = ctx_(user, loadData_());
@@ -2836,7 +3033,7 @@ function sendMail_(to, subject, html) {
 }
 // One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (the Monday to
 // Sunday week that ends the day before d, against the week before) or month (the calendar month before d's month).
-function mdMail_(w, d, own) {
+function mdMail_(w, d, own, ops, noFin) {
   var map = loadData_(), get = getter_(map);
   var c1, c2, b1, b2, f1, by, vs, nm;
   if (w === "day") { c1 = c2 = d; b1 = L.addDays(d, -7); b2 = L.addDays(d, -1); f1 = L.addDays(d, -13); by = "d"; vs = "the average day of the week before"; nm = "Daily"; }
@@ -2886,8 +3083,9 @@ function mdMail_(w, d, own) {
     (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Cattle", "kg a head, goat & sheep", "kg a head, cattle"]) + cs.map(function (c) { return td([e(c.nm), n(c.SHG.ok) + (c.SHG.pl && c.SHG.pl !== c.SHG.ok ? ' <span style="color:' + grey + '">of ' + n(c.SHG.pl) + "</span>" : ""), n(c.CAT.ok) + (c.CAT.pl && c.CAT.pl !== c.CAT.ok ? ' <span style="color:' + grey + '">of ' + n(c.CAT.pl) + "</span>" : ""), n(c.SHG.cw, 1), n(c.CAT.cw, 1)]); }).join("")) : "");
   // yield: carcass weight and rejection per species, offal item by item
   var of = L.mdOffal(cur), GC = { Excellent: "#276C32", Good: "#0076A8", Fair: "#B26A00", Poor: "#A4431F" };
-  var h3 = tbl(th(["Indicator", "Now", "Before"]) + B.unit.filter(function (u) { return u.v !== null || u.b !== null; }).map(function (u) { var f = function (v) { return v === null || v === undefined ? "-" : u.u === "%" ? (v * 100).toFixed(u.low ? 1 : 0) + "%" : (+v).toFixed(u.d || 0); }; return td([u.l + (u.u !== "%" ? " (" + u.u + ")" : ""), "<b>" + f(u.v) + "</b>", f(u.b)]); }).join("")) +
-    (of.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Offal and by-products, each item against its own standard</div>' + tbl(th(["Item", "Animals", "Standard", "Actual", "Yield"]) + of.map(function (o) { var dp = o.u === "ST" ? 0 : 1, u = o.u === "L" ? " L" : o.u === "ST" ? " pcs" : " kg"; return td([dot(o.g || "SHG").replace(col.SHG, o.g ? col[o.g] : "#9AA6B2") + e(o.nm), n(o.pcs), n(o.sk, dp) + u, n(o.kg, dp) + u, '<b style="color:' + (GC[o.st] || navy) + '">' + pt(o.y) + "</b>"]); }).join("")) : "");
+  var h3a = tbl(th(["Indicator", "Now", "Before"]) + B.unit.filter(function (u) { return u.v !== null || u.b !== null; }).map(function (u) { var f = function (v) { return v === null || v === undefined ? "-" : u.u === "%" ? (v * 100).toFixed(u.low ? 1 : 0) + "%" : (+v).toFixed(u.d || 0); }; return td([u.l + (u.u !== "%" ? " (" + u.u + ")" : ""), "<b>" + f(u.v) + "</b>", f(u.b)]); }).join(""));
+  var h3b = (of.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Offal and by-products, each item against its own standard</div>' + tbl(th(["Item", "Animals", "Standard", "Actual", "Yield"]) + of.map(function (o) { var dp = o.u === "ST" ? 0 : 1, u = o.u === "L" ? " L" : o.u === "ST" ? " pcs" : " kg"; return td([dot(o.g || "SHG").replace(col.SHG, o.g ? col[o.g] : "#9AA6B2") + e(o.nm), n(o.pcs), n(o.sk, dp) + u, n(o.kg, dp) + u, '<b style="color:' + (GC[o.st] || navy) + '">' + pt(o.y) + "</b>"]); }).join("")) : "");
+  var h3 = h3a + h3b;
   var fbT = fb && fb.tot ? fb.tot * (w === "day" ? 1 / base.op : 1) : null;
   var h4 = tbl(th(["Financials", "ETB"]) + fc.lines.slice().sort(function (a, z) { return a.g < z.g ? -1 : a.g > z.g ? 1 : z.v - a.v; }).map(function (x) { return td([L.mdPName(x.p) + (x.sg === "EXP" ? " (export)" : "") + ", " + n(x.kg) + " kg", n(x.v)]); }).join("") +
     [["Service fees, goat & sheep, " + n(fc.srvG.SHG) + " head", fc.srvV.SHG], ["Service fees, cattle, " + n(fc.srvG.CAT) + " head", fc.srvV.CAT]].map(function (r) { return td([r[0], n(r[1])]); }).join("") +
@@ -2895,6 +3093,10 @@ function mdMail_(w, d, own) {
     td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost (estimated)", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss ? "" : td(["Own livestock", "-" + n(fc.cost.live)])) +
     td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Estimated contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]));
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
+  var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
+  var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
+  if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
+    period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
   var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730">' +
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
     '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + '<br>' + e(period.toUpperCase()) + "</td></tr></table>" +
@@ -2905,17 +3107,84 @@ function mdMail_(w, d, own) {
     bar("Output, dispatch and stock by species", "against " + e(vs)) + spT + bars +
     bar("Yield and performance", "") + h3 +
     bar("Financials", "at the saved prices, ETB") + h4 +
-    bar("Key findings", "") + '<table style="width:100%;margin-top:6px">' + B.find.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>" +
+    bar("Key findings", "") + findT +
     '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div>";
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
 }
-function mdSend_(w, d, to, own) { var m = mdMail_(w, d, own); return sendMail_(to, m.subject, m.html); }
+function mdSend_(w, d, to, own, ops, noFin) { var m = mdMail_(w, d, own, ops, noFin); return sendMail_(to, m.subject, m.html); }
+// 26.0: the Daily Management Briefing, the one routine daily email (it replaces the old daily summary). Sections in the
+// order management reads them: overview, species performance, inspection and food safety (ante mortem, post mortem,
+// livers, vet observations), offal, the Production Manager's observations, critical observations, management attention.
+// Only saved figures are shown; what is not entered is shown as missing, never estimated.
+function opsMail_(d, map, get, H) {
+  var e = H.e, n = H.n, td = H.td, th = H.th, tbl = H.tbl, bar = H.bar, navy = H.navy, grey = H.grey, line = H.line;
+  var sub = function (t) { return '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">' + t + "</div>"; };
+  var p1 = function (t) { return '<p style="font:13px/1.45 Arial;color:' + grey + ';margin:6px 0">' + t + "</p>"; };
+  var pc = function (a, b) { return b ? (a / b * 100).toFixed(1) + "%" : "-"; };
+  // inspection: per lot line (species and customer apart), from ante mortem to post mortem
+  var rc = L.recon(d, d, get), am = get("am", d), pm = get("pm", d);
+  var hIns = rc.length ? tbl(th(["Line", "Inspected", "Approved", "Held", "Rejected", "Slaughtered", "PM passed", "PM condemned"]) + rc.map(function (x) {
+    return td([e(x.nm), x.ins === null ? "-" : n(x.ins), x.ap === null ? "-" : n(x.ap), x.hl ? n(x.hl) : "-", x.rj ? n(x.rj) : "-", x.sl === null ? "-" : n(x.sl), x.hasPm ? n(x.pmok) : "-", x.hasPm ? n(x.pmcc) + (x.pmpc ? " (+" + n(x.pmpc) + " part)" : "") : "-"]);
+  }).join("")) : p1("No ante mortem or post mortem entered for this day.");
+  // livers: actual counts per species, the 7 days before for comparison (no standard)
+  var lp = L.livPerf(d, d, get), lw = L.livPerf(L.addDays(d, -7), L.addDays(d, -1), get), lrows = L.LIVER_SP.filter(function (s) { return lp.sp[s[0]].n || lw.sp[s[0]].n; });
+  var hLiv = lrows.length ? tbl(th(["Livers", "Inspected", "Approved", "of which trimmed", "Rejected", "Rejected %", "7 days before"]) + lrows.map(function (s) {
+    var x = lp.sp[s[0]], b = lw.sp[s[0]], hi = x.n && x.rr >= 0.3;
+    return td([H.dot(s[2]) + s[1], x.n ? n(x.n) : "-", x.n ? n(x.ok) : "-", x.n ? n(x.tr) : "-", x.n ? n(x.rj) : "-", x.n ? '<b style="color:' + (hi ? "#A4431F" : navy) + '">' + pc(x.rj, x.n) + "</b>" : "not entered", b.n ? pc(b.rj, b.n) : "-"]);
+  }).join("")) : p1("No liver inspection entered for this day.");
+  var lr = []; L.LIVER_SP.forEach(function (s) { lp.sp[s[0]].list.forEach(function (c) { lr.push(s[1] + ": " + c[0] + " " + c[1]); }); });
+  var obs = [];
+  (am || []).forEach(function (r) { if (r.ob) obs.push(["Ante mortem, " + ((L.ITEM[r.ic] || {}).nm || r.ic), r.ob]); });
+  (get("liv", d) || []).forEach(function (r) { if (r.ob) obs.push(["Livers, " + L.livName(r.lsp), r.ob]); });
+  var rm = get("rm", d) || [];
+  rm.forEach(function (r) { if (r.fm === "am" || r.fm === "pm") obs.push([L.rmName(r.fm) + " remarks (" + r.by + ")", r.t]); });
+  var hObs = obs.length ? tbl(obs.map(function (o) { return td([e(o[0]), e(o[1])]); }).join("")) : p1("No observations recorded.");
+  // the Production Manager's remarks first, then the other remarks
+  var pmr = L.rmOf(rm, "pmr"), oth = rm.filter(function (r) { return r.fm !== "pmr" && r.fm !== "am" && r.fm !== "pm"; });
+  var hPm = (pmr ? '<p style="font:15px/1.45 Arial;margin:10px 0;padding:8px 10px;background:#f7f8fa;border-left:3px solid #0076A8">' + e(pmr.t).replace(/\n/g, "<br>") + '<br><span style="font:11px Arial;color:' + grey + '">' + e(pmr.by) + ", " + e(String(pmr.at).slice(11, 16)) + "</span></p>" : p1("The Production Manager did not add remarks for this day.")) +
+    (oth.length ? sub("Other remarks") + tbl(oth.map(function (r) { return td([e(L.rmName(r.fm)) + '<div style="font:11px Arial;color:' + grey + '">' + e(r.by) + "</div>", e(r.t)]); }).join("")) : "");
+  // critical observations: reconciliation differences, high liver rejection, forms not entered, the plan's alerts
+  var crit = [];
+  rc.forEach(function (x) { x.iss.forEach(function (i) { crit.push([i[0], x.nm + ": " + i[1]]); }); });
+  L.livPerf(d, d, get).flags.forEach(function (f) { crit.push(["r", f.t]); });
+  var us = users_().filter(function (u) { return u.active && !u.admin; });
+  ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"].forEach(function (k) {
+    if (k === "pm" && !get("sl", d)) return;
+    var dd = k === "lv" ? L.addDays(d, 1) : d; if (map[k + "|" + dd] || (k === "lv" && map["lv|" + d])) return;
+    var who = us.filter(function (u) { return u.k.indexOf(k) >= 0; }).map(function (u) { return u.nm; });
+    crit.push(["a", L.KINDS[k] + " not entered" + (who.length ? " (" + who.join(", ") + ")" : "")]);
+  });
+  L.alerts(L.plan(d, get)).forEach(function (a) { crit.push([a[0] === "r" ? "r" : "a", a[1]]); });
+  crit.sort(function (a, b) { return a[0] === b[0] ? 0 : a[0] === "r" ? -1 : 1; });
+  var hCrit = crit.length ? '<table style="width:100%;margin-top:6px">' + crit.slice(0, 25).map(function (c) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + H.lvc[c[0]] + '"></div></td><td style="font:13px/1.45 Arial;padding:3px 0">' + e(c[1]) + "</td></tr>"; }).join("") + "</table>" + (crit.length > 25 ? p1((crit.length - 25) + " more in the app.") : "") : p1("Nothing critical: every line reconciles and every form is in.");
+  // management attention: open corrective actions, the late ones first
+  var ca = actions_().filter(function (a) { return a.st !== "Closed"; }).map(function (a) { a.late = a.st !== "Resolved" && a.tg && a.tg < d; return a; })
+    .sort(function (a, b) { return a.late !== b.late ? (a.late ? -1 : 1) : a.tg < b.tg ? -1 : 1; });
+  var hCa = ca.length ? tbl(th(["Problem", "Responsible", "Corrective action", "Target", "Status"]) + ca.slice(0, 20).map(function (a) {
+    return td([e(a.pb), e(a.rn), e(a.ac), (a.late ? '<b style="color:#A4431F">' : "") + e(a.tg) + (a.late ? " late</b>" : ""), e(a.st) + (a.rs ? '<div style="font:11px Arial;color:' + grey + '">' + e(a.rs) + "</div>" : "")]);
+  }).join("")) : p1("No open corrective actions. Management records them in the app under Reports.");
+  var nR = crit.filter(function (c) { return c[0] === "r"; }).length, nLate = ca.filter(function (a) { return a.late; }).length;
+  var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730">' +
+    '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
+    '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">DAILY MANAGEMENT BRIEFING<br>' + e(H.period.toUpperCase()) + "</td></tr></table>" +
+    '<h2 style="margin:10px 0 2px;color:' + navy + '">Daily management briefing</h2><div style="font:13px Arial;color:' + grey + '">' + nR + " critical point" + (nR === 1 ? "" : "s") + ", " + ca.length + " open corrective action" + (ca.length === 1 ? "" : "s") + (nLate ? " (" + nLate + " late)" : "") + "</div>" +
+    bar("1. Executive overview", e(H.period)) + '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(H.B.head) + "</p>" + sub("Key findings") + H.findT +
+    bar("2. Species performance", "planned against actual") + H.h1 + (H.srv ? sub("Service slaughter") + H.h2 : "") + sub("Output, dispatch and stock") + H.spT + H.bars + sub("Yield") + H.h3a +
+    bar("3. Inspection and food safety", "actual results") + sub("Ante mortem to post mortem, per line") + hIns + sub("Liver inspection, per species") + hLiv + (lr.length ? p1("Rejection reasons: " + e(lr.join("; ")) + ".") : "") + sub("Veterinary observations") + hObs +
+    bar("4. Offal", "each item against its own standard") + (H.h3b || p1("No offal yield entered for this day.")) +
+    bar("5. Production management observations", "") + hPm +
+    bar("6. Critical observations", "") + hCrit +
+    bar("7. Management attention", "corrective actions") + hCa +
+    (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
+    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(H.period) + ". Continuous operation, no shifts. Species, products and offal items are never added together. Figures are the saved entries only; what is not entered is shown as missing. Veterinary and food-safety decisions stay with the veterinarians. The Excel report stays in the app.</p></div>";
+  return { subject: "LUNA daily management briefing · " + H.period, html: html, find: H.B.find };
+}
 function mails_(list) { return list.map(function (u) { return u.email; }); }
 // Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
 function mdEvening() {
   var c = mailCfg_(); if (!c.d) return; var to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
   if (to.length) mdSend_("day", today_(), to);
-  if (br.length) mdSend_("day", today_(), br, true);
+  if (br.length) mdSend_("day", today_(), br, true, true);       // 26.0: the briefing people get the Daily Management Briefing (with the financials)
 }
 function mdMorning() {
   var c = mailCfg_(), t = today_(), to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
@@ -2927,22 +3196,18 @@ function mdTriggers_() {
   if (tr.indexOf("mdEvening") < 0) ScriptApp.newTrigger("mdEvening").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
   if (tr.indexOf("mdMorning") < 0) ScriptApp.newTrigger("mdMorning").timeBased().atHour(7).everyDays(1).inTimezone(TZ).create();
 }
+// 26.0: the routine daily email at 18:00 is the Daily Management Briefing (it replaces the old "daily summary"). It goes
+// to the managers who do not already get a daily briefing that evening (the Managing Director and the briefing people
+// get theirs from mdEvening when the daily briefing is on), so nobody gets two daily emails. Without the financials.
 function dailyDigest() {
   stdMasters_();
-  var map = loadData_(), get = getter_(map), t = today_(), p = L.plan(t, get), nx = L.plan(L.addDays(t, 1), get), T = p.tot, N = nx.tot;
-  var led = L.ledger(stockDays_(map).concat([t]), get, t).bal, sk = [0, 0];
-  Object.keys(led).forEach(function (k) { sk[0] += led[k][0]; sk[1] += led[k][1]; });
-  var to = users_().filter(function (u) { return u.active && u.email && u.mgr; }).map(function (u) { return u.email; });
+  var t = today_(), c = mailCfg_(), have = {};
+  if (c.d) mdRecipients_().concat(briefRecipients_()).forEach(function (u) { have[u.email.toLowerCase()] = 1; });
+  var to = users_().filter(function (u) { return u.active && u.email && u.mgr && !have[u.email.toLowerCase()]; }).map(function (u) { return u.email; });
   if (!to.length) return;
-  var tile = function (lab, val, sub) { return '<td style="padding:12px 14px;background:#f4f5f7;border-radius:12px;border-top:3px solid #e6332a"><div style="font:700 11px Arial;color:#6e8592;text-transform:uppercase">' + lab + '</div><div style="font:800 24px Arial;color:#1c2730">' + val + '</div><div style="font:12px Arial;color:#6e8592">' + (sub || "") + "</div></td>"; };
-  var n = function (x) { return Math.round(x || 0).toLocaleString("en-US"); };
-  var al = L.alerts(p).concat(L.alerts(nx)).map(function (a) { return "<li>" + (a[0] === "r" ? "🔴 " : "🟠 ") + a[1] + "</li>"; }).join("");
-  var html = '<div style="max-width:620px;font-family:Arial"><div style="height:5px;background:linear-gradient(90deg,#e6332a 25%,#f39200 25% 50%,#3daa35 50% 75%,#0076a8 75%)"></div>' +
-    '<h2 style="margin:14px 0 2px">Slaughter day summary</h2><div style="color:#6e8592;font-size:13px">' + L.dLong(t) + '</div><table style="width:100%;border-spacing:8px;margin:10px -8px"><tr>' +
-    tile("Passed", n(T.ok), n(T.rj) + " rejected") + tile("Reserved", n(T.rk) + " kg", n(T.rp) + " pcs") + tile("Produced", n(T.ak) + " kg", n(T.ap) + " pcs") + "</tr><tr>" +
-    tile("Stock now", n(sk[1]) + " kg", n(sk[0]) + " pcs") + tile("Tomorrow passed", n(N.ok), "heads") + tile("Tomorrow reserved", n(N.rk) + " kg", n(N.rp) + " pcs") + "</tr></table>" +
-    (al ? "<h3>Alerts</h3><ul>" + al + "</ul>" : "<p>No alerts.</p>") + '<p style="color:#6e8592;font-size:12px">Sent by LUNA at 18:00. Open the app for the full report.</p></div>';
-  sendMail_(to, "LUNA daily summary · " + L.dShort(t), html);
+  if (settingsRaw_("opsSent") === t) return;                      // sent once a day only
+  setSetting_("opsSent", t);
+  mdSend_("day", t, to, true, true, true);
 }
 
 // ---------------------------------------------------------------- calls and notifications (Firebase Realtime Database)
@@ -2980,7 +3245,7 @@ function remindTick(force) {
   if (!force && (!cfg.on || hm < cfg.from || hm >= cfg.to || (wd === 0 && !cfg.sun))) return { skipped: true };
   var map = loadData_(), us = users_().filter(function (u) { return u.active; }), log = remindLog_().filter(function (r) { return r.at.slice(0, 10) === t; });
   var db = fbUrl_(), sh = sheet_("Reminders"), out = [], mgrs = us.filter(function (u) { return u.mgr; });
-  var send = function (u, text) { if (!db) return "failed: calls and notifications are off (Admin)"; var c = fbFetch_(db, "inbox/" + pushKey_(u.u), "post", { t: "remind", text: text, at: Date.now() }); return c === 200 ? "sent" : "failed (code " + c + ")"; };
+  var send = function (u, text) { if (!db) return "failed: calls and notifications are off (Admin)"; var c = fbFetch_(db, "inbox/" + pushKey_(u.u), "post", { t: "remind", text: text, at: Date.now(), pri: text.indexOf("Reminder: ") === 0 ? "high" : "normal" }); return c === 200 ? "sent" : "failed (code " + c + ")"; };
   us.filter(function (u) { return !u.admin && u.k.length; }).forEach(function (u) {
     var ks = outstanding_(u, map, t); if (!ks.length) return;
     var mine = log.filter(function (r) { return r.u === u.u && r.kind === "reminder"; }), last = mine.length ? mine[mine.length - 1].at : "";

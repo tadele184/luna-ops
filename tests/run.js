@@ -203,8 +203,12 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("offal products: a duplicate name is refused", !call({ a: "masterOffal", nm: "veal spleen", an: "Veal", std: "1" }, "robel").ok);
   ok("production: the Kitchen boxes are gone from the form (old Kitchen numbers still show)", /function prodChans\(it, res\)/.test(html) && /c\[0\] !== "KIT" \|\| has\("KIT"\)/.test(html));
   ok("excel: a Read me sheet comes first, lists every sheet with units, and names stay the same (formulas refer to them)",
-    /function readMe\(wb, prog, d1, d2, logo\)/.test(html) && /readMe\(wb, prog, d1, d2, logo\);/.test(html) &&
+    /function readMe\(wb, prog, d1, d2, logo, val\)/.test(html) && /readMe\(wb, prog, d1, d2, logo, VAL\);/.test(html) &&
     ["Dashboard", "Daily", "Weekly", "Plan vs Actual", "Livestock & AM", "Offal Yield", "Packing Material", "Dispatch & Stock", "daily_entry", "item_master"].every(function (n) { return html.indexOf('["' + n + '", "') >= 0 && html.indexOf('addWorksheet("' + n + '"') >= 0; }));
+  ok("excel 26.0: management sheets exist and the guide lists them in the section order", ["Liver Inspection", "Condemnation", "Production Manager Remarks", "Remarks & Exceptions", "Corrective Actions"].every(function (n) { return html.indexOf('addWorksheet("' + n + '"') >= 0; }) &&
+    (function () { var o = ["Dashboard", "Receiving", "Livestock & AM", "Plan vs Actual", "Post Mortem", "Liver Inspection", "Offal Yield", "Condemnation", "Stock Balance", "Dispatch & Stock", "Production Manager Remarks", "Remarks & Exceptions"], g = html.slice(html.indexOf("var GUIDE = ["), html.indexOf("function readMe(")), last = -1;
+      return o.every(function (n) { var i = g.indexOf('["' + n + '", "'); var r = i > last; last = i; return r; }); })() && /Validation: /.test(html) && /"Generated "/.test(html));
+  ok("excel 26.0: the export carries 7 days before the period (liver baselines)", /lo = L\.addDays\(d1, -7\)/.test(gs));
   ok("excel: report headers carry the unit in brackets; data sheets keep their code headers", (function () {
     var m = /function unitHead\(h\) \{[\s\S]*?\n  \}/.exec(html), H = /var HEADS = (\{[\s\S]*?\});/.exec(html); if (!m || !H) return false;
     var unitHead = new Function("HEADS", m[0] + "; return unitHead;")(eval("(" + H[1] + ")"));
@@ -411,7 +415,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md: the email has the logo, the financials and the findings", /logo\.png/.test(st.mail[0].htmlBody) && /Financials/.test(st.mail[0].htmlBody) && /Key findings/.test(st.mail[0].htmlBody));
   st.mail = []; makeEnv(CODE, st).mdEvening();
   ok("md: the 18:00 run sends the daily briefing to the Managing Director", st.mail.length === 2 && st.mail[0].to === "md@example.com" && /MANAGING DIRECTOR BRIEFING/.test(st.mail[0].htmlBody));
-  ok("md 23.0: the same report goes to Tadele as a private daily briefing, without the Managing Director title", st.mail[1].to === "admin@example.com" && /DAILY BRIEFING/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody) && /Key findings/.test(st.mail[1].htmlBody));
+  ok("md 23.0: the same report goes to Tadele as a private daily briefing, without the Managing Director title", st.mail[1].to === "admin@example.com" && /DAILY MANAGEMENT BRIEFING/.test(st.mail[1].htmlBody) && /Inspection and food safety/.test(st.mail[1].htmlBody) && /Financials/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody) && /Key findings/.test(st.mail[1].htmlBody));
   const am2 = call({ a: "admin" }).mail;
   ok("md 23.0: admin sees who gets the private briefing and who has no email", am2.br.length === 1 && am2.br[0][1] === "admin@example.com" && am2.brMiss.length === 1 && /Henok/.test(am2.brMiss[0]), am2);
   const day0 = st.now; st.now = "2026-12-14T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
@@ -646,6 +650,98 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const r9 = L.recon(D, D, g9).find(t => t.k === "OWN|SHG");
   ok("old days: no deliveries is still valid, received shows blank", r9 && r9.rcv === null && r9.ap === 1000 && !r9.iss.some(i => /received/.test(i[1])), r9);
   ok("old days: export carries the deliveries of the day before", !!(c8({ a: "export", d1: D, d2: D }).docs || {})["rcv|" + Y]);
+}
+
+// 26.0: remarks on every form, the Production Manager's remarks, liver inspection per species, corrective actions,
+// the Daily Management Briefing as the one routine daily email. Continuous operation: no shift anywhere.
+{
+  const sA = { sheets: {}, now: "2026-12-14T09:00:00Z" };
+  makeEnv(CODE, sA).setup();
+  const U = sA.sheets.Users.data; U.forEach((r, i) => { if (i) r[3] = "1234"; });
+  U.push(["wada", "Wada", "Plant Manager", "1234", "stock", "no", "no", "yes", "wada@example.com"]);
+  U[1][8] = "admin@example.com";
+  const cA = (o, u) => JSON.parse(makeEnv(CODE, sA).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const D = "2026-12-14", Y = "2026-12-13";
+  const rdoc = (k, d) => { const r = sA.sheets.Data.data.find(x => x[0] === k && String(x[1]).startsWith(d)); return r ? JSON.parse(r[2]).rows : null; };
+  const getA = (k, d) => rdoc(k, d);
+  let x = cA({ a: "save", k: "lv", d: Y, rows: [{ ic: "LA-OWN-GOT", q: 300 }, { ic: "LA-OWN-SHP-HL", q: 300 }, { ic: "LA-OWN-BUL-OWN", q: 20 }], rm: "Truck from Borana 2 hours late" });
+  ok("26 remarks: saved with Livestock, with who and when", x.ok && rdoc("rm", Y) && rdoc("rm", Y)[0].fm === "lv" && rdoc("rm", Y)[0].t === "Truck from Borana 2 hours late" && rdoc("rm", Y)[0].by === "Tadele", [x.error, rdoc("rm", Y)]);
+  x = cA({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 590, rj: 10, rc: [["Sick / fever", 10]] }, { ic: "AM-OWN-CAT", q: 20 }], rm: "Two goats coughing" }, "gebeyehu");
+  ok("26 remarks: ante mortem remarks", x.ok && rdoc("rm", D).some(r => r.fm === "am" && r.by === "Dr. Gebeyehu"), [x.error, rdoc("rm", D)]);
+  x = cA({ a: "save", k: "prod", d: D, rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 590 }], sl: [{ ic: "AM-OWN-SHG", bt: [590] }, { ic: "AM-OWN-CAT", bt: [20] }], rm: "Chiller 2 at 4 C", pmr: "Stunner on line 2 repaired at 10:30; 40 minutes lost." }, "robel");
+  let rm = rdoc("rm", D);
+  ok("26 PM remarks: the Production Manager's remarks are saved apart, the other remarks stay", x.ok && rm.length === 3 && rm.find(r => r.fm === "pmr").t.indexOf("Stunner") === 0 && rm.find(r => r.fm === "prod") && rm.find(r => r.fm === "am"), [x.error, rm]);
+  const hB = sA.sheets.History.data.length, aB = sA.sheets.Audit.data.length;
+  x = cA({ a: "save", k: "prod", d: D, rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 590 }], sl: [{ ic: "AM-OWN-SHG", bt: [590] }, { ic: "AM-OWN-CAT", bt: [20] }], rm: "Chiller 2 at 4 C", pmr: "Stunner on line 2 repaired at 10:30; 45 minutes lost." }, "robel");
+  ok("26 PM remarks: an edit needs no reason, keeps the old text in History and Audit", x.ok && sA.sheets.History.data.slice(hB).some(r => r[0] === "rm" && r[2].indexOf("40 minutes") >= 0) && sA.sheets.Audit.data.slice(aB).some(r => r[2] === "Remarks" && String(r[6]).indexOf("40 minutes") >= 0 && String(r[7]).indexOf("45 minutes") >= 0), [x, sA.sheets.Audit.data.slice(aB)]);
+  ok("26 remarks: the save is in the Log", sA.sheets.Log.data.some(r => r[2] === "Remarks" && /Production Manager/.test(r[5])));
+  const before = JSON.stringify(rdoc("rm", D));
+  cA({ a: "save", k: "prod", d: D, rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 590 }], sl: [{ ic: "AM-OWN-SHG", bt: [590] }, { ic: "AM-OWN-CAT", bt: [20] }] }, "robel");
+  ok("26 remarks: an older phone that sends no remarks leaves them as they are", JSON.stringify(rdoc("rm", D)) === before);
+  const cr = cA({ a: "ctx" }, "robel").ctx;
+  ok("26 remarks: Production gets its remarks back for the open days", ((cr.data.rm || {})[D] || []).some(r => r.fm === "pmr"));
+  const ct = cA({ a: "ctx" }).ctx;
+  ok("26 PM remarks: management sees them first on Today", ct.mg && ct.pre.rmk && ct.pre.rmk[0][1] === "pmr", ct.pre.rmk);
+  ok("26: a data entry person is not management", cA({ a: "ctx" }, "tekeste").ctx.mg === false);
+  // liver inspection
+  const lv0 = [{ lsp: "GOT", ok: 280, tr: 12, rj: 20, rc: [["Liver fluke", 15], ["Hydatid cyst", 5]] }, { lsp: "SHP", ok: 270, tr: 0, rj: 10, rc: [["Abscess", 10]] }, { lsp: "BUL", ok: 18, tr: 1, rj: 2, rc: [["Liver fluke", 2]], ob: "Two flukes, same supplier" }];
+  const pmRows = [{ ic: "AM-OWN-SHG", q: 586, cc: 4, rc: [["Tuberculosis", 4]] }, { ic: "AM-OWN-CAT", q: 20 }];
+  ok("26 liver: trimmed more than approved is blocked", /trimmed/.test(cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: [{ lsp: "GOT", ok: 5, tr: 6, rj: 0 }] }, "tekeste").error || ""));
+  ok("26 liver: reasons must add up to the rejected", /add up/.test(cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: [{ lsp: "GOT", ok: 5, tr: 0, rj: 3, rc: [["Abscess", 2]] }] }, "tekeste").error || ""));
+  ok("26 liver: an unknown species is blocked", !cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: [{ lsp: "CAMEL", ok: 5 }] }, "tekeste").ok);
+  x = cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: lv0, rm: "Hygiene good" }, "tekeste");
+  let lv = rdoc("liv", D);
+  ok("26 liver: saved per species with Post Mortem; inspected = approved + rejected", x.ok && lv.length === 3 && lv[0].n === 300 && lv[1].n === 280 && lv[2].n === 20 && lv[2].ob === "Two flukes, same supplier", [x.error, lv]);
+  ok("26 liver: fewer livers than heads slaughtered gives a warning, not a block", (x.warn || []).some(w => /livers inspected of 590 heads/.test(w)) && (x.warn || []).some(w => /20 livers inspected of 20/.test(w)) === false, x.warn);
+  x = cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: [{ lsp: "GOT", ok: 400, rj: 300, rc: [["Abscess", 300]] }] , why: "x" }, "tekeste");
+  ok("26 liver: more livers than slaughtered is flagged", x.ok && (x.warn || []).some(w => /700 livers inspected but 610|700 livers inspected but 590/.test(w)), x.warn);
+  x = cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: lv0.map(r => Object.assign({}, r, r.lsp === "GOT" ? { ok: 282, rj: 18, rc: [["Liver fluke", 13], ["Hydatid cyst", 5]] } : {})) }, "tekeste");
+  ok("26 liver: a changed liver count needs a reason", !x.ok && x.needWhy, x);
+  x = cA({ a: "save", k: "pm", d: D, rows: pmRows, liv: lv0.map(r => Object.assign({}, r, r.lsp === "GOT" ? { ok: 282, rj: 18, rc: [["Liver fluke", 13], ["Hydatid cyst", 5]] } : {})), why: "Recount" }, "tekeste");
+  ok("26 liver: the correction keeps History and Audit", x.ok && sA.sheets.History.data.some(r => r[0] === "liv") && sA.sheets.Audit.data.some(r => r[2] === "Liver inspection" && r[8] === "Recount"), x.error);
+  const cv = cA({ a: "ctx" }, "tekeste").ctx;
+  ok("26 liver: the vets get it back for the open days", ((cv.data.liv || {})[D] || []).length === 3);
+  // performance: actual numbers only, no standard, flags against the species' own last days
+  lv = rdoc("liv", D);
+  const P = L.livPerf(D, D, getA);
+  ok("26 liver: approval and rejection rates per species, trimmed apart", P.sp.GOT.n === 300 && Math.abs(P.sp.GOT.rr - 0.06) < 1e-9 && Math.abs(P.sp.GOT.ar - 0.94) < 1e-9 && P.sp.GOT.tr === 12 && P.sp.SHP.n === 280 && P.sp.CLF.n === 0 && P.sp.CLF.rr === null, P.sp);
+  ok("26 liver: reasons counted by frequency", P.sp.GOT.list[0][0] === "Liver fluke" && P.sp.GOT.list[0][1] === 13);
+  const fake = { "liv|2026-12-10": [{ lsp: "GOT", n: 100, ok: 98, tr: 0, rj: 2, rc: [] }], "liv|2026-12-11": [{ lsp: "GOT", n: 100, ok: 97, tr: 0, rj: 3, rc: [] }], "liv|2026-12-12": [{ lsp: "GOT", n: 100, ok: 88, tr: 0, rj: 12, rc: [] }] };
+  const Pf = L.livPerf("2026-12-12", "2026-12-12", (k, d) => fake[k + "|" + d] || null);
+  ok("26 liver: an unusual increase is flagged against the 7 days before", Pf.flags.length === 1 && Pf.flags[0].sp === "GOT" && /12% rejected/.test(Pf.flags[0].t) && /3% in the 7 days before/.test(Pf.flags[0].t), Pf.flags);
+  ok("26 liver: a normal day is not flagged", L.livPerf("2026-12-11", "2026-12-11", (k, d) => fake[k + "|" + d] || null).flags.length === 0);
+  ok("26 liver: no standard is used", !/std|standard/i.test(L.livPerf.toString()));
+  // corrective actions
+  ok("26 actions: data entry cannot record one", !cA({ a: "caAdd", pb: "x", ru: "robel", ac: "y", tg: D }, "tekeste").ok);
+  ok("26 actions: an inactive or unknown person cannot be responsible", /active user/.test(cA({ a: "caAdd", pb: "x", ru: "nobody", ac: "y", tg: D }).error || ""));
+  ok("26 actions: a past target date is refused", !cA({ a: "caAdd", pb: "x", ru: "robel", ac: "y", tg: Y }).ok);
+  x = cA({ a: "caAdd", pb: "Goat liver fluke 6%", ru: "tekeste", ac: "Check the supplier's deworming records", tg: "2026-12-16", d: D, src: "Liver inspection" });
+  ok("26 actions: management records one, with an id", x.ok && x.id === "CA-261214-01" && x.ca[0].rn === "Dr. Tekeste" && x.ca[0].st === "Open", x);
+  ok("26 actions: the person responsible sees it", (cA({ a: "ctx" }, "tekeste").ctx.pre.ca || []).some(a => a.id === "CA-261214-01"));
+  ok("26 actions: other people do not", (cA({ a: "ctx" }, "robel").ctx.pre.ca || []).length === 0);
+  ok("26 actions: others cannot update it", !cA({ a: "caUpdate", id: "CA-261214-01", st: "Resolved", rs: "x" }, "robel").ok);
+  ok("26 actions: resolved needs what was done", /resolution/.test(cA({ a: "caUpdate", id: "CA-261214-01", st: "Resolved" }, "tekeste").error || ""));
+  ok("26 actions: only management closes", /closes/.test(cA({ a: "caUpdate", id: "CA-261214-01", st: "Closed" }, "tekeste").error || ""));
+  x = cA({ a: "caUpdate", id: "CA-261214-01", st: "Resolved", rs: "Supplier records checked, deworming overdue; supplier told" }, "tekeste");
+  ok("26 actions: the responsible person resolves it; every change is audited", x.ok && x.ca[0].st === "Resolved" && sA.sheets.Audit.data.some(r => r[2] === "Corrective action" && r[4] === "CA-261214-01" && r[5] === "Status" && r[6] === "Open" && r[7] === "Resolved"), x);
+  x = cA({ a: "caUpdate", id: "CA-261214-01", st: "Closed" });
+  ok("26 actions: management closes it", x.ok && x.ca[0].st === "Closed");
+  cA({ a: "caAdd", pb: "Chiller 2 temperature", ru: "robel", ac: "Service the compressor", tg: D, d: D });
+  ok("26 actions: in the export for the Excel report", (cA({ a: "export", d1: D, d2: D }).ca || []).length === 2);
+  // the Daily Management Briefing: one routine daily email, no duplicates
+  sA.mail = []; makeEnv(CODE, sA).dailyDigest();
+  ok("26 briefing: the routine daily email is the Daily Management Briefing", sA.mail.length === 1 && /daily management briefing/i.test(sA.mail[0].subject) && sA.mail[0].to.indexOf("wada@example.com") >= 0, sA.mail.map(m => [m.to, m.subject]));
+  const H = (sA.mail[0] || {}).htmlBody || ""; if (process.env.DUMP) require("fs").writeFileSync("/tmp/brief.html", H);
+  ok("26 briefing: its sections in order", ["1. Executive overview", "2. Species performance", "3. Inspection and food safety", "4. Offal", "5. Production management observations", "6. Critical observations", "7. Management attention"].every((t, i, a) => H.indexOf(t) >= 0 && (!i || H.indexOf(t) > H.indexOf(a[i - 1]))));
+  ok("26 briefing: Production Manager remarks, livers per species, the open action", /Stunner on line 2 repaired/.test(H) && /Liver inspection, per species/.test(H) && /Service the compressor/.test(H) && /Goat/.test(H) && /Sheep/.test(H) && /Bull/.test(H));
+  ok("26 briefing: managers get it without the financials", !/Financials|ETB/.test(H));
+  ok("26 briefing: no shifts", !/shift [A-C]|shift:/i.test(H));
+  sA.mail = []; makeEnv(CODE, sA).dailyDigest();
+  ok("26 briefing: sent once a day", sA.mail.length === 0);
+  ok("26: the old daily summary email is gone", CODE.indexOf("LUNA daily summary") < 0 && CODE.indexOf("Slaughter day summary") < 0);
+  // erase post mortem also erases its liver inspection
+  cA({ a: "adminErase", kinds: ["pm"], d1: D, d2: D, confirm: "ERASE" });
+  ok("26 erase: the liver inspection goes with the post mortem, the remarks stay", !rdoc("liv", D) && !rdoc("pm", D) && !!rdoc("rm", D));
 }
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
