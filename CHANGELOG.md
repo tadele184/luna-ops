@@ -1,5 +1,35 @@
 # Changelog
 
+## 22.8: Managing Director briefing by species, item by item (14 Dec 2026)
+- **By species, never added together:** animals slaughtered, meat produced, meat dispatched and stock at the end are
+  shown for goat & sheep and for cattle apart (cards, tables, charts, emails). Meat is also listed per product
+  (mutton, goat meat, veal, special beef, service). Service share and production against reservation per species.
+- **What the Managing Director sees:** planned (Livestock Availability of the day before) against slaughtered
+  (Ante Mortem) per species; service slaughter in heads per species with a summary and a line per customer
+  (planned, slaughtered, rejected, kg); then output, yield, financials, findings and tomorrow's plan.
+- **Offal and by-products item by item:** yield against each item's own standard, damage per item, and value per item
+  at its own price; only ETB are added. Damaged or condemned offal is named in the findings.
+- **Yield and performance:** carcass weight per product (a calf is not a bull), ante mortem rejection per species,
+  value per carcass per product; where the change in kg came from, per product.
+- **Charts** redrawn in the LUNA report style: navy title bars, value labels, gridlines, past periods tinted.
+- **Emails** now come from "LUNA Slaughterhouse App". Plainer words throughout (no "at a glance").
+- The daily briefing note gives ante mortem per species.
+
+## 22.7: Managing Director briefings with financials, own sender address (14 Dec 2026)
+- **Managing Director briefing** (daily, weekly, monthly) on the Today screen and in More, for anyone with Reports
+  access whose role is Managing Director, General Manager or CEO (or listed in Admin). Written like an economist:
+  output split into "more or fewer animals" and "heavier or lighter carcasses" per species, own against service mix,
+  plan attainment, ante mortem losses in kg, stock cover in days, and how complete the data is. Charts with values:
+  output and dispatch, animals per species, carcass weight per head, value of output. Share and Print.
+- **Financials:** value of output at the saved prices (own meat at the transfer price, export, service fees per
+  animal, offal per item, only ETB added), value per animal and per kg, estimated processing and fixed cost, and the
+  contribution (before own livestock cost until Finance gives it). Not valued items are named.
+- **Price list** (More > Price list, and Admin): every price with its source and date, flagged when missing, to
+  confirm or an estimate. The admin can change them (saved on the server, Settings `prices`).
+- **Emails:** sender name and reply-to for every system email; optional Brevo so emails come from an own address
+  (for example reports@lunafarmexport.com); the key stays on the server. MD briefings by email (daily 18:00, weekly
+  Monday 07:00, monthly on the 1st 07:00), all off until the admin switches them on; "Send me a test" in Admin.
+
 ## 22.6.1: simple briefings (11 Dec 2026)
 - The daily and weekly briefings are now a few plain sentences: animals passed and rejected, production against
   the reservation, dispatch and stock; offal yield per item and packing; forms not sent. Then Dr. Robel's note in

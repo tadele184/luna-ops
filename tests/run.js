@@ -260,7 +260,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("note via messages: the new server copies it into MgmtNotes once and the briefing shows it", s6.sheets.MgmtNotes.data.length === 2 && b6.mnotes && b6.mnotes[d] && b6.mnotes[d].note.ch[0] === "Power cut 2 hours" && s6.sheets.Settings.data.some(r => r[0] === "mnmsg"));
   c6({ a: "ctx" }, "tadele"); ok("note via messages: copied only once", s6.sheets.MgmtNotes.data.length === 2);
   ok("note: the app writes it on any server and hides the parts from the chat", /function canMn\(\)/.test(html) && /mnOld\(\) && \(!!X\.su \|\| MN_OLD_BY/.test(html) && /function chatOnly\(list\)/.test(html) && (html.match(/TM\.list = j\.list;/g) || []).length === 0);
-  ok("briefing: plain sentences, Dr. Robel's note in its own layout, a short follow-up list", /function briefBuild\(j\)[\s\S]*?animals passed ante mortem[\s\S]*?To follow up/.test(html) && !/"Key performance indicators"/.test(html));
+  ok("briefing: plain sentences, Dr. Robel's note in its own layout, a short follow-up list", /function briefBuild\(j\)[\s\S]*?at ante mortem: [\s\S]*?passed and[\s\S]*?To follow up/.test(html) && !/"Key performance indicators"/.test(html));
 }
 {
   // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server
@@ -369,6 +369,91 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("brief: back to Tadele and Dr. Henok", call({ a: "ctx" }, "henok").ctx.brief === true && call({ a: "ctx" }, "robel").ctx.brief === false);
   ok("brief: no call to a helper that does not exist in the app (bug 22.3: name is not a function)", !/[^.\w]name\(/.test((html.match(/function briefBuild\(j\) \{[\s\S]*?\n  \}\n/) || [""])[0]) && /function briefBuild/.test(html));
   ok("brief: the app shows it only to people the server allows (or Tadele / Dr. Henok while the server is older)", /if \(!canBrief\(\)\) return "";/.test(html) && /canBrief\(\) \? row\("briefd"/.test(html) && /X\.brief \|\| \(oldSrv\(\) && X\.xl && BRIEF_OLD\.indexOf/.test(html) && /var BRIEF_OLD = \["tadele", "henok"\];/.test(html));
+}
+
+{
+  // 22.7: Managing Director briefing, prices and financials, sender settings
+  ok("md: price list has sources and flags", L.priceList().every(o => o.k && o.nm && o.u && o.g && (o.p === null ? o.fl === "missing" : true)) && L.priceMap()["SRV|CAT"].p === 2300 && L.priceMap()["OWN|MUTN"].p === 1085.15);
+  ok("md: a saved price replaces the default, an empty one means no price", L.priceMap({ v: { "OWN|MUTN": 1100, "OWN|VEAL": null }, at: "2026-12-14", by: "Tadele" })["OWN|MUTN"].p === 1100 && L.priceMap({ v: { "OWN|VEAL": null } })["OWN|VEAL"].fl === "missing");
+  const s1 = L.mdSum([{ d, hd: { SHG: 100, CAT: 10 }, oh: { SHG: 40, CAT: 4 }, sh: { SHG: 60, CAT: 6 }, pk: { "OWN|MUTN": 500, "OWN|SBFC": 800, "EXP|LGOT": 200 }, of: { GLIV: 10, STRP: 50, BTAL: 5 }, own: 44, srv: 66, rj: 0, rjg: { SHG: 0, CAT: 0 }, rk: 0, ka: 0, ak: 1500, kg: { SHG: 700, CAT: 800 }, seg: { OWN: 1300, EXP: 200, SRV: 0 }, dk: 0, st: 0, hasSt: false }]);
+  const f1 = L.mdFin(s1, L.priceMap(), 1);
+  ok("md: own meat at the transfer price", Math.abs(f1.rev.OWN - (500 * 1085.15 + 800 * 880.31)) < 0.01, f1.rev.OWN);
+  ok("md: service fee per animal per species", f1.rev.SRV === 60 * 200 + 6 * 2300, f1.rev.SRV);
+  ok("md: offal valued per item, only the ETB added", f1.rev.OFF === 10 * 75 + 50 * 65, f1.rev.OFF);
+  ok("md: export without a price is listed as not valued, not counted", f1.rev.EXP === 0 && f1.nov.some(x => /200 kg Goat, export/.test(x)) && f1.nov.some(x => /tallow/i.test(x) || /BTAL/.test(x)), f1.nov);
+  ok("md: own livestock cost missing is flagged, contribution before it", f1.liveMiss === true && Math.abs(f1.margin - (f1.tot - 110 * 218.45 - 1444802 / 7)) < 0.01);
+  const f2 = L.mdFin(s1, L.priceMap({ v: { "CST|LSHG": 6000, "CST|LCAT": 60000 } }), 7);
+  ok("md: with livestock cost saved the full contribution is shown", !f2.liveMiss && f2.cost.live === 40 * 6000 + 4 * 60000 && Math.abs(f2.cost.fix - 1444802) < 0.01);
+  ok("md: value per own animal kept per species", Math.abs(f1.perOwn.SHG - 500 * 1085.15 / 40) < 0.01 && Math.abs(f1.perOwn.CAT - 800 * 880.31 / 4) < 0.01);
+  const bb = L.mdBrief(s1, null, { fc: f1 });
+  ok("md: a finding gives the value and says the livestock cost is missing", bb.find.some(x => /worth/.test(x.t) && /before the cost of own livestock/.test(x.t)));
+  // the server
+  const U = st.sheets.Users.data;
+  U.push(["tesfalidet", "Tesfalidet", "Managing Director", "1234", "", "yes", "no", "yes", "md@example.com"]);
+  U[1][8] = "admin@example.com";
+  ok("md: the Managing Director role is recognised by the server", call({ a: "ctx" }, "tesfalidet").ctx.md === true && call({ a: "ctx" }, "robel").ctx.md === false);
+  const ex2 = call({ a: "export", d1: d, d2: d }, "tesfalidet");
+  ok("md: export sends the saved prices (none yet)", ex2.ok && ex2.prices === null);
+  ok("md: only the admin saves prices", !call({ a: "adminPrices", v: { "OWN|MUTN": 1 } }, "tesfalidet").ok);
+  ok("md: a bad price is refused", !call({ a: "adminPrices", v: { "OWN|MUTN": -5 } }).ok && !call({ a: "adminPrices", v: { "OWN|MUTN": "x" } }).ok);
+  const pr = call({ a: "adminPrices", v: { "OWN|MUTN": 1100, "EXP|LGOT": null, "NOPE": 3 } });
+  ok("md: prices saved with who and when, unknown keys dropped", pr.ok && pr.prices.v["OWN|MUTN"] === 1100 && !("NOPE" in pr.prices.v) && pr.prices.by === "Tadele", pr.error);
+  ok("md: export now carries the saved prices", call({ a: "export", d1: d, d2: d }, "tesfalidet").prices.v["OWN|MUTN"] === 1100);
+  const ad = call({ a: "admin" });
+  ok("md: admin sees the sender settings, the key never", ad.mail && ad.mail.cfg.prov === "google" && ad.mail.cfg.name === "LUNA Slaughterhouse App" && ad.mail.keySet === false && !JSON.stringify(ad).includes("xkeysib") && ad.mail.to.some(x => x[1] === "md@example.com"));
+  ok("md: Brevo needs a sender address and a key", !call({ a: "adminMail", prov: "brevo" }).ok);
+  ok("md: a bad reply-to is refused", !call({ a: "adminMail", replyTo: "not an email" }).ok);
+  st.mail = [];
+  const mm = call({ a: "adminMail", name: "LUNA Slaughterhouse App", replyTo: "ops@example.com", d: true, w: true, m: false });
+  ok("md: email settings saved, briefings switched on", mm.ok && mm.mail.cfg.d && mm.mail.cfg.w && !mm.mail.cfg.m && mm.mail.cfg.replyTo === "ops@example.com", mm.error);
+  const tm = call({ a: "adminMailTest" });
+  ok("md: test email goes to the admin only, with the sender name and reply-to", tm.ok && st.mail.length === 1 && st.mail[0].to === "admin@example.com" && st.mail[0].name === "LUNA Slaughterhouse App" && st.mail[0].replyTo === "ops@example.com" && /briefing/.test(st.mail[0].subject), tm.error);
+  ok("md: the email has the logo, the financials and the findings", /logo\.png/.test(st.mail[0].htmlBody) && /Financials/.test(st.mail[0].htmlBody) && /Key findings/.test(st.mail[0].htmlBody));
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  ok("md: the 18:00 run sends the daily briefing to the Managing Director", st.mail.length === 1 && st.mail[0].to === "md@example.com");
+  st.fetch = (u, o) => /brevo/.test(u) ? (st.brevo = o, { getResponseCode: () => 201, getContentText: () => "{}" }) : { getResponseCode: () => 500, getContentText: () => "" };
+  const bv = call({ a: "adminMail", prov: "brevo", from: "reports@lunafarmexport.com", key: "xkeysib-test" });
+  ok("md: Brevo saved, the key stays on the server", bv.ok && bv.mail.cfg.prov === "brevo" && bv.mail.keySet === true && !JSON.stringify(bv).includes("xkeysib-test"), bv.error);
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  const bp = st.brevo && JSON.parse(st.brevo.payload);
+  ok("md: through Brevo the email comes from the own address", st.mail.length === 0 && bp && bp.sender.email === "reports@lunafarmexport.com" && bp.sender.name === "LUNA Slaughterhouse App" && st.brevo.headers["api-key"] === "xkeysib-test");
+  st.fetch = () => ({ getResponseCode: () => 401, getContentText: () => "" });
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  ok("md: if Brevo refuses, the email still goes through Google", st.mail.length === 1);
+  call({ a: "adminMail", prov: "google", clearKey: true, d: false, w: false });
+  delete st.fetch; U.pop(); U[1][8] = "";
+  ok("md: the app shows the briefing and the price list", /function mdFinHtml/.test(html) && /function priceScreen/.test(html) && /row\("mdp"/.test(html) && /function mailCard/.test(html));
+}
+
+{
+  // 22.8: Managing Director briefing per species: plan against actual, service by customer, offal item by item
+  const day = "2026-12-10", prev = "2026-12-09";
+  const docs = {
+    ["lv|" + prev]: [{ ic: "LA-OWN-GOT", q: 50 }, { ic: "LA-OWN-BUL-OWN", q: 5 }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 100 }, { ic: "LA-SRV-BUL-OWN", cu: "CUS-003", q: 4 }],
+    ["am|" + day]: [{ ic: "AM-OWN-SHG", q: 48, rj: 2 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90, rj: 1 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
+    ["offal|" + day]: [{ c: "GLIV", pcs: 48, kg: 20, dmg: 8 }, { c: "STRP", pcs: 48, kg: 46 }]
+  };
+  const g = (k, x) => docs[k + "|" + x] || null;
+  const x = L.mdDay(day, g, {});
+  ok("md 22.8: planned comes from availability of the day before, per species", x.pl.OWN.SHG === 50 && x.pl.OWN.CAT === 5 && x.pl.SRV.SHG === 100 && x.pl.SRV.CAT === 4);
+  ok("md 22.8: slaughtered per species, own and service apart", x.hd.SHG === 138 && x.hd.CAT === 8 && x.oh.SHG === 48 && x.sh.SHG === 90 && x.sh.CAT === 3);
+  ok("md 22.8: service planned, slaughtered and rejected per customer and species", x.cu["CUS-001"].SHG.pl === 100 && x.cu["CUS-001"].SHG.ok === 90 && x.cu["CUS-001"].SHG.rj === 1 && x.cu["CUS-003"].CAT.ok === 3);
+  ok("md 22.8: offal kept per item, damage on its own", x.ofl.GLIV.kg === 20 && x.ofl.GLIV.dmg === 8 && x.ofl.STRP.kg === 46 && x.of.GLIV === 12 && !("kg" in x.of));
+  const s = L.mdSum([x]);
+  ok("md 22.8: plan against actual per species", s.plan.SHG === 150 && s.plan.CAT === 9 && Math.abs(s.pa.SHG - 138 / 150) < 1e-9 && Math.abs(s.pa.CAT - 8 / 9) < 1e-9);
+  ok("md 22.8: service share per species, never across them", Math.abs(s.srvShg.SHG - 90 / 138) < 1e-9 && Math.abs(s.srvShg.CAT - 3 / 8) < 1e-9);
+  const cs = L.mdCustomers(s);
+  ok("md 22.8: customers sorted by heads, each species apart", cs.length === 2 && cs[0].heads === 90 && cs[0].SHG.ok === 90 && cs[1].CAT.ok === 3);
+  const ofs = L.mdOffal(s);
+  ok("md 22.8: offal listed item by item with its species", ofs.length === 2 && ofs.every(o => o.nm && o.g && o.kg > 0) && ofs.some(o => o.c === "GLIV" && o.dmg === 8));
+  const b = L.mdBrief(s, null, { when: "on 10 Dec" });
+  ok("md 22.8: the briefing returns species, not combined totals", Array.isArray(b.sp) && b.sp.length === 2 && b.sp[0].g === "SHG" && b.sp[1].g === "CAT" && !("kpis" in b));
+  ok("md 22.8: the opening line gives each species against its plan", /138 goat & sheep \(92% of plan\)/.test(b.head) && /8 cattle \(89% of plan\)/.test(b.head), b.head);
+  ok("md 22.8: damaged offal named on its own", b.find.some(f => /Offal damaged or condemned/.test(f.t) && /40%/.test(f.t)), b.find.map(f => f.t));
+  ok("md 22.8: no combined head count in the findings", !b.find.some(f => /\b146\b/.test(f.t)) && !b.find.some(f => /of all animals/.test(f.t)));
+  const all = (html + gs);
+  ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
+  ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
 }
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

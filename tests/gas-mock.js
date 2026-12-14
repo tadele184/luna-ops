@@ -44,7 +44,7 @@ function makeEnv(file, state) {
     ScriptApp: { getScriptId: () => "SCRIPT1", getOAuthToken: () => "tok", getProjectTriggers: () => (state.triggers || []).map(h => ({ getHandlerFunction: () => h })), newTrigger: (h) => ({ timeBased() { return this; }, atHour() { return this; }, everyDays() { return this; }, everyHours() { return this; }, inTimezone() { return this; }, create() { (state.triggers = state.triggers || []).push(h); } }) },
     DriveApp: { createFolder: () => ({ getId: () => "f1" }), getFolderById: () => ({}), getFileById: () => ({}) },
     UrlFetchApp: { fetch: (u, o) => state.fetch ? state.fetch(u, o || {}) : /apk\.json/.test(u) ? ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ code: 29440000, name: "21.40", size: 120000, sha256: "ab", built: "2026-12-11T13:00Z" }) }) : ({ getResponseCode: () => 500, getContentText: () => "" }), fetchAll: () => [] },
-    MailApp: { sendEmail() {} }, Logger: { log() {} }, console
+    MailApp: { sendEmail(o) { (state.mail = state.mail || []).push(o); } }, Logger: { log() {} }, console
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: "Code.gs" });
