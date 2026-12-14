@@ -1,5 +1,13 @@
 # Changelog
 
+## 25.0: traceability from delivery to post mortem (14 Dec 2026)
+- Livestock: a new Deliveries received section, one line per truck, species and supplier, with supplier address, origin and truck. Each delivery gets its own lot number (R + date + number, e.g. R261210-01), never reused. Availability stays as before and old days without deliveries stay valid.
+- Blocked and logged: a species that does not match its line (own or a service customer), no truck, no supplier for own animals, zero heads, or the same truck and supplier twice. A change to a saved delivery asks for a reason and is kept in History and the Audit sheet. More received than available is flagged.
+- The delivery lots show on Ante Mortem, Production, Post Mortem and in the lots list, under the slaughter lot they feed.
+- Ante Mortem: optional observations, clinical findings and treatment per line.
+- Reports: a Reconciliation screen (received, inspected, approved, held, rejected, slaughtered, remaining approved, post mortem done, outstanding), filtered by species, own or service customer, supplier, lot or truck, and status. Goat & sheep and cattle are always shown apart.
+- Excel: new Receiving, Reconciliation and Post Mortem sheets, with a summary per species.
+
 ## 24.0: ante mortem is the plan, slaughtered heads, Post Mortem (14 Dec 2026)
 - Ante Mortem: a Held box (with the reason). Inspected = approved + held + rejected. A vet releases held animals by correcting the entry, with a reason.
 - Production: the plan is the heads approved at ante mortem. Heads slaughtered are entered per lot line (own and export, or each service customer, per species), in one or more batches. Never more than approved; held and rejected animals cannot be slaughtered; nothing before ante mortem.

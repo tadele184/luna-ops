@@ -570,5 +570,83 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("older phones (no heads sent) still save production", c7({ a: "save", k: "prod", d: Y, rows: pr5 }, "robel").ok);
 }
 
+// 25.0: deliveries (receiving lots) on the Livestock form, carried into ante mortem, production and post mortem, and the reconciliation
+{
+  const s8 = { sheets: {}, now: "2026-12-11T09:00:00Z" };
+  makeEnv(CODE, s8).setup(); s8.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  const c8 = (o, u) => JSON.parse(makeEnv(CODE, s8).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const D = "2026-12-11", Y = "2026-12-10";
+  const rdoc = (k, d) => { const r = s8.sheets.Data.data.find(x => x[0] === k && String(x[1]).startsWith(d)); return r ? JSON.parse(r[2]).rows : null; };
+  const lv = [{ ic: "LA-OWN-GOT", q: 600 }, { ic: "LA-OWN-SHP-HL", q: 400 }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 50 }];
+  const d1 = { ic: "LA-OWN-GOT", q: 600, su: "Abdi Traders", ad: "Adama", or: "Borana", tr: "3-12345 AA" };
+  const d2 = { ic: "LA-OWN-SHP-HL", q: 400, su: "Kedir Livestock", ad: "Modjo", or: "Bale", tr: "3-55555 AA" };
+  let x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2] });
+  let rv = rdoc("rcv", Y);
+  ok("rcv: two deliveries saved with their own lot numbers", x.ok && rv && rv.length === 2 && rv[0].lot === "R261210-01" && rv[1].lot === "R261210-02" && rv[0].su === "Abdi Traders" && rv[0].tr === "3-12345 AA" && rv[0].or === "Borana", [x.error, rv]);
+  ok("rcv: availability saved as before", rdoc("lv", Y).length === 3);
+  ok("rcv: old phones (no deliveries sent) still save Livestock and keep the deliveries", c8({ a: "save", k: "lv", d: Y, rows: lv, why: "x" }).ok && rdoc("rcv", Y).length === 2);
+  // blocks, each logged
+  const log0 = s8.sheets.Log.data.length;
+  x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, { ic: "LA-OWN-GOT", cu: "CUS-001", q: 5, su: "A", tr: "T1" }], why: "x" });
+  ok("rcv: own species with a service customer is a species mismatch", !x.ok && /mismatch/i.test(x.error), x.error);
+  ok("rcv: service species without a customer is blocked", !c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, { ic: "LA-SRV-GOT", q: 5, tr: "T1" }], why: "x" }).ok);
+  ok("rcv: a delivery without a truck is blocked", /truck/i.test(c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, { ic: "LA-OWN-GOT", q: 5, su: "A" }], why: "x" }).error || ""));
+  ok("rcv: an own delivery without a supplier is blocked", /supplier/i.test(c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, { ic: "LA-OWN-GOT", q: 5, tr: "T9" }], why: "x" }).error || ""));
+  ok("rcv: the same truck, species and supplier twice is blocked", !c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, Object.assign({}, d1, { q: 3 })], why: "x" }).ok);
+  ok("rcv: zero heads is blocked", !c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [d1, d2, { ic: "LA-OWN-GOT", q: 0, su: "A", tr: "T2" }], why: "x" }).ok);
+  ok("rcv: every blocked save is logged", s8.sheets.Log.data.slice(log0).filter(r => r.join("|").indexOf("Blocked") >= 0).length >= 6, s8.sheets.Log.data.slice(log0));
+  ok("rcv: nothing changed after the blocks", JSON.stringify(rdoc("rcv", Y)) === JSON.stringify(rv));
+  // corrections: reason, History, Audit; numbers never reused, a sent lot that was never given is not taken
+  const sv = rdoc("rcv", Y);
+  x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [Object.assign({}, sv[0], { q: 590 }), sv[1]] });
+  ok("rcv: a changed delivery needs a reason", !x.ok && x.needWhy, x);
+  const h0 = s8.sheets.History.data.length;
+  x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [Object.assign({}, sv[0], { q: 590 }), sv[1], { ic: "LA-SRV-GOT", cu: "CUS-001", q: 50, tr: "3-77777", lot: "R261210-99" }], why: "Recount at the gate" });
+  rv = rdoc("rcv", Y);
+  ok("rcv: correction saved, lots kept, the new delivery gets the next number", x.ok && rv[0].lot === "R261210-01" && rv[0].q === 590 && rv[2].lot === "R261210-03", [x.error, rv]);
+  ok("rcv: the old deliveries are kept in History", s8.sheets.History.data.slice(h0).some(r => r[0] === "rcv" && JSON.parse(r[2]).rows[0].q === 600));
+  ok("rcv: the audit row has the lot, old and new heads, and the reason", s8.sheets.Audit.data.some(r => { const t = r.join("|"); return t.indexOf("R261210-01") >= 0 && t.indexOf("600") >= 0 && t.indexOf("590") >= 0 && t.indexOf("Recount at the gate") >= 0; }));
+  x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [rv[0], rv[1], { ic: "LA-OWN-GOT", q: 10, su: "Abdi Traders", tr: "3-88888" }], why: "Service truck entered by mistake" });
+  rv = rdoc("rcv", Y);
+  ok("rcv: a deleted lot number is not given again", x.ok && rv.length === 3 && rv[2].lot === "R261210-04", rv);
+  x = c8({ a: "save", k: "lv", d: Y, rows: lv, rcv: [rv[0], rv[1], rv[2], { ic: "LA-OWN-GOT", q: 100, su: "Abdi Traders", tr: "3-99999" }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 50, tr: "3-77777" }], why: "Late truck" });
+  ok("rcv: received above the available heads saves with a warning", x.ok && (x.warn || []).some(w => /received but 1000 in Livestock Availability/.test(w)), x);
+  rv = rdoc("rcv", Y);
+  // ante mortem and production see the delivery lots
+  const cx = c8({ a: "ctx" }, "tekeste").ctx;
+  const rl = ((cx.pre.rl || {})[D] || {})["OWN|SHG"] || [];
+  ok("trace: the vets see the delivery lots of the slaughter lot", rl.length === 4 && rl[0].lot === "R261210-01" && rl[0].su === "Abdi Traders" && rl[0].tr === "3-12345 AA", cx.pre.rl);
+  ok("trace: production sees the delivery lots", (((c8({ a: "ctx" }, "robel").ctx.pre.rl || {})[D] || {})["OWN|SHG"] || []).length === 4);
+  const lc = c8({ a: "ctx" }).ctx;
+  ok("trace: Livestock gets its deliveries back and the supplier list", ((lc.data.rcv || {})[Y] || []).length === 5 && (lc.pre.sups || []).some(s => s[0] === "Abdi Traders" && s[1] === "Adama" && s[2] === "Borana"), [lc.data.rcv, lc.pre.sups]);
+  // AM observations, then slaughter and post mortem
+  x = c8({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 1050, h: 20, hn: "Fever", rj: 30, rc: [["Sick / fever", 30]], ob: "20 coughing, treated with oxytetracycline" }] }, "gebeyehu");
+  ok("am: observations, findings and treatment are saved", x.ok && rdoc("am", D)[0].ob === "20 coughing, treated with oxytetracycline", [x.error, rdoc("am", D)]);
+  const get8 = (k, d) => rdoc(k, d);
+  let rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
+  ok("recon: received, inspected, approved, held, rejected per slaughter lot", rc && rc.rcv === 1100 && rc.ins === 1100 && rc.ap === 1050 && rc.hl === 20 && rc.rj === 30 && rc.rl.length === 4, rc);
+  ok("recon: not slaughtered yet is open, with the reason", rc.st === "Open" && rc.iss.some(i => /held/.test(i[1])), rc);
+  x = c8({ a: "save", k: "prod", d: D, rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 1000 }], sl: [{ ic: "AM-OWN-SHG", bt: [1000] }] }, "robel");
+  rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
+  ok("recon: 50 approved not slaughtered and post mortem missing", x.ok && rc.rem === 50 && rc.iss.some(i => /approved not slaughtered/.test(i[1])) && rc.iss.some(i => /post mortem missing/.test(i[1])), [x.error, rc]);
+  x = c8({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 996, cc: 4, rc: [["Tuberculosis", 4]] }] }, "tekeste");
+  rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
+  ok("recon: post mortem counted, the lot still shows what is left", x.ok && rc.hasPm && rc.pmok === 996 && rc.pmcc === 4 && !rc.iss.some(i => /post mortem/.test(i[1])), [x.error, rc]);
+  ok("recon: the service line is apart from own", L.recon(D, D, get8).some(t => t.k === "SRV|CUS-001|SHG" && t.rcv === 50));
+  // the slaughter lot lists its delivery lots
+  const lt = L.lots(D, get8, {}).find(t => t.g === "SHG");
+  ok("trace: the slaughter lot lists its delivery lots", lt && (lt.rl || []).some(l => l.lot === "R261210-01"), lt && lt.rl);
+  // old days without deliveries stay valid
+  const s9 = { sheets: {}, now: "2026-12-11T09:00:00Z" };
+  makeEnv(CODE, s9).setup(); s9.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  const c9 = (o, u) => JSON.parse(makeEnv(CODE, s9).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  c9({ a: "save", k: "lv", d: Y, rows: lv });
+  c9({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 1000 }] }, "gebeyehu");
+  const g9 = (k, d) => { const r = s9.sheets.Data.data.find(z => z[0] === k && String(z[1]).startsWith(d)); return r ? JSON.parse(r[2]).rows : null; };
+  const r9 = L.recon(D, D, g9).find(t => t.k === "OWN|SHG");
+  ok("old days: no deliveries is still valid, received shows blank", r9 && r9.rcv === null && r9.ap === 1000 && !r9.iss.some(i => /received/.test(i[1])), r9);
+  ok("old days: export carries the deliveries of the day before", !!(c8({ a: "export", d1: D, d2: D }).docs || {})["rcv|" + Y]);
+}
+
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

@@ -130,6 +130,7 @@ var L = (function () {
   function lotNo(d, g) { return "L" + String(d).slice(2).replace(/-/g, "") + "-" + g; }
   function lots(d, get, led) {
     var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hl: 0, sl: 0, pm: 0, cc: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, oi: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
+    var rl0 = rcvLots(d, get); Object.keys(rl0).forEach(function (k) { var t = o(k.split("|").pop()); t.rl = (t.rl || []).concat(rl0[k]); });
     p.heads.forEach(function (x) { var t = o(x.g); if (x.av !== null) { t.av += x.av; t.hasLv = true; } if (x.ok !== null) { t.ok += x.ok; t.rj += x.rj; t.hl += x.hl; t.hasAm = true; } t.sl += x.sl || 0; t.pm += x.pm || 0; t.cc += x.cc; });
     p.items.forEach(function (x) { var g = PGROUP[x.p]; if (!g || !x.res) return; var t = o(g); if (x.u === "KG") t.rk = r1(t.rk + x.res); else t.rp += x.res; });
     var pb = prodByProduct(get("prod", d)); Object.keys(pb).forEach(function (k) { var g = PGROUP[k]; if (!g) return; var t = o(g); t.pp += pb[k][0]; t.pk = r1(t.pk + pb[k][1]); });
@@ -357,6 +358,80 @@ var L = (function () {
   function approvedBy(am) { return byKey(am, "q") || {}; }
   function heldBy(am) { return byKey(am, "h") || {}; }
   function slHeads(sl) { return byKey(sl, "q"); }
+  // ---------------------------------------------------------------- livestock receiving (25.0)
+  // Each delivery (one truck, one species, one supplier) gets its own lot number R<yymmdd>-<nn>, saved with Livestock
+  // Availability as the doc "rcv". It is carried into the slaughter lot of the next day (L<yymmdd>-<group>) by its line key.
+  function rcvKey(it, cu) { return it.sg === "SRV" ? "SRV|" + (cu || "") + "|" + it.g : "OWN|" + it.g; }
+  function rcvLotNo(d, n) { return "R" + String(d).slice(2).replace(/-/g, "") + "-" + (n < 10 ? "0" : "") + n; }
+  function rcvSeq(lot) { var m = /-(\d+)$/.exec(String(lot || "")); return m ? +m[1] : 0; }
+  // rows: {lot, ic (livestock item), cu, q heads, su supplier, ad address, or origin, tr truck}; old: the saved rows;
+  // used: the highest lot number ever given out for that date (from History too), so a number is never used twice.
+  function cleanRcv(d, rows, lvRows, old, used) {
+    var bad = function (m) { return { err: m, warn: [] }; }, out = [], seen = {}, have = {}, warn = [], keep = {}, next = used || 0;
+    if (!isISO(d)) return bad("Choose the date.");
+    if (!Array.isArray(rows) || rows.length > 60) return bad("The deliveries are not valid.");
+    (old || []).forEach(function (r) { if (r.lot) { keep[r.lot] = 1; next = Math.max(next, rcvSeq(r.lot)); } });
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || {}, it = ITEM[r.ic], who = "Delivery " + (i + 1);
+      if (!it || it.st !== "LA") return bad(who + ": choose the species.");
+      if (!it.on) return bad(who + ": " + it.nm + " is no longer in use.");
+      var cu = it.cu ? txt(r.cu).toUpperCase() : "";
+      if (it.cu && !CU[cu]) return bad(who + ": choose the service customer.");
+      if (!it.cu && txt(r.cu)) return bad(who + ": species mismatch: " + it.nm + " is an own species but a service customer was chosen. Choose the service species.");
+      who += " (" + (cu ? cuName(cu) + " " : "") + it.nm + ")";
+      var q = int_(r.q, 1, 100000), su = txt(r.su, 80), ad = txt(r.ad, 120), or = txt(r.or, 80), tr = txt(r.tr, 20).toUpperCase();
+      if (q === null) return bad(who + ": enter the number of heads.");
+      if (!su && !cu) return bad(who + ": enter the supplier.");
+      if (!tr) return bad(who + ": enter the truck registration number.");
+      var dk = tr + "|" + it.c + "|" + cu + "|" + su.toLowerCase();
+      if (seen[dk]) return bad(who + ": the same truck, supplier and species is entered twice.");
+      seen[dk] = 1;
+      var lot = keep[r.lot] && !have[r.lot] ? r.lot : "";
+      if (lot) have[lot] = 1;
+      out.push({ lot: lot, ic: it.c, ch: "", cu: cu, q: q, su: su, ad: ad, or: or, tr: tr });
+    }
+    out.forEach(function (x) { if (!x.lot) { next++; x.lot = rcvLotNo(d, next); } });
+    var rc = {}, av = {};
+    out.forEach(function (x) { var k = rcvKey(ITEM[x.ic], x.cu); rc[k] = (rc[k] || 0) + x.q; });
+    (lvRows || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g) return; var k = rcvKey(it, r.cu); av[k] = (av[k] || 0) + (Number(r.q) || 0); });
+    Object.keys(rc).forEach(function (k) { if (rc[k] > (av[k] || 0)) warn.push(gkName(k) + ": " + rc[k] + " received but " + (av[k] || 0) + " in Livestock Availability. Check both."); });
+    return { rows: out, warn: warn, err: null };
+  }
+  // the deliveries behind one slaughter day, per line key: received the day before (the lairage day)
+  function rcvLots(S, getDoc) {
+    var t = {};
+    (getDoc("rcv", addDays(S, -1)) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g) return; var k = rcvKey(it, r.cu); (t[k] = t[k] || []).push({ lot: r.lot, nm: it.nm, q: r.q, su: r.su, ad: r.ad, or: r.or, tr: r.tr, cu: r.cu }); });
+    return t;
+  }
+  // Reconciliation per slaughter day and line: received, available, inspected, approved, held, rejected, slaughtered,
+  // remaining approved, post mortem. Species groups are never added together.
+  function recon(d1, d2, getDoc) {
+    var out = [];
+    range(d1, d2).forEach(function (d) {
+      var lv = getDoc("lv", addDays(d, -1)), am = getDoc("am", d), sd = getDoc("sl", d), pd = getDoc("pm", d), rl = rcvLots(d, getDoc), av = {};
+      (lv || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g) return; var k = rcvKey(it, r.cu); av[k] = (av[k] || 0) + (Number(r.q) || 0); });
+      var ap = byKey(am, "q") || {}, hl = byKey(am, "h") || {}, rj = byKey(am, "rj") || {}, sl = byKey(sd, "q"), pq = byKey(pd, "q") || {}, pc = byKey(pd, "cc") || {}, pp = byKey(pd, "pc") || {}, ks = {};
+      [av, ap, hl, rj, rl, sl || {}, pq].forEach(function (o) { Object.keys(o).forEach(function (k) { ks[k] = 1; }); });
+      Object.keys(ks).sort().forEach(function (k) {
+        var g = k.split("|").pop(), lots = rl[k] || [], x = {
+          d: d, lot: lotNo(d, g), k: k, g: g, nm: gkName(k), rl: lots, rcv: lots.length ? lots.reduce(function (a, l) { return a + l.q; }, 0) : null,
+          av: lv ? av[k] || 0 : null, hasAm: !!am, ins: am ? (ap[k] || 0) + (hl[k] || 0) + (rj[k] || 0) : null, ap: am ? ap[k] || 0 : null, hl: am ? hl[k] || 0 : null, rj: am ? rj[k] || 0 : null,
+          sl: sl ? sl[k] || 0 : null, hasPm: k in pq, pmok: pq[k] || 0, pmcc: pc[k] || 0, pmpc: pp[k] || 0, iss: []
+        };
+        x.rem = sl && am ? x.ap - x.sl : null;
+        if (x.sl && !am) x.iss.push(["r", x.sl + " slaughtered without ante mortem"]);
+        if (x.rem !== null && x.rem < 0) x.iss.push(["r", x.sl + " slaughtered but " + x.ap + " approved: needs veterinary and management review"]);
+        if (x.rem > 0) x.iss.push(["a", x.rem + " approved not slaughtered"]);
+        if (x.hl) x.iss.push(["a", x.hl + " held, waiting for the vet"]);
+        if (x.sl && !x.hasPm) x.iss.push(["a", "post mortem missing"]);
+        if (x.hasPm && sl && x.pmok + x.pmcc !== x.sl) x.iss.push(["r", "post mortem " + (x.pmok + x.pmcc) + " but " + x.sl + " slaughtered"]);
+        if (x.rcv !== null && x.av !== null && x.rcv > x.av) x.iss.push(["a", x.rcv + " received but " + x.av + " available"]);
+        x.st = x.iss.length ? (x.iss.some(function (i) { return i[0] === "r"; }) ? "Difference" : "Open") : "Reconciled";
+        out.push(x);
+      });
+    });
+    return out;
+  }
   // Slaughtered heads, saved with Production: per lot line, in one or more batches. Never more than approved at ante
   // mortem for that day; held and rejected animals cannot be slaughtered; products need their slaughtered heads.
   function cleanHeads(d, rows, prodRows, getDoc) {
@@ -431,6 +506,7 @@ var L = (function () {
         if (hd === null) return bad(who + ": held heads must be a whole number.");
         if (hd && !hn) return bad(who + ": say why the " + hd + " held animal" + (hd === 1 ? " is" : "s are") + " held.");
         if (hd) { x.h = hd; x.hn = hn; }
+        var ob = txt(r.ob, 200); if (ob) x.ob = ob;          // 25.0: observations, clinical findings, treatment
       }
       if (kind === "pm") {               // carcasses passed (q), condemned whole (cc) and partly (pc, with kg trimmed), organs
         var cc = int_(r.cc === "" || r.cc == null ? 0 : r.cc, 0, 100000), pc = int_(r.pc === "" || r.pc == null ? 0 : r.pc, 0, 100000), pk = qty(r.pk, "KG");
@@ -450,7 +526,7 @@ var L = (function () {
       if (!x.q && !x.rj && !x.h && !x.cc && !x.pc && !(x.og && x.og.length)) continue;
       var k = key(x);
       if (k in at && kind === "pm") return bad(who + ": entered twice.");
-      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { if (y.rj || x.rc) { y.rc = rcOf(y).concat(rcOf(x)); y.why = txt(rcText(y.rc), 300); } else y.why = y.why || x.why; y.rj = (y.rj || 0) + x.rj; } if (x.h) { y.h = (y.h || 0) + x.h; y.hn = txt([y.hn, x.hn].filter(Boolean).join("; "), 200); } }
+      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { if (y.rj || x.rc) { y.rc = rcOf(y).concat(rcOf(x)); y.why = txt(rcText(y.rc), 300); } else y.why = y.why || x.why; y.rj = (y.rj || 0) + x.rj; } if (x.h) { y.h = (y.h || 0) + x.h; y.hn = txt([y.hn, x.hn].filter(Boolean).join("; "), 200); } if (x.ob) y.ob = txt([y.ob, x.ob].filter(Boolean).join("; "), 200); }
       else { at[k] = out.length; out.push(x); }
     }
     if (!out.length) return bad("Nothing entered yet.");
@@ -803,7 +879,7 @@ var L = (function () {
   setMasters();
   function r2(x) { return rnd(x, 2); }
   // v21 audit: what changed between two saves of a form, line by line: [[line, field, old, new], ...]
-  var KEYF = ["ic", "c", "cu", "ch", "sg", "g", "p"];
+  var KEYF = ["lot", "ic", "c", "cu", "ch", "sg", "g", "p"];     // "lot": a delivery (25.0), so two trucks of one species stay apart
   function rowKey(r) { return KEYF.filter(function (f) { return r[f] !== undefined && r[f] !== ""; }).map(function (f) { return r[f]; }).join(" / ") || "line"; }
   function diffRows(a, b) {
     var A = {}, B = {}, out = [], keys = [];
@@ -1269,7 +1345,7 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, MD_SP: MD_SP, mdPName: mdPName, mdProducts: mdProducts, mdCustomers: mdCustomers, mdOffal: mdOffal, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
@@ -1295,7 +1371,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "24.0";
+var VERSION = "25.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2034,10 +2110,10 @@ function loadData_() {
   var v = sheet_("Data").getDataRange().getValues(), map = {};
   for (var i = 1; i < v.length; i++) {
     var k = String(v[i][0] || "").trim(), d = iso_(v[i][1]);
-    if (!(L.KINDS[k] || k === "sl") || !L.isISO(d)) continue;     // "sl": slaughtered heads, saved with Production
+    if (!(L.KINDS[k] || k === "sl" || k === "rcv") || !L.isISO(d)) continue;     // "sl": slaughtered heads (with Production); "rcv": deliveries (with Livestock)
     var rows = null;
     try { rows = JSON.parse(v[i][2]).rows; } catch (e) { rows = null; }
-    if (!L.isNew(k === "sl" ? "am" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
+    if (!L.isNew(k === "sl" ? "am" : k === "rcv" ? "lv" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
     if (k === "stock") rows = L.normStock(rows);      // pieces and kg
     map[k + "|" + d] = { rows: rows, by: String(v[i][3] || ""), at: at_(v[i][4]), row: i + 1 };
   }
@@ -2078,7 +2154,7 @@ function save_(q, user) {
   try {
     var map = loadData_(), t = today_();
     var st = settings_(), c = L.clean(k, q, t, user.admin, getter_(map), allow_(user, st, t));
-    if (c.err) return { ok: false, error: c.err };
+    if (c.err) { log_(user.nm, "Blocked", k, q.d, c.err); return { ok: false, error: c.err }; }     // 25.0: every blocked save is an audit event
     if (k === "stock") {
       var trial = {}; Object.keys(map).forEach(function (key) { trial[key] = map[key]; });
       trial["stock|" + c.d] = { rows: c.rows };
@@ -2102,6 +2178,18 @@ function save_(q, user) {
       c.warn = c.warn.concat(hs.warn);
       if (!hs.rows.length && !oldSl) hs = null;
     }
+    // 25.0: Livestock also carries the deliveries (doc "rcv"): supplier, truck, origin and a lot number per delivery
+    var rv = null, oldRv = map["rcv|" + c.d];
+    if (k === "lv" && Array.isArray(q.rcv)) {
+      rv = L.cleanRcv(c.d, q.rcv, c.rows, oldRv ? oldRv.rows : null, rcvUsed_(c.d));
+      if (rv.err) { log_(user.nm, "Blocked", "lv", c.d, rv.err); return { ok: false, error: rv.err }; }
+      c.warn = c.warn.concat(rv.warn);
+      if (!rv.rows.length && !oldRv) rv = null;
+    }
+    if (rv && oldRv && L.diffRows(oldRv.rows, rv.rows).length && !String(q.why || "").trim()) {
+      if (!q.queued) return { ok: false, needWhy: true, warn: c.warn.concat(["You are changing saved deliveries. Say why; the old and new values and your reason are kept in the audit trail."]) };
+      q.why = "(sent later from the phone, no reason given)";
+    }
     // v21: with the "reasons" switch on, a save with warnings needs a reason (entries sent later from the outbox are kept, marked)
     var why = String(q.why || "").trim().slice(0, 300);
     var old = map[k + "|" + c.d], amend = (old && (k === "am" || k === "prod" || k === "pm") && L.diffRows(old.rows, c.rows).length) || (hs && oldSl && L.diffRows(oldSl.rows, hs.rows).length);
@@ -2121,16 +2209,8 @@ function save_(q, user) {
     map[k + "|" + c.d] = { rows: c.rows, by: user.nm, at: at };
     writeEntries_(k, c.d, c.rows, user.nm, at);
     var ch = audit_(user.nm, k, c.d, old ? old.rows : null, c.rows, why, c.warn, at);
-    if (hs) {                                 // the slaughtered heads: same History and Audit as any entry
-      var sj = JSON.stringify({ rows: hs.rows });
-      if (oldSl) {
-        var pv = sh.getRange(oldSl.row, 1, 1, 5).getValues()[0];
-        sheet_("History").appendRow([pv[0], iso_(pv[1]), pv[2], pv[3], at_(pv[4]), at]);
-        sh.getRange(oldSl.row, 1, 1, 5).setValues([["sl", c.d, sj, user.nm, at]]);
-      } else sh.appendRow(["sl", c.d, sj, user.nm, at]);
-      map["sl|" + c.d] = { rows: hs.rows, by: user.nm, at: at };
-      ch += audit_(user.nm, "sl", c.d, oldSl ? oldSl.rows : null, hs.rows, "", [], at);
-    }
+    if (hs) ch += saveSide_(sh, map, "sl", c.d, hs.rows, oldSl, user, at, why);     // the slaughtered heads: same History and Audit as any entry
+    if (rv) ch += saveSide_(sh, map, "rcv", c.d, rv.rows, oldRv, user, at, why);    // the deliveries
     log_(user.nm, old ? "Corrected" : "Saved", k, c.d, (old ? ch + " change" + (ch === 1 ? "" : "s") : "") + (why ? (old ? "; " : "") + "reason: " + why : ""));
     return { ok: true, replaced: !!old, warn: c.warn, ctx: ctx_(user, map) };
   } finally {
@@ -2138,11 +2218,33 @@ function save_(q, user) {
   }
 }
 
+// A document saved together with a form (slaughtered heads with Production, deliveries with Livestock): the old one
+// goes to History, every changed value to Audit with the reason, nothing is overwritten silently.
+function saveSide_(sh, map, k, d, rows, old, user, at, why) {
+  var j = JSON.stringify({ rows: rows });
+  if (old) {
+    var pv = sh.getRange(old.row, 1, 1, 5).getValues()[0];
+    sheet_("History").appendRow([pv[0], iso_(pv[1]), pv[2], pv[3], at_(pv[4]), at]);
+    sh.getRange(old.row, 1, 1, 5).setValues([[k, d, j, user.nm, at]]);
+  } else { sh.appendRow([k, d, j, user.nm, at]); }
+  map[k + "|" + d] = { rows: rows, by: user.nm, at: at, row: old ? old.row : sh.getLastRow() };
+  if (!old) return 0;
+  var out = L.diffRows(old.rows, rows).map(function (x) { return [at, user.nm, k === "sl" ? "Slaughtered heads" : "Deliveries", d, String(x[0]), String(x[1]), String(x[2]), String(x[3]), why || ""]; });
+  if (out.length) { var a = sheet_("Audit"); a.getRange(a.getLastRow() + 1, 1, out.length, 9).setValues(out); }
+  return out.length;
+}
+// the highest delivery lot number ever given for a date (saved or in History), so a lot number is never used twice
+function rcvUsed_(d) {
+  var v = sheet_("History").getDataRange().getValues(), n = 0;
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]) === "rcv" && iso_(v[i][1]) === d) { try { JSON.parse(v[i][2]).rows.forEach(function (r) { n = Math.max(n, L.rcvSeq(r.lot)); }); } catch (e) {} }
+  return n;
+}
+
 // daily_entry (the LUNA Daily Numbers layout): the rows of this form and date are replaced (upsert on date, item,
 // channel and customer; created_at is kept for a key that already existed). Dispatch & Stock goes to stock_entry.
 function writeEntries_(k, d, rows, by, at) {
   if (k === "offal" || k === "pack") return writeOffal_(k, d, rows, by, at);
-  if (k === "pm" || k === "sl") return;       // post mortem and slaughtered heads live in Data (with History and Audit) only
+  if (k === "pm" || k === "sl" || k === "rcv") return;       // post mortem and slaughtered heads live in Data (with History and Audit) only
   var stock = k === "stock", sh = sheet_(stock ? "stock_entry" : "daily_entry"), n = HEAD[stock ? "stock_entry" : "daily_entry"].length, last = sh.getLastRow();
   var all = last > 1 ? sh.getRange(2, 1, last - 1, n).getValues() : [], keep = [], created = {};
   var mine = function (r) { return iso_(r[0]) === d && (stock || String(r[1]).slice(0, 2) === L.STAGE[k]); };
@@ -2214,6 +2316,17 @@ function ctx_(user, map) {
     });
   });
   if (ks.indexOf("am") >= 0) { pre.av = {}; pre.avCu = {}; days("am").forEach(function (d) { pre.av[d] = L.available(d, get); pre.avCu[d] = L.availableCu(d, get); }); }
+  if (ks.indexOf("lv") >= 0) {             // 25.0: the deliveries of each open day, and the suppliers used lately (name, address, origin)
+    data.rcv = {}; var sup = {};
+    days("lv").forEach(function (d) { if (get("rcv", d)) data.rcv[d] = get("rcv", d); });
+    Object.keys(map).filter(function (key) { return key.indexOf("rcv|") === 0 && key.split("|")[1] >= L.addDays(t, -90); }).sort()
+      .forEach(function (key) { map[key].rows.forEach(function (r) { if (!r.su) return; var o = sup[r.su.toLowerCase()] || [r.su, "", ""]; sup[r.su.toLowerCase()] = [r.su, r.ad || o[1], r.or || o[2]]; }); });
+    pre.sups = Object.keys(sup).map(function (x) { return sup[x]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).slice(0, 80);
+  }
+  ["am", "prod", "pm"].forEach(function (k) {           // 25.0: the delivery lots behind each slaughter day
+    if (ks.indexOf(k) < 0) return;
+    pre.rl = pre.rl || {}; days(k).forEach(function (d) { if (!pre.rl[d]) pre.rl[d] = L.rcvLots(d, get); });
+  });
   if (ks.indexOf("order") >= 0) {
     pre.ok = {}; pre.av2 = {};
     days("order").forEach(function (d) { pre.ok[d] = get("am", d) ? L.amPassed(d, get) : null; pre.av2[d] = L.available(d, get); });
@@ -2480,6 +2593,7 @@ function admin_(q, user) {
     } else if (q.a === "adminErase") {
       var ks = (q.kinds || []).filter(function (k) { return L.KINDS[k]; });
       if (ks.indexOf("prod") >= 0) ks.push("sl");
+      if (ks.indexOf("lv") >= 0) ks.push("rcv");
       if (!ks.length || !L.isISO(q.d1) || !L.isISO(q.d2) || q.d2 < q.d1) return { ok: false, error: "Choose the forms and the dates." };
       if (q.confirm !== "ERASE") return { ok: false, error: "Type ERASE to confirm." };
       var sh = sheet_("Data"), v = sh.getDataRange().getValues(), at = now_(), gone = [];
@@ -2489,7 +2603,7 @@ function admin_(q, user) {
         sheet_("History").appendRow([k, d, v[i][2], v[i][3], at_(v[i][4]), "ERASED " + at + " by " + user.nm]);
         sh.deleteRow(i + 1);
         writeEntries_(k, d, [], "", "");
-        if (k !== "sl") gone.push(k + " " + d);
+        if (k !== "sl" && k !== "rcv") gone.push(k + " " + d);
       }
       log_(user.nm, "Erased", "", q.d1 + " to " + q.d2, ks.map(function (k) { return L.KINDS[k]; }).join(", ") + ": " + gone.length + " entries");
       var r = admin_({ a: "admin" }, user); r.erased = gone.length; r.gone = gone; r.ctx = ctx_(user, loadData_());
