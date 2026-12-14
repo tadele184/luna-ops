@@ -998,6 +998,8 @@ var L = (function () {
     s.heads = s.own + s.srv;
     s.plan = { SHG: s.pl.OWN.SHG + s.pl.SRV.SHG, CAT: s.pl.OWN.CAT + s.pl.SRV.CAT };
     s.pa = { SHG: s.plan.SHG ? s.hd.SHG / s.plan.SHG : null, CAT: s.plan.CAT ? s.hd.CAT / s.plan.CAT : null };
+    s.pao = { SHG: s.pl.OWN.SHG ? s.oh.SHG / s.pl.OWN.SHG : null, CAT: s.pl.OWN.CAT ? s.oh.CAT / s.pl.OWN.CAT : null };   // own and service against their own plan
+    s.pas = { SHG: s.pl.SRV.SHG ? s.sh.SHG / s.pl.SRV.SHG : null, CAT: s.pl.SRV.CAT ? s.sh.CAT / s.pl.SRV.CAT : null };
     s.rjr = s.heads + s.rj ? s.rj / (s.heads + s.rj) : null;
     s.rjrg = { SHG: s.hd.SHG + s.rjg.SHG ? s.rjg.SHG / (s.hd.SHG + s.rjg.SHG) : null, CAT: s.hd.CAT + s.rjg.CAT ? s.rjg.CAT / (s.hd.CAT + s.rjg.CAT) : null };
     // carcass weight per head, per species and kept apart for own and service animals (different buyers, different animals)
@@ -1066,7 +1068,7 @@ var L = (function () {
     var vs = o.vs || "the period before", F = [];
     var sp = MD_SP.map(function (g) {
       var k = g[0], b = base;
-      return { g: k, l: g[1], heads: cur.hd[k], hc: b ? pc(cur.hd[k], B(b.hd[k])) : null, plan: cur.plan[k], pa: cur.pa[k], rj: cur.rjg[k], own: cur.oh[k], srv: cur.sh[k],
+      return { g: k, l: g[1], heads: cur.hd[k], hc: b ? pc(cur.hd[k], B(b.hd[k])) : null, plan: cur.plan[k], pa: cur.pa[k], rj: cur.rjg[k], own: cur.oh[k], srv: cur.sh[k], plO: cur.pl.OWN[k], plS: cur.pl.SRV[k], paO: cur.pao[k], paS: cur.pas[k], rjO: cur.rjs.OWN[k], rjS: cur.rjs.SRV[k],
         ak: cur.kg[k], akc: b ? pc(cur.kg[k], B(b.kg[k])) : null, dk: cur.dkg[k], dkc: b ? pc(cur.dkg[k], B(b.dkg[k])) : null, st: cur.stg ? cur.stg[k] : null, cover: cur.coverg[k] };
     });
     var unit = [], P1 = mdProducts(cur), P0 = base ? mdProducts(base) : [], pw = function (L0, p) { var o = L0.filter(function (z) { return z.p === p; })[0]; return o && o.pcs && o.kg ? o.kg / o.pcs : null; };
@@ -1077,70 +1079,47 @@ var L = (function () {
     MD_SP.forEach(function (g) { if (cur.attg[g[0]] !== null) unit.push({ l: "Production against reservation, " + g[1].toLowerCase(), v: cur.attg[g[0]], u: "%", b: base ? base.attg[g[0]] : null }); });
     var none = !cur.heads && !cur.ak && !cur.dk;
     if (none) return { sp: sp, unit: unit, find: [{ lv: "a", t: "No slaughter was recorded " + (o.when || "in this period") + "." }], head: "No slaughter was recorded " + (o.when || "in this period") + "." };
-    // 1. planned against actual slaughter, per species
-    var pl = [];
+    // Key findings, kept short: the Managing Director reads them between meetings. Three that are always there
+    // (slaughter against plan, own and service apart; service; value), then the one or two most serious issues.
+    var rt = function (a, p) { return p ? a / p : null; };
+    var pl = [], worstPa = null;
     sp.forEach(function (x) {
-      if (!x.plan && !x.heads) return;
-      if (!x.plan) { pl.push(x.l + ": " + k0(x.heads) + " slaughtered, no plan entered"); return; }
-      pl.push(x.l + ": " + k0(x.heads) + " slaughtered against " + k0(x.plan) + " planned (" + pt(x.pa) + ")");
-    });
-    var worstPa = sp.filter(function (x) { return x.pa !== null; }).reduce(function (m, x) { return m === null || x.pa < m ? x.pa : m; }, null);
-    if (pl.length) F.push({ lv: worstPa === null ? "a" : worstPa >= 0.95 ? "g" : worstPa >= 0.85 ? "a" : "r", t: pl.join(". ") + "." + (worstPa !== null && worstPa < 0.95 ? " Planned animals that are not slaughtered leave labour and chiller space idle and delay customers." : "") });
-    // 2. meat produced per species, split into "more or fewer animals" and "heavier or lighter carcasses"
-    var out1 = [];
-    sp.forEach(function (x) { if (!x.ak && !x.heads) return; out1.push(x.l + " " + k0(x.ak) + " kg from " + k0(x.heads) + " animals" + (x.akc !== null ? " (" + ch(x.akc) + ")" : "")); });
-    // where the change in kg came from, per product (more or fewer carcasses, heavier or lighter ones): the largest per species
-    var parts = [];
-    if (base) MD_SP.forEach(function (g) {
-      var best = null;
-      mdProducts(cur).filter(function (o) { return o.g === g[0]; }).forEach(function (o) {
-        var b0 = mdProducts(base).filter(function (z) { return z.p === o.p; })[0]; if (!b0 || !o.pcs || !b0.pcs || !o.kg || !b0.kg) return;
-        var n1 = o.pcs, n0 = b0.pcs * f, w1 = o.kg / o.pcs, w0 = b0.kg / b0.pcs, dv = (n1 - n0) * w0, dw = (w1 - w0) * n1;
-        if (!best || Math.abs(dv) + Math.abs(dw) > Math.abs(best.dv) + Math.abs(best.dw)) best = { nm: o.nm, dv: dv, dw: dw, w1: w1, w0: w0 };
+      var bits = [];
+      [["own", x.own, x.plO], ["service", x.srv, x.plS]].forEach(function (z) {
+        if (!z[1] && !z[2]) return;
+        var r = rt(z[1], z[2]); if (r !== null && (worstPa === null || r < worstPa)) worstPa = r;
+        bits.push(z[0] + " " + k0(z[1]) + (z[2] ? " of " + k0(z[2]) + " (" + pt(r) + ")" : ", no plan"));
       });
-      if (!best || Math.abs(best.dv + best.dw) < 1) return;
-      var same = k1(best.w1) === k1(best.w0) || Math.abs(best.dw) < 1;
-      parts.push("For " + g[1].toLowerCase() + ", the largest change was " + best.nm.toLowerCase() + ": " + (best.dv >= 0 ? "more carcasses added " : "fewer carcasses took away ") + k0(Math.abs(best.dv)) + " kg" + (same ? " at the same weight (" + k1(best.w1) + " kg a carcass)." : " and " + (best.dw >= 0 ? "heavier carcasses added " : "lighter carcasses took away ") + k0(Math.abs(best.dw)) + " kg (" + k1(best.w1) + " kg a carcass against " + k1(best.w0) + ")."));
+      if (bits.length) pl.push(x.l.toLowerCase() + " " + bits.join(", "));
     });
-    var minC = sp.filter(function (x) { return x.akc !== null; }).reduce(function (m, x) { return m === null || x.akc < m ? x.akc : m; }, null);
-    if (out1.length) F.push({ lv: minC === null || minC >= -0.05 ? "g" : minC >= -0.15 ? "a" : "r", t: "Meat produced: " + out1.join("; ") + (base ? ", against " + vs : "") + "." + (parts.length ? " " + parts.join(" ") : "") });
-    // 3. service slaughter: heads per species and the largest customers
-    if (cur.srv || (base && base.srv)) {
-      var cs = mdCustomers(cur), top = cs.slice(0, 3).map(function (c) { return c.nm + " " + k0(c.heads); });
-      F.push({ lv: "g", t: "Service slaughter: " + k0(cur.sh.SHG) + " goat & sheep and " + k0(cur.sh.CAT) + " cattle for " + cs.filter(function (c) { return c.heads; }).length + " customers" + (top.length ? " (largest: " + top.join(", ") + ")" : "") + ". Service share of slaughter: " + MD_SP.filter(function (g) { return cur.srvShg[g[0]] !== null; }).map(function (g) { return g[1].toLowerCase() + " " + pt(cur.srvShg[g[0]]) + (base && base.srvShg[g[0]] !== null ? " (" + pt(base.srvShg[g[0]]) + " " + vs + ")" : ""); }).join(", ") + ". Service animals earn the slaughter fee, own animals the meat margin." });
+    if (pl.length) F.push({ lv: worstPa === null ? "a" : worstPa >= 0.95 ? "g" : worstPa >= 0.85 ? "a" : "r", t: "Slaughter against plan: " + pl.join("; ") + "." });
+    if (cur.srv) {
+      var cs = mdCustomers(cur).filter(function (c) { return c.heads; });
+      F.push({ lv: "g", t: "Service: " + k0(cur.sh.SHG) + " goat & sheep and " + k0(cur.sh.CAT) + " cattle for " + cs.length + (cs.length === 1 ? " customer" : " customers") + (cs.length > 1 ? ", largest " + cs[0].nm : "") + "." });
     }
-    // 4. what the output was worth at the saved prices, and the estimated contribution after cost (offal valued item by item)
     var fc = o.fc, fb = o.fb;
     if (fc && fc.tot) {
-      var cv0 = fb && fb.tot ? pc(fc.tot, B(fb.tot)) : null, parts2 = [];
-      [["OWN", "own meat"], ["EXP", "export"], ["SRV", "service fees"], ["OFF", "offal (each item at its own price)"]].forEach(function (g) { if (fc.rev[g[0]]) parts2.push(g[1] + " " + k0(fc.rev[g[0]])); });
-      F.push({ lv: cv0 === null || cv0 >= -0.05 ? "g" : cv0 >= -0.15 ? "a" : "r", t: "At the saved prices the output was worth " + k0(fc.tot) + " ETB" + (cv0 !== null ? ", " + ch(cv0) + " on " + vs : "") + " (" + parts2.join(", ") + ")." +
-        " After processing and fixed cost the estimated contribution was " + k0(fc.margin) + " ETB" + (fc.liveMiss ? " before the cost of own livestock, which is not saved yet." : ", " + pt(fc.mr) + " of the value.") + (fc.nov.length ? " Not valued, no price saved: " + fc.nov.slice(0, 3).join(", ") + "." : "") });
+      var cv0 = fb && fb.tot ? pc(fc.tot, B(fb.tot)) : null;
+      F.push({ lv: cv0 === null || cv0 >= -0.05 ? "g" : cv0 >= -0.15 ? "a" : "r", t: "Value of output " + k0(fc.tot) + " ETB" + (cv0 !== null ? " (" + ch(cv0) + " against " + vs + ")" : "") + ", contribution " + k0(fc.margin) + " ETB" + (fc.liveMiss ? " before own livestock cost" : "") + "." });
     }
-    // 5. plan discipline on production
+    // issues: only the serious ones, red first, at most two
+    var I = [], nm = function (k) { return k === "SHG" ? "goat & sheep" : "cattle"; };
+    if (o.cov !== undefined && o.cov !== null && o.cov < 1) I.push({ lv: o.cov < 0.8 ? "r" : "a", t: "Only " + pt(o.cov) + " of the expected forms were sent, so some figures may be incomplete." });
+    var dropK = null; sp.forEach(function (x) { if (x.akc !== null && x.akc < -0.05 && (dropK === null || x.akc < dropK.akc)) dropK = x; });
+    if (dropK) I.push({ lv: dropK.akc >= -0.15 ? "a" : "r", t: "Meat produced " + ch(dropK.akc) + " for " + dropK.l.toLowerCase() + " against " + vs + "." });
+    var rjW = null; MD_SP.forEach(function (g) { var v = cur.rjrg[g[0]]; if (v && v > 0.01 && (rjW === null || v > cur.rjrg[rjW])) rjW = g[0]; });
+    if (rjW) I.push({ lv: cur.rjrg[rjW] > 0.03 ? "r" : "a", t: "Ante mortem rejection " + (cur.rjrg[rjW] * 100).toFixed(1) + "% for " + nm(rjW) + " (" + k0(cur.rjg[rjW]) + " animals)." });
+    var ofl = mdOffal(cur), dmg = ofl.filter(function (x) { return x.kg > 0 && x.dmg / x.kg > 0.05; }).sort(function (a, b) { return b.dmg / b.kg - a.dmg / a.kg; });
+    if (dmg.length) I.push({ lv: dmg[0].dmg / dmg[0].kg > 0.15 ? "r" : "a", t: "Offal damaged or condemned: " + dmg.slice(0, 3).map(function (x) { return x.nm + " " + pt(x.dmg / x.kg); }).join(", ") + "." });
+    var lowO = ofl.filter(function (x) { return x.y !== null && x.y < 0.9; }).sort(function (a, b) { return a.y - b.y; });
+    if (lowO.length) I.push({ lv: lowO[0].y < 0.75 ? "r" : "a", t: "Offal below standard: " + lowO.slice(0, 3).map(function (x) { return x.nm + " " + pt(x.y); }).join(", ") + "." });
     var ag = MD_SP.filter(function (g) { return cur.attg[g[0]] !== null; });
-    if (ag.length) { var lo = Math.min.apply(null, ag.map(function (g) { return cur.attg[g[0]]; })), hi = Math.max.apply(null, ag.map(function (g) { return cur.attg[g[0]]; }));
-      F.push({ lv: lo >= 0.95 && hi <= 1.1 ? "g" : lo >= 0.85 ? "a" : "r", t: "Production against reservation: " + ag.map(function (g) { return g[1].toLowerCase() + " " + pt(cur.attg[g[0]]) + " of " + k0(cur.rkg[g[0]]) + " kg reserved"; }).join("; ") + (lo < 0.95 ? ". Orders that are reserved but not produced are sales at risk." : hi > 1.1 ? ". More was produced than reserved, which adds to stock unless it is sold." : ", in line with the plan.") }); }
-    // 6. quality at intake, per species, in kg of meat not produced
-    if (cur.rj) {
-      var rjt = [];
-      MD_SP.forEach(function (g) { var n = cur.rjg[g[0]]; if (!n) return; var lost = (cur.cw[g[0]] || 0) * n; rjt.push(k0(n) + " " + g[1].toLowerCase() + " (" + (cur.rjrg[g[0]] * 100).toFixed(1) + "%" + (lost >= 1 ? ", about " + k0(lost) + " kg of meat" : "") + ")"); });
-      var mx = Math.max(cur.rjrg.SHG || 0, cur.rjrg.CAT || 0);
-      F.push({ lv: mx > 0.03 ? "r" : mx > 0.01 ? "a" : "g", t: "Rejected at ante mortem: " + rjt.join(" and ") + "." });
-    }
-    // 7. offal yield: only the items below their own standard are named, each on its own
-    var low = mdOffal(cur).filter(function (x) { return x.y !== null && x.y < 0.9; });
-    var dmg = mdOffal(cur).filter(function (x) { return x.kg > 0 && x.dmg / x.kg > 0.05; });
-    if (dmg.length) F.push({ lv: dmg.some(function (x) { return x.dmg / x.kg > 0.15; }) ? "r" : "a", t: "Offal damaged or condemned: " + dmg.slice(0, 5).map(function (x) { return x.nm + " " + pt(x.dmg / x.kg) + " of what was weighed"; }).join(", ") + ". Damaged offal is not sold, so it is lost value even when the yield meets the standard." });
-    if (low.length) F.push({ lv: low.some(function (x) { return x.y < 0.75; }) ? "r" : "a", t: "Offal below its own standard: " + low.slice(0, 5).map(function (x) { return x.nm + " " + pt(x.y); }).join(", ") + (low.length > 5 ? " and " + (low.length - 5) + " more" : "") + "." });
-    // 8. stock per species: stock that sits ages and ties up cash
-    if (cur.stg) {
-      var stt = [], wc = 0;
-      sp.forEach(function (x) { if (!x.st && !x.dk) return; if (x.cover !== null && x.cover > wc) wc = x.cover; stt.push(x.l + (x.st ? " " + k0(x.st) + " kg" + (x.cover !== null ? " (" + rnd(x.cover, 1) + " days of dispatch)" : "") : " none")); });
-      if (stt.length) F.push({ lv: wc > 2 ? "r" : wc > 1.2 ? "a" : "g", t: "Stock at the end: " + stt.join(", ") + "." + (wc > 2 ? " Stock is building up: chilled carcasses lose weight and value every day, and the meat ties up cash." : wc > 1.2 ? " Watch the stock so it does not build up." : "") });
-    }
-    // 9. how far the figures can be trusted
-    if (o.cov !== undefined && o.cov !== null && o.cov < 1) F.push({ lv: o.cov < 0.8 ? "r" : "a", t: "Only " + pt(o.cov) + " of the expected forms were sent, so some figures may be incomplete" + (o.miss ? " (" + o.miss + ")" : "") + "." });
+    if (ag.length) { var loG = ag.reduce(function (m, g) { return m === null || cur.attg[g[0]] < cur.attg[m[0]] ? g : m; }, null), hiG = ag.reduce(function (m, g) { return m === null || cur.attg[g[0]] > cur.attg[m[0]] ? g : m; }, null);
+      if (cur.attg[loG[0]] < 0.95) I.push({ lv: cur.attg[loG[0]] >= 0.85 ? "a" : "r", t: "Only " + pt(cur.attg[loG[0]]) + " of reserved " + nm(loG[0]) + " kg was produced, so orders are at risk." });
+      else if (cur.attg[hiG[0]] > 1.1) I.push({ lv: "a", t: pt(cur.attg[hiG[0]]) + " of reserved " + nm(hiG[0]) + " kg was produced, which adds to stock." }); }
+    if (cur.stg) { var stW = null; sp.forEach(function (x) { if (x.st && x.cover !== null && x.cover > 1.2 && (stW === null || x.cover > stW.cover)) stW = x; });
+      if (stW) I.push({ lv: stW.cover > 2 ? "r" : "a", t: "Stock building up: " + stW.l.toLowerCase() + " " + k0(stW.st) + " kg, " + rnd(stW.cover, 1) + " days of dispatch." }); }
+    I.filter(function (x) { return x.lv === "r"; }).concat(I.filter(function (x) { return x.lv === "a"; })).slice(0, 2).forEach(function (x) { F.push(x); });
     var hp = sp.filter(function (x) { return x.heads || x.plan; }).map(function (x) { return k0(x.heads) + " " + x.l.toLowerCase() + (x.plan ? " (" + pt(x.pa) + " of plan)" : ""); });
     var worst = F.filter(function (x) { return x.lv === "r"; })[0] || F.filter(function (x) { return x.lv === "a"; })[0];
     var head = "Slaughtered " + (o.when || "in this period") + ": " + hp.join(" and ") + "." + (worst && worst !== F[0] ? " " + worst.t.split(/\.(?:\s|$)/)[0] + "." : "");
@@ -1176,7 +1155,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.8";
+var VERSION = "22.9";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2591,7 +2570,12 @@ function mdMail_(w, d) {
   var tbl = function (rows) { return '<table style="width:100%;border-collapse:collapse">' + rows + "</table>"; };
   var dot = function (g) { return '<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:' + col[g] + ';margin-right:6px"></span>'; };
   // plan against actual, per species
-  var h1 = tbl(th(["Species", "Planned", "Slaughtered", "Of plan", "Rejected", "Own", "Service"]) + B.sp.map(function (x) { return td([dot(x.g) + x.l, cur.plDays ? n(x.plan) : "-", "<b>" + n(x.heads) + "</b>", pt(x.pa), n(x.rj), n(x.own), n(x.srv)]); }).join(""));
+  var grp = function (x, t) { return '<tr><td colspan="5" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
+  var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
+  var h1 = tbl(th(["Slaughter", "Planned", "Slaughtered", "Of plan", "Rejected"]) + B.sp.map(function (x) {
+    if (!x.heads && !x.plan && !x.rj) return grp(x, ": none");
+    return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", cur.plDays ? paS(x.paO) : "-", n(x.rjO)]) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", cur.plDays ? paS(x.paS) : "-", n(x.rjS)]);
+  }).join(""));
   // per species: animals, meat produced, dispatched, stock, each with its change
   var spT = '<table style="width:100%;border-spacing:8px 0;margin:8px -8px 0"><tr>' + B.sp.map(function (x) {
     var r = function (l, v, u, c, s) { return '<tr><td style="font:12px Arial;color:' + grey + ';padding:5px 0;border-top:1px solid ' + line + '">' + l + '</td><td style="font:700 15px Arial;color:' + navy + ';text-align:right;padding:5px 0;border-top:1px solid ' + line + '">' + n(v) + ' <span style="font:11px Arial;color:' + grey + '">' + u + '</span><div style="font:11px Arial;color:' + grey + '">' + (c !== null && c !== undefined ? chg(c) + " vs " + vsS : s || "") + "</div></td></tr>"; };

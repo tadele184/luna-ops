@@ -386,7 +386,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md: with livestock cost saved the full contribution is shown", !f2.liveMiss && f2.cost.live === 40 * 6000 + 4 * 60000 && Math.abs(f2.cost.fix - 1444802) < 0.01);
   ok("md: value per own animal kept per species", Math.abs(f1.perOwn.SHG - 500 * 1085.15 / 40) < 0.01 && Math.abs(f1.perOwn.CAT - 800 * 880.31 / 4) < 0.01);
   const bb = L.mdBrief(s1, null, { fc: f1 });
-  ok("md: a finding gives the value and says the livestock cost is missing", bb.find.some(x => /worth/.test(x.t) && /before the cost of own livestock/.test(x.t)));
+  ok("md: a finding gives the value and says the livestock cost is missing", bb.find.some(x => /Value of output/.test(x.t) && /before own livestock cost/.test(x.t)), bb.find.map(x => x.t));
   // the server
   const U = st.sheets.Users.data;
   U.push(["tesfalidet", "Tesfalidet", "Managing Director", "1234", "", "yes", "no", "yes", "md@example.com"]);
@@ -454,6 +454,27 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const all = (html + gs);
   ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
   ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
+}
+
+{
+  // 22.9: shorter findings, slaughter against plan with own and service apart (species kept apart)
+  const day = "2026-12-10", prev = "2026-12-09";
+  const docs = {
+    ["lv|" + prev]: [{ ic: "LA-OWN-GOT", q: 50 }, { ic: "LA-OWN-BUL-OWN", q: 5 }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 100 }, { ic: "LA-SRV-BUL-OWN", cu: "CUS-003", q: 4 }],
+    ["am|" + day]: [{ ic: "AM-OWN-SHG", q: 48, rj: 2 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90, rj: 1 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
+    ["offal|" + day]: [{ c: "GLIV", pcs: 48, kg: 20, dmg: 8 }, { c: "STRP", pcs: 48, kg: 46 }]
+  };
+  const s = L.mdSum([L.mdDay(day, (k, x) => docs[k + "|" + x] || null, {})]);
+  ok("md 22.9: own and service each against their own plan", Math.abs(s.pao.SHG - 48 / 50) < 1e-9 && Math.abs(s.pas.SHG - 90 / 100) < 1e-9 && s.pao.CAT === 1 && Math.abs(s.pas.CAT - 3 / 4) < 1e-9);
+  const b = L.mdBrief(s, null, { when: "on 10 Dec" });
+  const sp0 = b.sp[0], sp1 = b.sp[1];
+  ok("md 22.9: species rows carry own and service plan, slaughter and rejection", sp0.plO === 50 && sp0.plS === 100 && sp0.own === 48 && sp0.srv === 90 && sp0.rjO === 2 && sp0.rjS === 1 && sp1.plS === 4 && sp1.srv === 3);
+  const pl = b.find[0].t;
+  ok("md 22.9: first finding is slaughter against plan, own and service apart per species", /^Slaughter against plan: goat & sheep own 48 of 50 \(96%\), service 90 of 100 \(90%\); cattle own 5 of 5 \(100%\), service 3 of 4 \(75%\)\.$/.test(pl), pl);
+  ok("md 22.9: findings are few and short", b.find.length <= 5 && b.find.every(f => f.t.length <= 200 && f.t.split(/\.(\s|$)/).filter(x => x && x.trim()).length <= 1), b.find.map(f => f.t));
+  ok("md 22.9: the serious issue still shows (damaged offal)", b.find.some(f => /Offal damaged or condemned: .*40%/.test(f.t)));
+  ok("md 22.9: the planned mark is drawn in the slaughter chart", /s\.p && \+s\.p\[i\]/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.OWN\[k\]; \}\)/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.SRV\[k\]; \}\)/.test(html));
+  ok("md 22.9: the email table has own and service rows", /"&nbsp;&nbsp;&nbsp;&nbsp;Own", cur\.plDays \? n\(x\.plO\)/.test(gs) && /"&nbsp;&nbsp;&nbsp;&nbsp;Service", cur\.plDays \? n\(x\.plS\)/.test(gs));
 }
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
