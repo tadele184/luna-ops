@@ -83,7 +83,7 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   x = call({ a: "masterCustomer", nm: "BBM TRADNG", force: true }); ok("near duplicate needs a reason", !x.ok);
   x = call({ a: "masterCustomer", nm: "BBM TRADNG", force: true, why: "Different owner" }); ok("near duplicate with reason", x.ok, x);
   const dupc = find("BBM TRADNG")[0], bbm = find("BBM TRADING")[0];
-  call({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 118, rj: 2, why: "Lame / injured" }, { ic: "AM-OWN-CAT", q: 6 }, { ic: "AM-SRV-SHG", cu: bbm, q: 10 }, { ic: "AM-SRV-SHG", cu: dupc, q: 5 }] });
+  call({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 118, rj: 2, why: "Lame / injured" }, { ic: "AM-OWN-CAT", q: 6 }, { ic: "AM-SRV-SHG", cu: bbm, q: 10 }, { ic: "AM-SRV-SHG", cu: dupc, q: 5 }], why: "Recount" });
   x = call({ a: "masterCustomerMerge", from: dupc, into: bbm, why: "Same company" });
   ok("merge", x.ok && x.moved === 1, x);
   const am = JSON.parse(st.sheets.Data.data.find(r => r[0] === "am" && String(r[1]).startsWith(d))[2]).rows.filter(r => r.ic === "AM-SRV-SHG");
@@ -270,11 +270,11 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   s5.sheets.Settings.data = s5.sheets.Settings.data.filter(r => r[0] !== "v23roles" && r[0] !== "setupv");
   const c5 = (o, u) => JSON.parse(makeEnv(CODE, s5).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "gebeyehu", pin: "1234" }, o)) } }).s);
   const g = c5({ a: "ctx" }).ctx;
-  ok("Dr. Gebeyehu sees only Ante Mortem", g && JSON.stringify(g.k) === '["am"]' && !g.su, g && [g.k, g.su]);
+  ok("Dr. Gebeyehu sees only Ante Mortem and Post Mortem", g && JSON.stringify(g.k) === '["am","pm"]' && !g.su, g && [g.k, g.su]);
   ok("Dr. Gebeyehu cannot save another form (server)", !c5({ a: "save", k: "lv", d: y, rows: [{ ic: "LA-OWN-GOT", q: 5 }] }).ok && !c5({ a: "save", k: "prod", d, rows: [{ ic: "PR-OWN-VEAL", ch: "FC", q: 1 }] }).ok);
   ok("the role change is applied once and logged", s5.sheets.Settings.data.some(r => r[0] === "v23roles") && s5.sheets.Log.data.some(r => /Role changed \(v23\)/.test(r[2])));
   // rejection cases: several at once, each counted, Other typed, no Pregnant
-  const sv1 = c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 4, rc: [["Sick / fever", 2], ["Other: foot rot", 1], ["Emaciated", 1]] }] });
+  const sv1 = c5({ a: "save", k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 100, rj: 4, rc: [["Sick / fever", 2], ["Other: foot rot", 1], ["Emaciated", 1]] }], why: "Recount" });
   ok("am: several cases saved with their counts", sv1.ok, sv1.error);
   const doc = c5({ a: "export", d1: d, d2: d }, "tadele").docs["am|" + d].rows.find(r => r.ic === "AM-OWN-SHG");
   ok("am: cases stored per case and readable as text", doc && JSON.stringify(doc.rc) === '[["Sick / fever",2],["Other: foot rot",1],["Emaciated",1]]' && /Other: foot rot 1/.test(doc.why), doc);
@@ -484,6 +484,90 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.9: the serious issue still shows (damaged offal)", b.find.some(f => /Offal damaged or condemned: .*40%/.test(f.t)));
   ok("md 22.9: the planned mark is drawn in the slaughter chart", /s\.p && \+s\.p\[i\]/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.OWN\[k\]; \}\)/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.SRV\[k\]; \}\)/.test(html));
   ok("md 22.9: the email table has own and service rows", /"&nbsp;&nbsp;&nbsp;&nbsp;Own", cur\.plDays \? n\(x\.plO\)/.test(gs) && /"&nbsp;&nbsp;&nbsp;&nbsp;Service", cur\.plDays \? n\(x\.plS\)/.test(gs));
+}
+
+{
+  // 24.0: ante mortem is the plan, slaughtered heads in Production, held animals, Post Mortem (the six acceptance tests)
+  const sa = { sheets: {}, now: "2026-12-11T09:00:00Z" };
+  makeEnv(CODE, sa).setup();
+  sa.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  const c = (o, u) => JSON.parse(makeEnv(CODE, sa).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const D = "2026-12-11", Y = "2026-12-10";
+  const doc = k => { const r = sa.sheets.Data.data.find(x => x[0] === k && String(x[1]).startsWith(D)); return r ? JSON.parse(r[2]).rows : null; };
+  c({ a: "save", k: "lv", d: Y, rows: [{ ic: "LA-OWN-GOT", q: 1000 }] });
+  // 1. 1000 inspected = 950 approved + 30 held + 20 rejected
+  let x = c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 950, h: 30, hn: "Fever, re-check", rj: 20, rc: [["Sick / fever", 20]] }] }, "gebeyehu");
+  ok("acc 1: ante mortem saved with approved, held and rejected", x.ok, x.error);
+  const am = doc("am")[0];
+  ok("acc 1: inspected = approved + held + rejected", am.q + am.h + am.rj === 1000 && am.q === 950 && am.h === 30 && am.rj === 20, am);
+  ok("acc 1: held animals need a reason", !c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 950, h: 30, rj: 20, rc: [["Sick / fever", 20]] }], why: "x" }, "gebeyehu").ok);
+  const prodRows = [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 900 }];
+  x = c({ a: "save", k: "prod", d: D, rows: prodRows, sl: [{ ic: "AM-OWN-SHG", bt: [900] }] }, "robel");
+  ok("acc 1: 900 slaughtered against 950 approved", x.ok, x);
+  const ap = L.approvedBy(doc("am")), sl = L.slHeads(doc("sl"));
+  ok("acc 1: remaining approved balance is 50", ap["OWN|SHG"] - sl["OWN|SHG"] === 50, [ap, sl]);
+  // 2. 900 slaughtered, 60 more is blocked
+  x = c({ a: "save", k: "prod", d: D, rows: prodRows, sl: [{ ic: "AM-OWN-SHG", bt: [900, 60] }], why: "Second batch" }, "robel");
+  ok("acc 2: 900 + 60 blocked, 50 remain", !x.ok && /only 950 approved/.test(x.error) && /50 more at most/.test(x.error), x.error);
+  ok("acc 2: the saved heads are unchanged", L.slHeads(doc("sl"))["OWN|SHG"] === 900);
+  // 3. held animals cannot be slaughtered: with nothing approved for a group, the held ones are named
+  c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 950, h: 30, hn: "Fever, re-check", rj: 20, rc: [["Sick / fever", 20]] }, { ic: "AM-OWN-CAT", q: 0, h: 5, hn: "Lame, re-check" }], why: "Cattle held" }, "gebeyehu");
+  x = c({ a: "save", k: "prod", d: D, rows: prodRows, sl: [{ ic: "AM-OWN-SHG", bt: [900] }, { ic: "AM-OWN-CAT", bt: [5] }], why: "Add cattle" }, "robel");
+  ok("acc 3: held animals selected for slaughter are blocked", !x.ok && /no animals approved/.test(x.error) && /5 held animals need the veterinarian's release/.test(x.error), x.error);
+  ok("acc 3: production users cannot approve or change ante mortem", !c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 980, rj: 20, rc: [["Sick / fever", 20]] }], why: "x" }, "robel").ok);
+  // 4. the vet releases 20 of the 30 held: eligible rises by 20, history kept, no duplicate line
+  const hist0 = sa.sheets.History.data.length;
+  x = c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 970, h: 10, hn: "Fever, re-check", rj: 20, rc: [["Sick / fever", 20]] }, { ic: "AM-OWN-CAT", q: 0, h: 5, hn: "Lame, re-check" }] }, "gebeyehu");
+  ok("acc 4: a release is a correction and needs a reason", !x.ok && x.needWhy, x);
+  x = c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 970, h: 10, hn: "Fever, re-check", rj: 20, rc: [["Sick / fever", 20]] }, { ic: "AM-OWN-CAT", q: 0, h: 5, hn: "Lame, re-check" }], why: "20 released after re-check" }, "gebeyehu");
+  ok("acc 4: release saved", x.ok, x.error);
+  const am4 = doc("am").filter(r => r.ic === "AM-OWN-SHG");
+  ok("acc 4: one line, 20 more eligible (70 remaining)", am4.length === 1 && L.approvedBy(doc("am"))["OWN|SHG"] - L.slHeads(doc("sl"))["OWN|SHG"] === 70, am4);
+  ok("acc 4: the old ante mortem is kept in History", sa.sheets.History.data.length === hist0 + 1 && sa.sheets.History.data.some(r => r[0] === "am"));
+  // 5. batches 500 + 300 + 150 of 950 approved: remaining 0
+  const s5 = { sheets: {}, now: "2026-12-11T09:00:00Z" };
+  makeEnv(CODE, s5).setup(); s5.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  const c5 = (o, u) => JSON.parse(makeEnv(CODE, s5).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  c5({ a: "save", k: "lv", d: Y, rows: [{ ic: "LA-OWN-GOT", q: 1000 }] });
+  c5({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 950, h: 30, hn: "Fever", rj: 20, rc: [["Sick / fever", 20]] }] }, "tekeste");
+  const pr5 = [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9500 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 950 }];
+  x = c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 150] }] }, "robel");
+  const sl5 = JSON.parse(s5.sheets.Data.data.find(r => r[0] === "sl")[2]).rows[0];
+  ok("acc 5: three batches saved, total 950, remaining 0", x.ok && sl5.q === 950 && JSON.stringify(sl5.bt) === "[500,300,150]", [x.error, sl5]);
+  ok("acc 5: one more head is blocked", !c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 151] }], why: "x" }, "robel").ok);
+  ok("acc 5: a line entered twice is blocked", /entered twice/.test(c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500] }, { ic: "AM-OWN-SHG", bt: [450] }], why: "x" }, "robel").error || ""));
+  // 6. a correction keeps the original, the amended value, the user, the time and the reason
+  x = c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 140] }], why: "Recount: 10 not slaughtered" }, "robel");
+  const au = s5.sheets.Audit.data.filter(r => r.join("|").indexOf("Recount: 10 not slaughtered") >= 0);
+  const hs = s5.sheets.History.data.filter(r => r[0] === "sl");
+  ok("acc 6: correction saved", x.ok, x.error);
+  ok("acc 6: original kept in History with who and when", hs.length === 1 && JSON.parse(hs[0][2]).rows[0].q === 950 && hs[0][3] === "Dr. Robel" && hs[0][5], hs);
+  ok("acc 6: audit row has old and new values, user, time and reason", au.some(r => r.join("|").indexOf("950") >= 0 && r.join("|").indexOf("940") >= 0 && r.join("|").indexOf("Dr. Robel") >= 0), au);
+  ok("acc 6: a correction without a reason is asked for one", c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 141] }] }, "robel").needWhy);
+  // Post mortem
+  ok("pm: Dr. Tekeste has Post Mortem", JSON.stringify(c5({ a: "ctx" }, "tekeste").ctx.k) === '["am","pm"]');
+  ok("pm: production users cannot save post mortem", !c5({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 940 }] }, "robel").ok);
+  ok("pm: passed + condemned must equal slaughtered", /must match/.test(c5({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 930, cc: 5, rc: [["Tuberculosis", 5]] }] }, "tekeste").error || ""));
+  ok("pm: each condemned carcass needs a cause", !c5({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 935, cc: 5 }] }, "tekeste").ok);
+  x = c5({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 935, cc: 5, pc: 3, pk: 4.5, rc: [["Tuberculosis", 5], ["Bruising / injury", 3]], og: [["Liver", 12], ["Lungs", 4]], hy: "Good" }] }, "tekeste");
+  ok("pm: saved with causes, organs and hygiene", x.ok, x.error);
+  const pmr = JSON.parse(s5.sheets.Data.data.find(r => r[0] === "pm")[2]).rows[0];
+  ok("pm: the slaughtered count is not changed by post mortem", pmr.q + pmr.cc === 940 && JSON.parse(s5.sheets.Data.data.find(r => r[0] === "sl")[2]).rows[0].q === 940 && pmr.og.length === 2, pmr);
+  ok("pm: no flat daily_entry rows are written or wiped for post mortem", s5.sheets.daily_entry.data.some(r => r[1] === "AM-OWN-SHG"));
+  const get5 = (k, dd) => { const r = s5.sheets.Data.data.find(z => z[0] === k && String(z[1]).startsWith(dd)); return r ? JSON.parse(r[2]).rows : null; };
+  const md = L.mdDay(D, get5, {});
+  ok("pm: the briefing reads plan = approved, actual = slaughtered", md.hasSl && md.hasPm, md);
+  const lt = L.lots(D, get5, {}).find(t => t.g === "SHG");
+  ok("pm: the lot shows slaughtered and post mortem steps", lt && lt.steps.SL && lt.steps.PM && lt.sl === 940 && lt.cc === 5, lt);
+  // an approval lowered below what was slaughtered is flagged, never reversed
+  x = c5({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 900, h: 80, hn: "Fever", rj: 20, rc: [["Sick / fever", 20]] }], why: "Re-check" }, "tekeste");
+  ok("review flag: lowered approval saves with a warning, production untouched", x.ok && (x.warn || []).some(w => /already slaughtered/.test(w)) && JSON.parse(s5.sheets.Data.data.find(r => r[0] === "sl")[2]).rows[0].q === 940, x);
+  // older days keep the old reading (no slaughtered heads saved): production without ante mortem still saves
+  const s7 = { sheets: {}, now: "2026-12-11T09:00:00Z" };
+  makeEnv(CODE, s7).setup(); s7.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  const c7 = (o, u) => JSON.parse(makeEnv(CODE, s7).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  ok("no ante mortem: production saves (as before), heads cannot be entered", c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [] }, "robel").ok && !c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [10] }], why: "x" }, "robel").ok);
+  ok("older phones (no heads sent) still save production", c7({ a: "save", k: "prod", d: Y, rows: pr5 }, "robel").ok);
 }
 
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

@@ -1,5 +1,13 @@
 # Changelog
 
+## 24.0: ante mortem is the plan, slaughtered heads, Post Mortem (14 Dec 2026)
+- Ante Mortem: a Held box (with the reason). Inspected = approved + held + rejected. A vet releases held animals by correcting the entry, with a reason.
+- Production: the plan is the heads approved at ante mortem. Heads slaughtered are entered per lot line (own and export, or each service customer, per species), in one or more batches. Never more than approved; held and rejected animals cannot be slaughtered; nothing before ante mortem.
+- New Post Mortem form for Dr. Tekeste and Dr. Gebeyehu: carcasses passed, condemned whole or partly (kg trimmed), the cause of each, organs condemned and a hygiene note. Passed + condemned must equal slaughtered; the slaughtered count is never changed by it.
+- A correction of Ante Mortem, Production or Post Mortem asks for a reason; the old entry stays in History and old and new values in the Audit sheet. An approval lowered below what was slaughtered is flagged for review, never reversed.
+- Kg per slaughtered head is checked for cattle too, against the usual range per species.
+- Alerts, lots and the briefings read slaughtered heads and post mortem. Days saved before 24.0 keep their old reading.
+
 ## 23.0: the same briefing for Tadele and Dr. Henok (14 Dec 2026)
 
 - **Private daily and weekly briefing:** Tadele and Dr. Henok (the briefing users) now get the same report as the Managing Director, titled "Daily briefing" and "Weekly briefing" with no Managing Director title. In the app, "Your briefing" and the More rows open it; the old briefing note is replaced.

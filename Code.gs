@@ -52,26 +52,44 @@ var L = (function () {
   var STAGES = [["LA", "Livestock Availability"], ["AM", "Ante Mortem"], ["RS", "Reservation"], ["PR", "Production"]];
   var SEGMENTS = [["OWN", "Own (Fresh Corner & Kitchen)"], ["EXP", "Export"], ["SRV", "Service"]];
   var CHANNELS = [["FC", "Fresh Corner"], ["KIT", "Kitchen"]];
-  var STAGE = { lv: "LA", am: "AM", order: "RS", prod: "PR" };
-  var KINDS = { lv: "Livestock Availability", am: "Ante Mortem", order: "Reservation", prod: "Production", stock: "Dispatch & Stock", offal: "Offal Yield", pack: "Packing Material" };
+  var STAGE = { lv: "LA", am: "AM", order: "RS", prod: "PR", pm: "AM" };   // Post Mortem uses the ante mortem lines (segment, species, customer)
+  var KINDS = { lv: "Livestock Availability", am: "Ante Mortem", order: "Reservation", prod: "Production", pm: "Post Mortem", stock: "Dispatch & Stock", offal: "Offal Yield", pack: "Packing Material" };
   // Reasons for rejection at ante mortem. "Pregnant" was removed (Dec 2026); old records keep their text.
   // A line can carry several cases, each with its own count: rc = [[case, heads], ...]; "Other: <typed text>" is free.
   var REASONS = ["Sick / fever", "Lame / injured", "Emaciated", "Dead on arrival", "Other"];
+  // Post mortem (Dec 2026): the cause of each condemned carcass (whole or partly), and the organs condemned, each with a count
+  var PM_REASONS = ["Tuberculosis", "Cysticercosis", "Hydatid cyst", "Liver fluke", "Abscess", "Bruising / injury", "Contamination", "Emaciation", "Other"];
+  var ORGANS = ["Liver", "Lungs", "Heart", "Kidneys", "Spleen", "Head", "Other"];
   function rcText(rc) { return (rc || []).map(function (c) { return c[0] + " " + c[1]; }).join("; "); }
   function rcOf(r) { return r && r.rj ? (Array.isArray(r.rc) && r.rc.length ? r.rc : [[r.why || "Not given", r.rj]]) : []; }   // old lines: one case
-  function rcClean(rc, rj) {
+  function rcClean(rc, rj, list, verb) {
+    list = list || REASONS;
     if (!Array.isArray(rc) || rc.length > 12) return { err: "the cases are not valid." };
     var out = [], at = {}, sum = 0;
     for (var i = 0; i < rc.length; i++) {
       var c = rc[i] || [], nm = txt(c[0], 80), n = int_(c[1], 0, 100000);
       if (/^other\b/i.test(nm)) { var t = txt(nm.replace(/^other\s*:?\s*/i, ""), 60); if (!t) return { err: "type what the other case is." }; nm = "Other: " + t; }
-      else { var canon = REASONS.filter(function (x) { return x.toLowerCase() === nm.toLowerCase() && x !== "Other"; })[0]; if (!canon) return { err: "unknown case \"" + nm + "\"." }; nm = canon; }
+      else { var canon = list.filter(function (x) { return x.toLowerCase() === nm.toLowerCase() && x !== "Other"; })[0]; if (!canon) return { err: "unknown case \"" + nm + "\"." }; nm = canon; }
       if (n === null) return { err: nm + ": the number of heads must be a whole number." };
       if (!n) continue;
       sum += n; if (at[nm.toLowerCase()] !== undefined) out[at[nm.toLowerCase()]][1] += n; else { at[nm.toLowerCase()] = out.length; out.push([nm, n]); }
     }
-    if (sum !== rj) return { err: "the cases add up to " + sum + " but " + rj + " were rejected." };
+    if (sum !== rj) return { err: "the cases add up to " + sum + " but " + rj + " were " + (verb || "rejected") + "." };
     return { rc: out };
+  }
+  function organClean(og) {          // [[organ, count], ...]; "Other: <typed text>" is free
+    if (og == null || og === "") return { og: [] };
+    if (!Array.isArray(og) || og.length > 12) return { err: "the organs are not valid." };
+    var out = [], at = {};
+    for (var i = 0; i < og.length; i++) {
+      var c = og[i] || [], nm = txt(c[0], 80), n = int_(c[1], 0, 100000);
+      if (/^other\b/i.test(nm)) { var t = txt(nm.replace(/^other\s*:?\s*/i, ""), 60); if (!t) return { err: "type which other organ." }; nm = "Other: " + t; }
+      else { var canon = ORGANS.filter(function (x) { return x.toLowerCase() === nm.toLowerCase() && x !== "Other"; })[0]; if (!canon) return { err: "unknown organ \"" + nm + "\"." }; nm = canon; }
+      if (n === null) return { err: nm + ": the number condemned must be a whole number." };
+      if (!n) continue;
+      if (at[nm] !== undefined) out[at[nm]][1] += n; else { at[nm] = out.length; out.push([nm, n]); }
+    }
+    return { og: out };
   }
   var GROUPS = [["SHG", "Goat & Sheep"], ["CAT", "Cattle"]];
   // Carcass weight per head, kg (cold carcass, Ethiopian highland and lowland breeds): the usual range and the most
@@ -111,8 +129,8 @@ var L = (function () {
   // built from the forms. led = the stock ledger of that day ({product: line}).
   function lotNo(d, g) { return "L" + String(d).slice(2).replace(/-/g, "") + "-" + g; }
   function lots(d, get, led) {
-    var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, oi: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
-    p.heads.forEach(function (x) { var t = o(x.g); if (x.av !== null) { t.av += x.av; t.hasLv = true; } if (x.ok !== null) { t.ok += x.ok; t.rj += x.rj; t.hasAm = true; } });
+    var p = plan(d, get), out = {}, o = function (g) { return out[g] = out[g] || { lot: lotNo(d, g), d: d, g: g, nm: grpName(g), av: 0, ok: 0, rj: 0, hl: 0, sl: 0, pm: 0, cc: 0, hasLv: false, hasAm: false, rk: 0, rp: 0, pp: 0, pk: 0, oi: 0, dk: 0, dp: 0, lk: 0, bk: 0, steps: {} }; };
+    p.heads.forEach(function (x) { var t = o(x.g); if (x.av !== null) { t.av += x.av; t.hasLv = true; } if (x.ok !== null) { t.ok += x.ok; t.rj += x.rj; t.hl += x.hl; t.hasAm = true; } t.sl += x.sl || 0; t.pm += x.pm || 0; t.cc += x.cc; });
     p.items.forEach(function (x) { var g = PGROUP[x.p]; if (!g || !x.res) return; var t = o(g); if (x.u === "KG") t.rk = r1(t.rk + x.res); else t.rp += x.res; });
     var pb = prodByProduct(get("prod", d)); Object.keys(pb).forEach(function (k) { var g = PGROUP[k]; if (!g) return; var t = o(g); t.pp += pb[k][0]; t.pk = r1(t.pk + pb[k][1]); });
     ((get("offal", d)) || []).forEach(function (r) {
@@ -121,11 +139,12 @@ var L = (function () {
     });
     Object.keys(led || {}).forEach(function (k) { var g = PGROUP[k], x = led[k]; if (!g || !x) return; var t = o(g); t.dp += x.sold[0]; t.dk = r1(t.dk + x.sold[1]); t.lk = r1(t.lk + x.dmg[1] + (x.shr || 0)); t.bk = r1(t.bk + x.bal[1]); });
     var hasSt = !!get("stock", d);
-    return ["CAT", "SHG"].filter(function (g) { var t = out[g]; return t && (t.av || t.ok || t.rk || t.rp || t.pk || t.pp || t.dk); }).map(function (g) {
+    return ["CAT", "SHG"].filter(function (g) { var t = out[g]; return t && (t.av || t.ok || t.rk || t.rp || t.pk || t.pp || t.dk || t.sl); }).map(function (g) {
       var t = out[g];
       t.steps = { LA: t.hasLv, AM: t.hasAm, RS: !!(t.rk || t.rp), PR: !!(t.pk || t.pp), OF: t.oi > 0, DS: hasSt };
+      if (p.has.sl) { t.steps.SL = t.sl > 0; t.steps.PM = t.pm + t.cc > 0; }        // Dec 2026: slaughtered heads and post mortem
       var miss = Object.keys(t.steps).filter(function (k) { return !t.steps[k]; });
-      t.st = miss.length ? "Open: " + miss.map(function (k) { return { LA: "availability", AM: "ante mortem", RS: "reservation", PR: "production", OF: "offal", DS: "dispatch" }[k]; }).join(", ") : "Complete";
+      t.st = miss.length ? "Open: " + miss.map(function (k) { return { LA: "availability", AM: "ante mortem", RS: "reservation", PR: "production", OF: "offal", DS: "dispatch", SL: "slaughtered heads", PM: "post mortem" }[k]; }).join(", ") : "Complete";
       return t;
     });
   }
@@ -173,10 +192,10 @@ var L = (function () {
   // Which dates each form may be saved (and corrected) for, relative to today: everyone the past week, the admin the
   // past month. A cut-off set by the admin closes older dates for everyone.
   function win(kind, admin) {
-    var w = { lv: [-7, 0], am: [-7, 1], order: [-7, 2], prod: [-7, 0], stock: [-7, 0], offal: [-7, 0], pack: [-7, 0] }[kind];
+    var w = { lv: [-7, 0], am: [-7, 1], order: [-7, 2], prod: [-7, 0], pm: [-7, 0], stock: [-7, 0], offal: [-7, 0], pack: [-7, 0] }[kind];
     return admin ? [-31, w[1]] : [w[0], w[1]];
   }
-  function defaultDate(kind, t) { return addDays(t, { lv: 0, am: 1, order: 1, prod: 0, stock: 0, offal: 0, pack: 0 }[kind]); }
+  function defaultDate(kind, t) { return addDays(t, { lv: 0, am: 1, order: 1, prod: 0, pm: 0, stock: 0, offal: 0, pack: 0 }[kind]); }
 
   // ---------------------------------------------------------------- numbers and text
   function n(x) { return x ? Math.round(x).toLocaleString("en-US") : "-"; }
@@ -324,6 +343,61 @@ var L = (function () {
   // getDoc(kind, iso) returns the saved rows or null. Returns {d, rows, warn, err}.
   // allow(kind, date) decides whether a date may be saved (normal window, cut-off, reopened dates). Default: the window.
   function inWin(kind, d, t, admin) { var w = win(kind, admin), k = diff(d, t); return k >= w[0] && k <= w[1]; }
+  // ---------------------------------------------------------------- ante mortem -> slaughter -> post mortem (Dec 2026)
+  // One key per slaughter lot line: own and export animals together per species ("OWN|SHG"), service per customer and
+  // species ("SRV|CUS-001|CAT"). Approved = heads that passed ante mortem (after any release of held animals).
+  function gk(it, cu) { var g = it.st === "AM" ? it.p : PGROUP[it.p]; return it.sg === "SRV" ? "SRV|" + (cu || "") + "|" + g : "OWN|" + g; }
+  function gkName(k) { var p = k.split("|"), g = p[p.length - 1]; return (p[0] === "SRV" ? cuName(p[1]) : "Own & export") + " " + grpName(g).toLowerCase(); }
+  function byKey(rows, f) {
+    if (!rows) return null;
+    var t = {};
+    rows.forEach(function (r) { var it = ITEM[r.ic]; if (!it || it.st !== "AM") return; var k = gk(it, r.cu); t[k] = (t[k] || 0) + (Number(r[f]) || 0); });
+    return t;
+  }
+  function approvedBy(am) { return byKey(am, "q") || {}; }
+  function heldBy(am) { return byKey(am, "h") || {}; }
+  function slHeads(sl) { return byKey(sl, "q"); }
+  // Slaughtered heads, saved with Production: per lot line, in one or more batches. Never more than approved at ante
+  // mortem for that day; held and rejected animals cannot be slaughtered; products need their slaughtered heads.
+  function cleanHeads(d, rows, prodRows, getDoc) {
+    var bad = function (m) { return { err: m, warn: [] }; }, out = [], at = {}, warn = [];
+    if (!Array.isArray(rows) || rows.length > 100) return bad("The slaughtered heads are not valid.");
+    var am = getDoc("am", d), ap = approvedBy(am), hl = heldBy(am), prev = slHeads(getDoc("sl", d)) || {};
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || {}, it = ITEM[r.ic];
+      if (!it || it.st !== "AM") return bad("Slaughtered heads, line " + (i + 1) + ": unknown species.");
+      var cu = it.cu ? txt(r.cu).toUpperCase() : "";
+      if (it.cu && !CU[cu]) return bad("Slaughtered heads: choose the service customer.");
+      var bt = Array.isArray(r.bt) ? r.bt : [r.q], list = [], k = gk(it, cu);
+      if (bt.length > 20) return bad(gkName(k) + ": too many batches.");
+      for (var j = 0; j < bt.length; j++) { var nb = int_(bt[j] === "" || bt[j] == null ? 0 : bt[j], 0, 100000); if (nb === null) return bad(gkName(k) + ": slaughtered heads must be whole numbers."); if (nb) list.push(nb); }
+      if (!list.length) continue;
+      if (k in at) return bad(gkName(k) + ": entered twice.");
+      at[k] = out.length; out.push({ ic: it.c, ch: "", cu: cu, q: list.reduce(function (a, b) { return a + b; }, 0), bt: list });
+    }
+    for (var m = 0; m < out.length; m++) {
+      var x = out[m], kk = gk(ITEM[x.ic], x.cu), who = gkName(kk), held = hl[kk] ? " " + hl[kk] + " held animal" + (hl[kk] === 1 ? " needs" : "s need") + " the veterinarian's release first." : "";
+      if (!am) return bad("No ante mortem is saved for " + d + ". Animals can be slaughtered only after ante mortem clearance.");
+      if (!ap[kk]) return bad(who + ": no animals approved at ante mortem." + held);
+      if (x.q > ap[kk]) return bad(who + ": " + x.q + " slaughtered but only " + ap[kk] + " approved at ante mortem" + (prev[kk] ? " (" + prev[kk] + " saved already, so " + Math.max(ap[kk] - prev[kk], 0) + " more at most)" : "") + "." + held);
+    }
+    var hs = {}, kg = {}, pcs = {};
+    out.forEach(function (r) { hs[gk(ITEM[r.ic], r.cu)] = r.q; });
+    (prodRows || []).forEach(function (r) {
+      var it = ITEM[r.ic]; if (!it || !PGROUP[it.p]) return;
+      var k = gk(it, r.cu);
+      if (it.u === "KG") kg[k] = r1((kg[k] || 0) + r.q); else if (PGROUP[it.p] === "SHG") pcs[k] = (pcs[k] || 0) + r.q;
+    });
+    for (var k2 in kg) if (kg[k2] && !hs[k2]) { if (am) return bad(gkName(k2) + ": " + n1(kg[k2]) + " kg produced. Enter the slaughtered heads too."); warn.push(gkName(k2) + ": production saved without ante mortem. Slaughtered heads can be entered once the veterinarian saves the ante mortem."); }
+    Object.keys(hs).forEach(function (k) {
+      var g = k.split("|").pop(), y = YIELD[g], per = kg[k] ? kg[k] / hs[k] : null;
+      if (!kg[k]) warn.push(gkName(k) + ": " + hs[k] + " slaughtered but no kg produced yet.");
+      else if (per < y.lo * 0.75 || per > y.hi * 1.4) warn.push(gkName(k) + ": " + n1(per) + " kg per slaughtered head is outside the usual " + y.lo + "-" + y.hi + " kg. Check the kg or the heads.");
+      if (pcs[k] > hs[k]) warn.push(gkName(k) + ": " + pcs[k] + " carcasses produced but only " + hs[k] + " slaughtered.");
+    });
+    return { rows: out, warn: warn, err: null };
+  }
+
   function clean(kind, data, t, admin, getDoc, allow) {
     var bad = function (m) { return { err: m, warn: [] }; };
     if (!KINDS[kind]) return bad("Unknown form.");
@@ -352,10 +426,31 @@ var L = (function () {
         if (rj && r.rc != null) { var rcc = rcClean(r.rc, rj); if (rcc.err) return bad(who + ": " + rcc.err); x.rc = rcc.rc; why = txt(rcText(rcc.rc), 300); }
         if (rj && !why) return bad(who + ": give the reason for the " + rj + " rejected.");
         x.rj = rj; x.why = rj ? why : "";
+        // Dec 2026: held animals wait for the veterinarian's decision. Inspected = approved (q) + held + rejected.
+        var hd = int_(r.h === "" || r.h == null ? 0 : r.h, 0, 100000), hn = txt(r.hn, 200);
+        if (hd === null) return bad(who + ": held heads must be a whole number.");
+        if (hd && !hn) return bad(who + ": say why the " + hd + " held animal" + (hd === 1 ? " is" : "s are") + " held.");
+        if (hd) { x.h = hd; x.hn = hn; }
       }
-      if (!x.q && !x.rj) continue;
+      if (kind === "pm") {               // carcasses passed (q), condemned whole (cc) and partly (pc, with kg trimmed), organs
+        var cc = int_(r.cc === "" || r.cc == null ? 0 : r.cc, 0, 100000), pc = int_(r.pc === "" || r.pc == null ? 0 : r.pc, 0, 100000), pk = qty(r.pk, "KG");
+        if (cc === null || pc === null) return bad(who + ": condemned carcasses must be whole numbers.");
+        if (pk === null) return bad(who + ": the trimmed kg must be a number.");
+        if (pc > x.q) return bad(who + ": " + pc + " partly condemned but only " + x.q + " carcasses passed.");
+        if (pk && !pc) return bad(who + ": trimmed kg needs the number of partly condemned carcasses.");
+        if (cc + pc) {
+          var pcc = rcClean(Array.isArray(r.rc) ? r.rc : [], cc + pc, PM_REASONS, "condemned");
+          if (pcc.err) return bad(who + ": " + pcc.err);
+          if (!pcc.rc.length) return bad(who + ": enter the cause of each condemned carcass.");
+          x.rc = pcc.rc;
+        }
+        var ogc = organClean(r.og); if (ogc.err) return bad(who + ": " + ogc.err);
+        x.cc = cc; x.pc = pc; x.pk = pk; x.og = ogc.og; x.hy = txt(r.hy, 200);
+      }
+      if (!x.q && !x.rj && !x.h && !x.cc && !x.pc && !(x.og && x.og.length)) continue;
       var k = key(x);
-      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { if (y.rj || x.rc) { y.rc = rcOf(y).concat(rcOf(x)); y.why = txt(rcText(y.rc), 300); } else y.why = y.why || x.why; y.rj = (y.rj || 0) + x.rj; } }
+      if (k in at && kind === "pm") return bad(who + ": entered twice.");
+      if (k in at) { var y = out[at[k]]; y.q = r1(y.q + x.q); if (x.rj) { if (y.rj || x.rc) { y.rc = rcOf(y).concat(rcOf(x)); y.why = txt(rcText(y.rc), 300); } else y.why = y.why || x.why; y.rj = (y.rj || 0) + x.rj; } if (x.h) { y.h = (y.h || 0) + x.h; y.hn = txt([y.hn, x.hn].filter(Boolean).join("; "), 200); } }
       else { at[k] = out.length; out.push(x); }
     }
     if (!out.length) return bad("Nothing entered yet.");
@@ -374,6 +469,22 @@ var L = (function () {
         var p = k.split("|");
         if (insc[k] > (avc[k] || 0)) warn.push(cuName(p[0]) + " " + grpName(p[1]).toLowerCase() + ": " + insc[k] + " inspected but " + (avc[k] || 0) + " in the lairage.");
       });
+    }
+    if (kind === "am" && getDoc) {             // an approval lowered below the heads already slaughtered is flagged, never reversed
+      var slk = slHeads(getDoc("sl", d)), apk = approvedBy(out);
+      if (slk) Object.keys(slk).forEach(function (k) { if (slk[k] > (apk[k] || 0)) warn.push(gkName(k) + ": " + slk[k] + " already slaughtered but only " + (apk[k] || 0) + " approved now. Production stays as saved; this needs veterinary and management review."); });
+    }
+    if (kind === "pm" && getDoc) {             // passed + condemned carcasses must equal the heads slaughtered in Production
+      var sl = slHeads(getDoc("sl", d)), seen = {};
+      out.forEach(function (r) { var k = gk(ITEM[r.ic], r.cu); seen[k] = (seen[k] || 0) + r.q + r.cc; });
+      if (!sl) warn.push("No slaughtered heads are saved in Production for this day yet, so the carcasses cannot be checked against them.");
+      else {
+        for (var sk in seen) {
+          if (!sl[sk]) return bad(gkName(sk) + ": post mortem entered but no animals are slaughtered in Production for this day.");
+          if (seen[sk] !== sl[sk]) return bad(gkName(sk) + ": " + seen[sk] + " carcasses inspected (passed + condemned) but " + sl[sk] + " slaughtered in Production. They must match.");
+        }
+        Object.keys(sl).forEach(function (k) { if (!(k in seen)) warn.push(gkName(k) + ": " + sl[k] + " slaughtered but no post mortem entered."); });
+      }
     }
     if (kind === "prod") {                       // pieces and kg go together, and kg per carcass must be possible
       var by = {};
@@ -440,15 +551,18 @@ var L = (function () {
 
   function plan(S, getDoc) {
     var lvDay = addDays(S, -1);
-    var la = getDoc("lv", lvDay), am = getDoc("am", S), rs = getDoc("order", S), pr = getDoc("prod", S);
+    var la = getDoc("lv", lvDay), am = getDoc("am", S), rs = getDoc("order", S), pr = getDoc("prod", S), sl = getDoc("sl", S), pm = getDoc("pm", S);
     var hd = [], hk = {};
-    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, why: [], cases: {} }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
+    // ok = approved at ante mortem, hl = held, sl = slaughtered (Production), pm / cc / pc = post mortem passed, condemned, partly
+    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, hl: 0, why: [], cases: {}, sl: sl ? 0 : null, pm: null, cc: 0, pc: 0 }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
     (la || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.av = (x.av || 0) + r.q; });
     (am || []).forEach(function (r) {
       var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (!x) return;
-      x.ok = (x.ok || 0) + r.q; x.rj += r.rj || 0;
+      x.ok = (x.ok || 0) + r.q; x.rj += r.rj || 0; x.hl += r.h || 0;
       rcOf(r).forEach(function (c) { x.why.push(c[1] + " " + c[0]); x.cases[c[0]] = (x.cases[c[0]] || 0) + c[1]; });   // each case with its own count
     });
+    (sl || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.sl += r.q; });
+    (pm || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (!x) return; x.pm = (x.pm || 0) + r.q; x.cc += r.cc || 0; x.pc += r.pc || 0; });
     var lines = {}, list = [];
     function add(rows, f) {
       (rows || []).forEach(function (r) {
@@ -467,11 +581,11 @@ var L = (function () {
       return sgo.indexOf(a.sg) - sgo.indexOf(b.sg) || (a.cu ? CUSTOMERS.indexOf(cuName(a.cu)) : 0) - (b.cu ? CUSTOMERS.indexOf(cuName(b.cu)) : 0) ||
         prodOrder(a.p) - prodOrder(b.p) || (a.ch < b.ch ? -1 : a.ch > b.ch ? 1 : 0);
     });
-    var tot = { av: 0, ok: 0, rj: 0, rp: 0, rk: 0, ap: 0, ak: 0 };
-    hd.forEach(function (x) { tot.av += x.av || 0; tot.ok += x.ok || 0; tot.rj += x.rj; });
+    var tot = { av: 0, ok: 0, rj: 0, hl: 0, sl: sl ? 0 : null, cc: 0, rp: 0, rk: 0, ap: 0, ak: 0 };
+    hd.forEach(function (x) { tot.av += x.av || 0; tot.ok += x.ok || 0; tot.rj += x.rj; tot.hl += x.hl; tot.cc += x.cc; if (sl) tot.sl += x.sl || 0; });
     list.forEach(function (x) { if (x.u === "KG") tot.rk = r1(tot.rk + (x.res || 0)); else tot.rp += x.res || 0; tot.ap += x.ap || 0; tot.ak = r1(tot.ak + (x.ak || 0)); });
-    return { day: S, lvDay: lvDay, heads: hd.filter(function (x) { return x.av !== null || x.ok !== null; }), items: list, tot: tot, la: la || [],
-      has: { lv: !!la, am: !!am, order: !!rs, prod: !!pr } };
+    return { day: S, lvDay: lvDay, heads: hd.filter(function (x) { return x.av !== null || x.ok !== null || x.sl || x.pm !== null; }), items: list, tot: tot, la: la || [],
+      has: { lv: !!la, am: !!am, order: !!rs, prod: !!pr, sl: !!sl, pm: !!pm } };
   }
   function prodOrder(p) { var o = ["VEAL", "MUTN", "LGOT", "SBFC", "SRIB", "SAGB", "RIBS", "OSSO", "SHG", "CAT"]; var i = o.indexOf(p); return i < 0 ? 99 : i; }
   function hasAny(p) { return p.has.lv || p.has.am || p.has.order || p.has.prod; }
@@ -485,7 +599,14 @@ var L = (function () {
       if (x.rj) out.push(["a", who + " rejected: " + x.why.join("; ")]);
       if (ins !== null && x.av !== null && ins > x.av) out.push(["r", who + ": " + n(ins) + " inspected but only " + n(x.av) + " available"]);
       if (ins !== null && x.av !== null && ins < x.av) out.push(["a", who + ": " + n(x.av - ins) + " available but not inspected"]);
+      if (x.hl) out.push(["a", who + ": " + n(x.hl) + " held at ante mortem, waiting for the veterinarian's decision"]);
+      if (x.sl !== null && x.sl > (x.ok || 0)) out.push(["r", who + ": " + n(x.sl) + " slaughtered but only " + n(x.ok || 0) + " approved at ante mortem. Needs veterinary and management review"]);
+      if (x.sl !== null && x.ok && x.sl < x.ok) out.push(["a", who + ": " + n(x.ok - x.sl) + " approved but not slaughtered"]);
+      if (x.sl && x.pm === null && p.has.pm) out.push(["a", who + ": " + n(x.sl) + " slaughtered but no post mortem entered"]);
+      if (x.pm !== null && x.sl !== null && x.pm + x.cc !== x.sl) out.push(["r", who + ": post mortem " + n(x.pm + x.cc) + " carcasses but " + n(x.sl) + " slaughtered"]);
+      if (x.cc) out.push(["a", who + ": " + n(x.cc) + " carcass" + (x.cc === 1 ? "" : "es") + " condemned at post mortem"]);
     });
+    if (p.has.sl && !p.has.pm && p.tot.sl) out.push(["a", "Post mortem not entered yet for the " + n(p.tot.sl) + " slaughtered animals"]);
     var cuHeads = {};
     (p.la || []).forEach(function (r) { var it = ITEM[r.ic]; if (it && it.sg === "SRV" && r.cu) { var k = r.cu + "|" + it.g; cuHeads[k] = (cuHeads[k] || 0) + r.q; } });
     p.items.forEach(function (x) {
@@ -952,14 +1073,26 @@ var L = (function () {
   function mdCuRow() { return { SHG: { pl: 0, ok: 0, rj: 0, kg: 0, pcs: 0 }, CAT: { pl: 0, ok: 0, rj: 0, kg: 0, pcs: 0 } }; }
   function mdDay(d, getDoc, day) {
     var p = plan(d, getDoc), x = { d: d, hd: mdZ(), oh: mdZ(), sh: mdZ(), pl: { OWN: mdZ(), SRV: mdZ() }, hasPl: false, cu: {}, pk: {}, pp: {}, of: {}, ofl: {}, own: 0, srv: 0, rj: 0, rjg: mdZ(), rjs: { OWN: mdZ(), SRV: mdZ() },
+      ins: mdZ(), hl: mdZ(), cc: mdZ(), pmok: mdZ(), hasSl: false, hasPm: false,
       rk: 0, ka: 0, rkg: mdZ(), kag: mdZ(), ak: 0, kg: mdZ(), kgs: { OWN: mdZ(), SRV: mdZ() }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, dkg: mdZ(), dkp: {}, st: 0, stg: mdZ(), stp: {}, hasSt: false };
     var cu = function (c) { return x.cu[c] = x.cu[c] || mdCuRow(); };
-    // planned: Livestock Availability of the day before (own and each service customer)
-    (getDoc("lv", addDays(d, -1)) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
-    // slaughtered and rejected: Ante Mortem
-    (getDoc("am", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, j = +r.rj || 0, g = it.g;
-      x.hd[g] += q; x.rj += j; x.rjg[g] += j;
-      if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; x.rjs.SRV[g] += j; if (r.cu) { cu(r.cu)[g].ok += q; cu(r.cu)[g].rj += j; } } else { x.own += q; x.oh[g] += q; x.rjs.OWN[g] += j; } });
+    // Dec 2026: once Production records slaughtered heads, the plan is the heads approved at ante mortem and the actual is
+    // the heads slaughtered. Days before that keep the old reading: plan = Livestock Availability of the day before,
+    // slaughtered = passed ante mortem.
+    var sl = getDoc("sl", d), am = getDoc("am", d) || [];
+    x.hasSl = !!sl;
+    if (sl) am.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
+    else (getDoc("lv", addDays(d, -1)) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
+    // rejected and held: Ante Mortem; inspected = approved + held + rejected
+    am.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, j = +r.rj || 0, h = +r.h || 0, g = it.g;
+      x.rj += j; x.rjg[g] += j; x.hl[g] += h; x.ins[g] += q + h + j;
+      if (it.sg === "SRV") { x.rjs.SRV[g] += j; if (r.cu) cu(r.cu)[g].rj += j; } else x.rjs.OWN[g] += j;
+      if (!sl) { x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } } });
+    // slaughtered: Production
+    (sl || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, g = it.g;
+      x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } });
+    // post mortem: carcasses passed and condemned
+    (getDoc("pm", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; x.hasPm = true; x.pmok[it.g] += +r.q || 0; x.cc[it.g] += +r.cc || 0; });
     p.items.forEach(function (it) { if (it.u === "KG" && it.res) { x.rk = r1(x.rk + it.res); x.ka = r1(x.ka + (it.act || 0)); if (PGROUP[it.p]) { x.rkg[PGROUP[it.p]] = r1(x.rkg[PGROUP[it.p]] + it.res); x.kag[PGROUP[it.p]] = r1(x.kag[PGROUP[it.p]] + (it.act || 0)); } } var k = it.ak || 0, n = it.ap || 0, g = PGROUP[it.p], K = it.sg + "|" + it.p;
       if (n) x.pp[K] = (x.pp[K] || 0) + n;
       if (it.sg === "SRV" && it.cu && g) { cu(it.cu)[g].kg = r1(cu(it.cu)[g].kg + k); cu(it.cu)[g].pcs += n; }
@@ -976,8 +1109,11 @@ var L = (function () {
   function mdDays(d1, d2, getDoc, byDay) { return range(d1, d2).map(function (d) { return mdDay(d, getDoc, (byDay || {})[d]); }); }
   function mdSum(list) {
     var s = { n: list.length, op: 0, hd: mdZ(), oh: mdZ(), sh: mdZ(), pl: { OWN: mdZ(), SRV: mdZ() }, plDays: 0, cu: {}, pk: {}, pp: {}, of: {}, ofl: {}, own: 0, srv: 0, rj: 0, rjg: mdZ(), rjs: { OWN: mdZ(), SRV: mdZ() },
-      rk: 0, ka: 0, rkg: mdZ(), kag: mdZ(), ak: 0, kg: mdZ(), kgs: { OWN: mdZ(), SRV: mdZ() }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, dkg: mdZ(), dkp: {}, st: null, stg: null, stp: null };
+      rk: 0, ka: 0, rkg: mdZ(), kag: mdZ(), ak: 0, kg: mdZ(), kgs: { OWN: mdZ(), SRV: mdZ() }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, dkg: mdZ(), dkp: {}, st: null, stg: null, stp: null,
+      ins: mdZ(), hl: mdZ(), cc: mdZ(), pmok: mdZ(), slDays: 0, pmMiss: 0 };
     list.forEach(function (x) {
+      ["SHG", "CAT"].forEach(function (g) { ["ins", "hl", "cc", "pmok"].forEach(function (f) { s[f][g] += ((x[f] || {})[g]) || 0; }); });
+      if (x.hasSl) { s.slDays++; if (!x.hasPm && (x.own + x.srv)) s.pmMiss++; }
       ["SHG", "CAT"].forEach(function (g) {
         s.rkg[g] = r1(s.rkg[g] + ((x.rkg || {})[g] || 0)); s.kag[g] = r1(s.kag[g] + ((x.kag || {})[g] || 0));
         s.hd[g] += x.hd[g]; s.oh[g] += (x.oh || {})[g] || 0; s.sh[g] += (x.sh || {})[g] || 0; s.rjg[g] += x.rjg[g]; s.kg[g] = r1(s.kg[g] + x.kg[g]); s.dkg[g] = r1(s.dkg[g] + ((x.dkg || {})[g] || 0));
@@ -1000,8 +1136,9 @@ var L = (function () {
     s.pa = { SHG: s.plan.SHG ? s.hd.SHG / s.plan.SHG : null, CAT: s.plan.CAT ? s.hd.CAT / s.plan.CAT : null };
     s.pao = { SHG: s.pl.OWN.SHG ? s.oh.SHG / s.pl.OWN.SHG : null, CAT: s.pl.OWN.CAT ? s.oh.CAT / s.pl.OWN.CAT : null };   // own and service against their own plan
     s.pas = { SHG: s.pl.SRV.SHG ? s.sh.SHG / s.pl.SRV.SHG : null, CAT: s.pl.SRV.CAT ? s.sh.CAT / s.pl.SRV.CAT : null };
-    s.rjr = s.heads + s.rj ? s.rj / (s.heads + s.rj) : null;
-    s.rjrg = { SHG: s.hd.SHG + s.rjg.SHG ? s.rjg.SHG / (s.hd.SHG + s.rjg.SHG) : null, CAT: s.hd.CAT + s.rjg.CAT ? s.rjg.CAT / (s.hd.CAT + s.rjg.CAT) : null };
+    var insT = s.ins.SHG + s.ins.CAT;            // rejected out of all heads inspected (approved + held + rejected)
+    s.rjr = insT ? s.rj / insT : null;
+    s.rjrg = { SHG: s.ins.SHG ? s.rjg.SHG / s.ins.SHG : null, CAT: s.ins.CAT ? s.rjg.CAT / s.ins.CAT : null };
     // carcass weight per head, per species and kept apart for own and service animals (different buyers, different animals)
     var cw = function (k, h) { return h && k ? k / h : null; };
     s.cw = { SHG: cw(s.kg.SHG, s.hd.SHG), CAT: cw(s.kg.CAT, s.hd.CAT) };
@@ -1109,6 +1246,9 @@ var L = (function () {
     if (dropK) I.push({ lv: dropK.akc >= -0.15 ? "a" : "r", t: "Meat produced " + ch(dropK.akc) + " for " + dropK.l.toLowerCase() + " against " + vs + "." });
     var rjW = null; MD_SP.forEach(function (g) { var v = cur.rjrg[g[0]]; if (v && v > 0.01 && (rjW === null || v > cur.rjrg[rjW])) rjW = g[0]; });
     if (rjW) I.push({ lv: cur.rjrg[rjW] > 0.03 ? "r" : "a", t: "Ante mortem rejection " + (cur.rjrg[rjW] * 100).toFixed(1) + "% for " + nm(rjW) + " (" + k0(cur.rjg[rjW]) + " animals)." });
+    var ccW = null; MD_SP.forEach(function (g) { var c = (cur.cc || {})[g[0]] || 0, h = cur.hd[g[0]]; if (c && h && (ccW === null || c / h > ccW[1])) ccW = [g[0], c / h, c]; });
+    if (ccW) I.push({ lv: ccW[1] > 0.03 ? "r" : "a", t: "Post mortem condemned " + k0(ccW[2]) + " " + nm(ccW[0]) + " carcass" + (ccW[2] === 1 ? "" : "es") + " (" + (ccW[1] * 100).toFixed(1) + "% of slaughtered)." });
+    if (cur.pmMiss) I.push({ lv: "a", t: "Post mortem not entered for " + cur.pmMiss + " slaughter day" + (cur.pmMiss === 1 ? "" : "s") + "." });
     var ofl = mdOffal(cur), dmg = ofl.filter(function (x) { return x.kg > 0 && x.dmg / x.kg > 0.05; }).sort(function (a, b) { return b.dmg / b.kg - a.dmg / a.kg; });
     if (dmg.length) I.push({ lv: dmg[0].dmg / dmg[0].kg > 0.15 ? "r" : "a", t: "Offal damaged or condemned: " + dmg.slice(0, 3).map(function (x) { return x.nm + " " + pt(x.dmg / x.kg); }).join(", ") + "." });
     var lowO = ofl.filter(function (x) { return x.y !== null && x.y < 0.9; }).sort(function (a, b) { return a.y - b.y; });
@@ -1129,7 +1269,7 @@ var L = (function () {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, MD_SP: MD_SP, mdPName: mdPName, mdProducts: mdProducts, mdCustomers: mdCustomers, mdOffal: mdOffal, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
@@ -1155,7 +1295,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "23.0";
+var VERSION = "24.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1845,9 +1985,10 @@ function forms_(v, admin) {
   if (/\ball\b/.test(s)) return Object.keys(L.KINDS);
   var alias = { lv: "lv", livestock: "lv", available: "lv", am: "am", ante: "am", antemortem: "am", mortem: "am",
     order: "order", reservation: "order", prod: "prod", actual: "prod", production: "prod", stock: "stock", dispatch: "stock",
-    offal: "offal", yield: "offal", pack: "pack", packing: "pack", stockinet: "pack", polysheet: "pack" };
+    offal: "offal", yield: "offal", pack: "pack", packing: "pack", stockinet: "pack", polysheet: "pack", pm: "pm", post: "pm", postmortem: "pm" };
   s.split(/[^a-z]+/).forEach(function (w) { var k = alias[w]; if (k && out.indexOf(k) < 0) out.push(k); });
-  return ["lv", "am", "order", "prod", "stock", "offal", "pack"].filter(function (k) { return out.indexOf(k) >= 0; });
+  if (out.indexOf("am") >= 0 && out.indexOf("pm") < 0) out.push("pm");     // Dec 2026: the ante mortem veterinarians also do the post mortem
+  return ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"].filter(function (k) { return out.indexOf(k) >= 0; });
 }
 
 function users_() {
@@ -1893,10 +2034,10 @@ function loadData_() {
   var v = sheet_("Data").getDataRange().getValues(), map = {};
   for (var i = 1; i < v.length; i++) {
     var k = String(v[i][0] || "").trim(), d = iso_(v[i][1]);
-    if (!L.KINDS[k] || !L.isISO(d)) continue;
+    if (!(L.KINDS[k] || k === "sl") || !L.isISO(d)) continue;     // "sl": slaughtered heads, saved with Production
     var rows = null;
     try { rows = JSON.parse(v[i][2]).rows; } catch (e) { rows = null; }
-    if (!L.isNew(k, rows)) continue;                  // saved in the layout before version 18: kept in the sheet, not used
+    if (!L.isNew(k === "sl" ? "am" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
     if (k === "stock") rows = L.normStock(rows);      // pieces and kg
     map[k + "|" + d] = { rows: rows, by: String(v[i][3] || ""), at: at_(v[i][4]), row: i + 1 };
   }
@@ -1953,10 +2094,23 @@ function save_(q, user) {
       var off = activeMaster_(), gone = c.rows.filter(function (r) { return off[r.ic] || (r.cu && off[r.cu]); })[0];
       if (gone) return { ok: false, error: (off[gone.ic] ? L.ITEM[gone.ic].nm : L.cuName(gone.cu)) + " is switched off (active = N) in the master sheet." };
     }
+    // Dec 2026: Production also carries the slaughtered heads (doc "sl"); they are checked against ante mortem approval
+    var hs = null, oldSl = map["sl|" + c.d];
+    if (k === "prod" && Array.isArray(q.sl)) {
+      hs = L.cleanHeads(c.d, q.sl, c.rows, getter_(map));
+      if (hs.err) { log_(user.nm, "Blocked", "prod", c.d, hs.err); return { ok: false, error: hs.err }; }
+      c.warn = c.warn.concat(hs.warn);
+      if (!hs.rows.length && !oldSl) hs = null;
+    }
     // v21: with the "reasons" switch on, a save with warnings needs a reason (entries sent later from the outbox are kept, marked)
     var why = String(q.why || "").trim().slice(0, 300);
+    var old = map[k + "|" + c.d], amend = (old && (k === "am" || k === "prod" || k === "pm") && L.diffRows(old.rows, c.rows).length) || (hs && oldSl && L.diffRows(oldSl.rows, hs.rows).length);
+    if (amend && !why) {        // Dec 2026: a correction of ante mortem, production or post mortem keeps the reason in the audit trail
+      if (!q.queued) return { ok: false, needWhy: true, warn: c.warn.concat(["You are changing a saved " + L.KINDS[k] + " entry. Say why; the old and new numbers and your reason are kept in the audit trail."]) };
+      why = "(sent later from the phone, no reason given)";
+    }
     if (c.warn.length && !why && flags_().reasons) { if (!q.queued) return { ok: false, needWhy: true, warn: c.warn }; why = "(sent later from the phone, no reason given)"; }
-    var sh = sheet_("Data"), at = now_(), old = map[k + "|" + c.d], json = JSON.stringify({ rows: c.rows });
+    var sh = sheet_("Data"), at = now_(), json = JSON.stringify({ rows: c.rows });
     if (old) {
       var prev = sh.getRange(old.row, 1, 1, 5).getValues()[0];
       sheet_("History").appendRow([prev[0], iso_(prev[1]), prev[2], prev[3], at_(prev[4]), at]);
@@ -1967,6 +2121,16 @@ function save_(q, user) {
     map[k + "|" + c.d] = { rows: c.rows, by: user.nm, at: at };
     writeEntries_(k, c.d, c.rows, user.nm, at);
     var ch = audit_(user.nm, k, c.d, old ? old.rows : null, c.rows, why, c.warn, at);
+    if (hs) {                                 // the slaughtered heads: same History and Audit as any entry
+      var sj = JSON.stringify({ rows: hs.rows });
+      if (oldSl) {
+        var pv = sh.getRange(oldSl.row, 1, 1, 5).getValues()[0];
+        sheet_("History").appendRow([pv[0], iso_(pv[1]), pv[2], pv[3], at_(pv[4]), at]);
+        sh.getRange(oldSl.row, 1, 1, 5).setValues([["sl", c.d, sj, user.nm, at]]);
+      } else sh.appendRow(["sl", c.d, sj, user.nm, at]);
+      map["sl|" + c.d] = { rows: hs.rows, by: user.nm, at: at };
+      ch += audit_(user.nm, "sl", c.d, oldSl ? oldSl.rows : null, hs.rows, "", [], at);
+    }
     log_(user.nm, old ? "Corrected" : "Saved", k, c.d, (old ? ch + " change" + (ch === 1 ? "" : "s") : "") + (why ? (old ? "; " : "") + "reason: " + why : ""));
     return { ok: true, replaced: !!old, warn: c.warn, ctx: ctx_(user, map) };
   } finally {
@@ -1978,6 +2142,7 @@ function save_(q, user) {
 // channel and customer; created_at is kept for a key that already existed). Dispatch & Stock goes to stock_entry.
 function writeEntries_(k, d, rows, by, at) {
   if (k === "offal" || k === "pack") return writeOffal_(k, d, rows, by, at);
+  if (k === "pm" || k === "sl") return;       // post mortem and slaughtered heads live in Data (with History and Audit) only
   var stock = k === "stock", sh = sheet_(stock ? "stock_entry" : "daily_entry"), n = HEAD[stock ? "stock_entry" : "daily_entry"].length, last = sh.getLastRow();
   var all = last > 1 ? sh.getRange(2, 1, last - 1, n).getValues() : [], keep = [], created = {};
   var mine = function (r) { return iso_(r[0]) === d && (stock || String(r[1]).slice(0, 2) === L.STAGE[k]); };
@@ -2053,7 +2218,13 @@ function ctx_(user, map) {
     pre.ok = {}; pre.av2 = {};
     days("order").forEach(function (d) { pre.ok[d] = get("am", d) ? L.amPassed(d, get) : null; pre.av2[d] = L.available(d, get); });
   }
-  if (ks.indexOf("prod") >= 0) { pre.res = {}; days("prod").forEach(function (d) { pre.res[d] = get("order", d) || []; }); }
+  if (ks.indexOf("prod") >= 0) {
+    pre.res = {}; pre.ap = {}; pre.hl = {}; data.sl = {};
+    days("prod").forEach(function (d) { pre.res[d] = get("order", d) || []; pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; pre.hl[d] = L.heldBy(get("am", d)); if (get("sl", d)) data.sl[d] = get("sl", d); });
+  }
+  if (ks.indexOf("pm") >= 0) {             // post mortem: the heads slaughtered in Production, per lot line
+    pre.slh = {}; pre.ap = pre.ap || {}; days("pm").forEach(function (d) { pre.slh[d] = L.slHeads(get("sl", d)); if (!(d in pre.ap)) pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; });
+  }
   if (ks.indexOf("order") >= 0 || ks.indexOf("prod") >= 0) {      // service customers used lately, most recent first
     var cus = [];
     Object.keys(map).filter(function (key) { return /^(order|prod)\|/.test(key) && key.split("|")[1] >= L.addDays(t, -30); }).sort(function (a, b) { return a.split("|")[1] < b.split("|")[1] ? 1 : -1; })
@@ -2302,12 +2473,13 @@ function admin_(q, user) {
       return { ok: true, sent: rr.sent || [] };
     } else if (q.a === "adminDayClose") {           // v20: daily closing: check what is missing, then close the day
       if (!L.isISO(q.d) || q.d > t) return { ok: false, error: "Choose a date up to today." };
-      var mp = loadData_(), miss = ["lv", "am", "order", "prod", "stock", "offal", "pack"].filter(function (k) { return !mp[k + "|" + q.d]; }).map(function (k) { return L.KINDS[k]; });
+      var mp = loadData_(), miss = ["lv", "am", "order", "prod", "stock", "offal", "pack"].concat(mp["sl|" + q.d] ? ["pm"] : []).filter(function (k) { return !mp[k + "|" + q.d]; }).map(function (k) { return L.KINDS[k]; });
       if (miss.length && !q.force) return { ok: false, miss: miss, error: "Not entered for " + q.d + ": " + miss.join(", ") + "." };
       if (!st.cut || q.d > st.cut) setSetting_("cutoff", q.d);
       log_(user.nm, "Day closed", "", q.d, miss.length ? "Closed with missing: " + miss.join(", ") : "All forms entered");
     } else if (q.a === "adminErase") {
       var ks = (q.kinds || []).filter(function (k) { return L.KINDS[k]; });
+      if (ks.indexOf("prod") >= 0) ks.push("sl");
       if (!ks.length || !L.isISO(q.d1) || !L.isISO(q.d2) || q.d2 < q.d1) return { ok: false, error: "Choose the forms and the dates." };
       if (q.confirm !== "ERASE") return { ok: false, error: "Type ERASE to confirm." };
       var sh = sheet_("Data"), v = sh.getDataRange().getValues(), at = now_(), gone = [];
@@ -2317,7 +2489,7 @@ function admin_(q, user) {
         sheet_("History").appendRow([k, d, v[i][2], v[i][3], at_(v[i][4]), "ERASED " + at + " by " + user.nm]);
         sh.deleteRow(i + 1);
         writeEntries_(k, d, [], "", "");
-        gone.push(k + " " + d);
+        if (k !== "sl") gone.push(k + " " + d);
       }
       log_(user.nm, "Erased", "", q.d1 + " to " + q.d2, ks.map(function (k) { return L.KINDS[k]; }).join(", ") + ": " + gone.length + " entries");
       var r = admin_({ a: "admin" }, user); r.erased = gone.length; r.gone = gone; r.ctx = ctx_(user, loadData_());
