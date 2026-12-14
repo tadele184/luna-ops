@@ -1,5 +1,12 @@
 # Changelog
 
+## 22.9 (14 Dec 2026): Managing Director briefing, shorter
+
+- **Key findings:** cut to three short lines that are always there (slaughter against plan, service, value of output) and at most two serious issues, red first. One sentence each, no explanations.
+- **Slaughter, planned against actual:** own and service are now separate, each against its own plan, for goat & sheep and for cattle (species still never added together). The table has Own and Service rows under each species, with planned, slaughtered, % of plan and rejected.
+- **Charts:** per species, own and service bars side by side with a navy mark at the planned number; the value sits above the mark.
+- Same in the app, the email and the shared text.
+
 ## 22.8: Managing Director briefing by species, item by item (14 Dec 2026)
 - **By species, never added together:** animals slaughtered, meat produced, meat dispatched and stock at the end are
   shown for goat & sheep and for cattle apart (cards, tables, charts, emails). Meat is also listed per product
