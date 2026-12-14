@@ -854,6 +854,204 @@ var L = (function () {
     return { d: d, rows: out, warn: warn, err: null };
   }
 
+  // ---------------------------------------------------------------- 22.7: prices and financials for the MD briefing
+  // The price list the briefing values the output with. Each row: key, name, unit, price (null = no price saved),
+  // group (OWN own meat at the transfer price, EXP export, SRV service fee per head, OFF offal and by-products,
+  // CST cost), source, date of the source, flag ("" checked, "check" to confirm, "assumption" an estimate, "missing").
+  // The admin can change any price in the app (Settings "prices"); a saved price replaces the default.
+  var PRICE_SRC = "Week 51 transfer price list (4 to 10 Dec 2026)", PRICE_D = "2026-12-10";
+  var PRICE_ROWS = [
+    ["OWN|VEAL", "Veal carcass, Fresh Corner", "ETB/kg", 811, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|MUTN", "Mutton carcass, Fresh Corner", "ETB/kg", 1085.15, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|LGOT", "Goat carcass, Fresh Corner", "ETB/kg", 1122, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|SBFC", "Special beef carcass FC", "ETB/kg", 880.31, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|SRIB", "Special ribeye, Kitchen", "ETB/kg", 1298, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|SAGB", "Special aged beef, Kitchen", "ETB/kg", 1298, "OWN", PRICE_SRC, PRICE_D, ""],
+    ["OWN|RIBS", "Ribs for slow cooking", "ETB/kg", 528, "OWN", "Week 51: FC beef ribs, deboning price plus 10%", PRICE_D, "check"],
+    ["OWN|OSSO", "Ossobuco", "ETB/kg", null, "OWN", "No price saved", "", "missing"],
+    ["EXP|VEAL", "Veal, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
+    ["EXP|MUTN", "Mutton, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
+    ["EXP|LGOT", "Goat, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
+    ["EXP|SBFC", "Beef, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
+    ["SRV|SHG", "Service fee, goat & sheep", "ETB/head", 200, "SRV", "Service fee, before VAT", "2026-11-15", ""],
+    ["SRV|CAT", "Service fee, cattle", "ETB/head", 2300, "SRV", "Service fee, before VAT", "2026-11-15", ""],
+    ["OFF|BKID", "Beef kidney", "ETB/kg", 241, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|BHRT", "Beef heart", "ETB/kg", 218, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|BTNG", "Beef tongue", "ETB/kg", 174, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|BLIV", "Beef liver", "ETB/kg", 135, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|CTRP", "Cattle tripe", "ETB/kg", 155, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|SKID", "Shoat kidney", "ETB/kg", 116, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|GHRT", "Shoat heart", "ETB/kg", 86, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|STNG", "Shoat tongue", "ETB/kg", 120, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|GLIV", "Shoat liver", "ETB/kg", 75, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|STRP", "Shoat tripe", "ETB/pcs", 65, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|STRM", "Shoat trim meat", "ETB/kg", 71.31, "OFF", "Week 51 damage table", PRICE_D, "check"],
+    ["OFF|VKID", "Veal kidney", "ETB/kg", 241, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|VHRT", "Veal heart", "ETB/kg", 218, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|VTNG", "Veal tongue", "ETB/kg", 174, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["OFF|VLIV", "Veal liver", "ETB/kg", 135, "OFF", PRICE_SRC, PRICE_D, ""],
+    ["CST|CONV", "Processing cost per animal (labour, variable overhead, selling)", "ETB/head", 218.45, "CST", "Week 51 cost summary: 612,106 ETB over 2,802 animals", PRICE_D, "assumption"],
+    ["CST|FIX", "Fixed cost (fixed overhead, administration)", "ETB/week", 1444802, "CST", "Week 51 cost summary", PRICE_D, "assumption"],
+    ["CST|LSHG", "Livestock cost per own goat or sheep", "ETB/head", null, "CST", "Not saved: needed from Finance", "", "missing"],
+    ["CST|LCAT", "Livestock cost per own cattle or calf", "ETB/head", null, "CST", "Not saved: needed from Finance", "", "missing"]
+  ];
+  // The price list with the admin's saved prices on top: saved = { v: { key: price or null }, at, by }.
+  function priceList(saved) {
+    var v = (saved && saved.v) || {};
+    return PRICE_ROWS.map(function (r) {
+      var o = { k: r[0], nm: r[1], u: r[2], p: r[3], g: r[4], src: r[5], d: r[6], fl: r[7] };
+      if (Object.prototype.hasOwnProperty.call(v, o.k)) {
+        var x = v[o.k]; o.p = x === null || x === "" || !isFinite(+x) || +x < 0 ? null : +x;
+        o.src = "Saved in the app" + (saved.by ? " by " + saved.by : ""); o.d = String(saved.at || "").slice(0, 10); o.fl = o.p === null ? "missing" : "";
+      }
+      return o;
+    });
+  }
+  function priceMap(saved) { var m = {}; priceList(saved).forEach(function (o) { m[o.k] = o; }); return m; }
+  // Financials of a period (s from mdSum, days = calendar days in it). Own meat at the transfer price, export at the
+  // export price, service at the fee per animal, offal per item (every item its own price, only the ETB are added).
+  // Cost: processing per animal, fixed cost per week (spread over the days), livestock per own animal when saved.
+  function mdFin(s, PM, days) {
+    PM = PM || priceMap(); var P = function (k) { var o = PM[k]; return o && o.p !== null && o.p !== undefined ? o.p : null; };
+    var f = { rev: { OWN: 0, EXP: 0, SRV: 0, OFF: 0 }, kg: { OWN: 0, EXP: 0 }, vkg: { OWN: 0, EXP: 0 }, byG: { SHG: 0, CAT: 0 }, nov: [], days: days || s.n || 1 };
+    Object.keys(s.pk || {}).forEach(function (k) {
+      var q = s.pk[k], sg = k.split("|")[0], p = k.split("|")[1]; if (!q || (sg !== "OWN" && sg !== "EXP")) return;
+      f.kg[sg] += q; var pr = P(k);
+      if (pr === null) { f.nov.push(rnd(q, 0).toLocaleString("en-US") + " kg " + ((PM[k] && PM[k].nm) || p)); return; }
+      f.rev[sg] += q * pr; f.vkg[sg] += q; if (PGROUP[p]) f.byG[PGROUP[p]] += q * pr;
+    });
+    ["SHG", "CAT"].forEach(function (g) { var pr = P("SRV|" + g), n = (s.sh || {})[g] || 0; if (n && pr === null) f.nov.push(n + " service " + (g === "CAT" ? "cattle" : "goat & sheep")); f.rev.SRV += n * (pr || 0); });
+    Object.keys(s.of || {}).forEach(function (c) { var q = s.of[c], pr = P("OFF|" + c); if (q > 0 && pr !== null) f.rev.OFF += q * pr; else if (q > 0) f.nov.push(((PM["OFF|" + c] && PM["OFF|" + c].nm) || (OFFAL[c] && OFFAL[c].nm) || c)); });
+    f.tot = f.rev.OWN + f.rev.EXP + f.rev.SRV + f.rev.OFF;
+    var heads = s.heads || 0, oh = s.oh || { SHG: 0, CAT: 0 };
+    f.cost = { conv: heads * (P("CST|CONV") || 0), fix: (P("CST|FIX") || 0) * f.days / 7, live: 0 };
+    f.liveMiss = false;
+    ["SHG", "CAT"].forEach(function (g) { var pr = P("CST|L" + g); if (!oh[g]) return; if (pr === null) f.liveMiss = true; else f.cost.live += oh[g] * pr; });
+    f.cost.tot = f.cost.conv + f.cost.fix + f.cost.live;
+    f.margin = f.tot - f.cost.tot; f.mr = f.tot ? f.margin / f.tot : null;
+    f.perKgOwn = f.vkg.OWN ? f.rev.OWN / f.vkg.OWN : null;
+    f.perOwn = { SHG: oh.SHG ? f.byG.SHG / oh.SHG : null, CAT: oh.CAT ? f.byG.CAT / oh.CAT : null };
+    f.perSrv = s.srv ? f.rev.SRV / s.srv : null;
+    f.offPerHead = heads ? f.rev.OFF / heads : null;
+    f.perHead = heads ? f.tot / heads : null;
+    f.heads = heads; f.srvN = s.srv || 0; f.ownN = s.own || 0;
+    return f;
+  }
+  // ---------------------------------------------------------------- 22.7: Managing Director briefing (an economist's read)
+  // One day: animals passed (own and service, cattle and goat & sheep), kg produced per species and segment, kg reserved,
+  // kg dispatched and kg in stock at the end. Cattle and goat & sheep are never mixed in a per-head figure.
+  function mdGrp(k) { var p = String(k).split(/[-|:]/); return PGROUP[k] || PGROUP[p[p.length - 1]] || PGROUP[p[0]] || ""; }
+  function mdDay(d, getDoc, day) {
+    var p = plan(d, getDoc), x = { d: d, hd: { SHG: 0, CAT: 0 }, oh: { SHG: 0, CAT: 0 }, sh: { SHG: 0, CAT: 0 }, pk: {}, of: {}, own: 0, srv: 0, rj: 0, rjg: { SHG: 0, CAT: 0 }, rk: 0, ka: 0, ak: 0, kg: { SHG: 0, CAT: 0 }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, st: 0, hasSt: false };
+    p.heads.forEach(function (h) { var q = h.ok || 0; if (x.hd[h.g] !== undefined) x.hd[h.g] += q; if (h.sg === "SRV") { x.srv += q; if (x.sh[h.g] !== undefined) x.sh[h.g] += q; } else { x.own += q; if (x.oh[h.g] !== undefined) x.oh[h.g] += q; } x.rj += h.rj || 0; if (x.rjg[h.g] !== undefined) x.rjg[h.g] += h.rj || 0; });
+    p.items.forEach(function (it) { if (it.u === "KG" && it.res) { x.rk = r1(x.rk + it.res); x.ka = r1(x.ka + (it.act || 0)); } var k = it.ak || 0; if (!k) return; var g = PGROUP[it.p]; if (g) x.kg[g] = r1(x.kg[g] + k); x.seg[it.sg] = r1((x.seg[it.sg] || 0) + k); x.pk[it.sg + "|" + it.p] = r1((x.pk[it.sg + "|" + it.p] || 0) + k); x.ak = r1(x.ak + k); });
+    (getDoc("offal", d) || []).forEach(function (r) { if (!r || !r.c) return; var q = (+r.kg || 0) - (+r.dmg || 0); if (q > 0) x.of[r.c] = r2((x.of[r.c] || 0) + q); });
+    Object.keys(day || {}).forEach(function (k) { var y = day[k]; x.hasSt = true; x.dk = r1(x.dk + ((y.sold && y.sold[1]) || 0)); x.st = r1(x.st + ((y.bal && y.bal[1]) || 0)); });
+    return x;
+  }
+  function mdDays(d1, d2, getDoc, byDay) { return range(d1, d2).map(function (d) { return mdDay(d, getDoc, (byDay || {})[d]); }); }
+  function mdSum(list) {
+    var s = { n: list.length, op: 0, hd: { SHG: 0, CAT: 0 }, oh: { SHG: 0, CAT: 0 }, sh: { SHG: 0, CAT: 0 }, pk: {}, of: {}, own: 0, srv: 0, rj: 0, rjg: { SHG: 0, CAT: 0 }, rk: 0, ka: 0, ak: 0, kg: { SHG: 0, CAT: 0 }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, st: null };
+    list.forEach(function (x) {
+      ["SHG", "CAT"].forEach(function (g) { s.hd[g] += x.hd[g]; s.oh[g] += (x.oh || {})[g] || 0; s.sh[g] += (x.sh || {})[g] || 0; s.rjg[g] += x.rjg[g]; s.kg[g] = r1(s.kg[g] + x.kg[g]); });
+      ["OWN", "EXP", "SRV"].forEach(function (g) { s.seg[g] = r1(s.seg[g] + (x.seg[g] || 0)); });
+      Object.keys(x.pk || {}).forEach(function (k) { s.pk[k] = r1((s.pk[k] || 0) + x.pk[k]); });
+      Object.keys(x.of || {}).forEach(function (k) { s.of[k] = r2((s.of[k] || 0) + x.of[k]); });
+      s.own += x.own; s.srv += x.srv; s.rj += x.rj; s.rk = r1(s.rk + x.rk); s.ka = r1(s.ka + x.ka); s.ak = r1(s.ak + x.ak); s.dk = r1(s.dk + x.dk);
+      if (x.ak || x.own + x.srv) s.op++;
+      if (x.hasSt) s.st = x.st;
+    });
+    s.heads = s.own + s.srv;
+    s.rjr = s.heads + s.rj ? s.rj / (s.heads + s.rj) : null;
+    s.cw = { SHG: s.hd.SHG && s.kg.SHG ? s.kg.SHG / s.hd.SHG : null, CAT: s.hd.CAT && s.kg.CAT ? s.kg.CAT / s.hd.CAT : null };
+    s.att = s.rk ? s.ka / s.rk : null;   // only lines reserved in kg, against what was produced on those lines
+    s.sell = s.ak ? s.dk / s.ak : null;
+    s.dPerDay = s.op ? s.dk / s.op : null;
+    s.cover = s.st !== null && s.dPerDay ? s.st / s.dPerDay : null;
+    s.srvShare = s.heads ? s.srv / s.heads : null;
+    return s;
+  }
+  // Days grouped per day, per week (Monday start) or per month, each with its own totals (for the charts).
+  function mdBuckets(list, by) {
+    var out = [], idx = {}, M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    list.forEach(function (x) {
+      var d = x.d, k = by === "d" ? d : by === "w" ? addDays(d, -((dObj(d).getUTCDay() + 6) % 7)) : d.slice(0, 7);
+      if (idx[k] === undefined) { idx[k] = out.length; out.push({ k: k, l: by === "d" ? dDM(d) : by === "w" ? dDM(k) : M[+k.slice(5, 7) - 1] + " " + k.slice(2, 4), days: [] }); }
+      out[idx[k]].days.push(x);
+    });
+    out.forEach(function (b) { b.s = mdSum(b.days); });
+    return out;
+  }
+  // The briefing: cur = this period, base = what it is compared with. avg = true divides the base by its operating days
+  // (the daily briefing compares the day with the average day of the 7 days before). Returns the KPI cards, the unit
+  // figures and short findings in plain words, each with a level: g (good), a (watch), r (act).
+  function mdBrief(cur, base, o) {
+    o = o || {};
+    var f = base && o.avg && base.op ? 1 / base.op : 1, B = function (v) { return v === null || v === undefined ? null : v * f; };
+    var pc = function (a, b) { return b ? (a - b) / b : null; };
+    var k0 = function (x) { return Math.round(x || 0).toLocaleString("en-US"); }, k1 = function (x) { return rnd(x || 0, 1).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
+    var pt = function (x) { return x === null || x === undefined ? "-" : Math.round(x * 100) + "%"; };
+    var ch = function (c) { return c === null || c === undefined ? "" : (c >= 0 ? "up " : "down ") + Math.abs(Math.round(c * 100)) + "%"; };
+    var vs = o.vs || "the period before", F = [];
+    var kpis = [
+      { k: "heads", l: "Animals slaughtered", v: cur.heads, u: "head", c: base ? pc(cur.heads, B(base.heads)) : null },
+      { k: "ak", l: "Meat produced", v: cur.ak, u: "kg", c: base ? pc(cur.ak, B(base.ak)) : null },
+      { k: "dk", l: "Meat dispatched", v: cur.dk, u: "kg", c: base ? pc(cur.dk, B(base.dk)) : null },
+      { k: "st", l: "Stock at the end", v: cur.st, u: "kg", sub: cur.cover !== null ? rnd(cur.cover, 1) + " days of dispatch" : "" }
+    ];
+    var unit = [
+      { l: "Carcass weight, goat & sheep", v: cur.cw.SHG, u: "kg/head", b: base ? base.cw.SHG : null, d: 1 },
+      { l: "Carcass weight, cattle", v: cur.cw.CAT, u: "kg/head", b: base ? base.cw.CAT : null, d: 1 },
+      { l: "Production against the reservation", v: cur.att, u: "%", b: base ? base.att : null },
+      { l: "Ante mortem rejection", v: cur.rjr, u: "%", b: base ? base.rjr : null, low: true },
+      { l: "Service share of animals", v: cur.srvShare, u: "%", b: base ? base.srvShare : null },
+      { l: "Dispatch as a share of output", v: cur.sell, u: "%", b: base ? base.sell : null }
+    ];
+    if (!cur.heads && !cur.ak && !cur.dk) return { kpis: kpis, unit: unit, find: [{ lv: "a", t: "No slaughter was recorded " + (o.when || "in this period") + "." }], head: "No slaughter was recorded " + (o.when || "in this period") + "." };
+    // 1. output, split into "more or fewer animals" and "heavier or lighter carcasses" for each species group
+    var c1 = base ? pc(cur.ak, B(base.ak)) : null, out1 = "Meat output was " + k0(cur.ak) + " kg from " + k0(cur.heads) + " animals" + (c1 !== null ? ", " + ch(c1) + " on " + vs : "") + ".";
+    var parts = [];
+    if (base) [["SHG", "goat & sheep"], ["CAT", "cattle"]].forEach(function (g) {
+      var h1 = cur.hd[g[0]], h0 = B(base.hd[g[0]]), w1 = cur.cw[g[0]], w0 = base.cw[g[0]];
+      if (!h1 || !h0 || w1 === null || w0 === null) return;
+      var dv = (h1 - h0) * w0, dw = (w1 - w0) * h1, dk = dv + dw;
+      if (Math.abs(dk) < 1) return;
+      parts.push("For " + g[1] + ", " + (dv >= 0 ? "more animals added " : "fewer animals took away ") + k0(Math.abs(dv)) + " kg and " + (dw >= 0 ? "heavier carcasses added " : "lighter carcasses took away ") + k0(Math.abs(dw)) + " kg (" + k1(w1) + " kg a head against " + k1(w0) + ").");
+    });
+    F.push({ lv: c1 === null || c1 >= -0.05 ? "g" : c1 >= -0.15 ? "a" : "r", t: out1 + (parts.length ? " " + parts.join(" ") : "") });
+    // 2. business mix: own animals earn the meat margin, service animals earn the slaughter fee
+    if (cur.srv || (base && base.srv)) {
+      var dm = base && base.srvShare !== null ? cur.srvShare - base.srvShare : null;
+      F.push({ lv: dm !== null && dm > 0.05 ? "a" : "g", t: "Service slaughter was " + pt(cur.srvShare) + " of the animals" + (dm !== null ? " (" + pt(base.srvShare) + " " + vs + ")" : "") + ". Own animals earn the meat margin, while service animals earn only the slaughter fee" +
+        (dm !== null && Math.abs(dm) >= 0.03 ? ", so " + (dm > 0 ? "a larger service share lowers the value earned per animal." : "a larger own share raises the value earned per animal.") : ".") });
+    }
+    // 2b. what the output was worth at the saved prices, and the estimated contribution after cost
+    var fc = o.fc, fb = o.fb;
+    if (fc && fc.tot) {
+      var cv0 = fb && fb.tot ? pc(fc.tot, B(fb.tot)) : null, parts2 = [];
+      [["OWN", "own meat"], ["EXP", "export"], ["SRV", "service fees"], ["OFF", "offal"]].forEach(function (g) { if (fc.rev[g[0]]) parts2.push(g[1] + " " + k0(fc.rev[g[0]])); });
+      F.push({ lv: cv0 === null || cv0 >= -0.05 ? "g" : cv0 >= -0.15 ? "a" : "r", t: "At the saved prices the output was worth " + k0(fc.tot) + " ETB" + (cv0 !== null ? ", " + ch(cv0) + " on " + vs : "") + " (" + parts2.join(", ") + ")." +
+        " After processing and fixed cost the estimated contribution was " + k0(fc.margin) + " ETB" + (fc.liveMiss ? " before the cost of own livestock, which is not saved yet." : ", " + pt(fc.mr) + " of the value.") + (fc.nov.length ? " Not valued, no price saved: " + fc.nov.slice(0, 3).join(", ") + "." : "") });
+    }
+    // 3. plan discipline
+    if (cur.att !== null) F.push({ lv: cur.att >= 0.95 && cur.att <= 1.1 ? "g" : cur.att >= 0.85 ? "a" : "r", t: "Production reached " + pt(cur.att) + " of the " + k0(cur.rk) + " kg reserved" + (cur.att < 0.95 ? ": orders that are reserved but not produced are sales at risk." : cur.att > 1.1 ? ": more was produced than reserved, which adds to stock unless it is sold." : ", in line with the plan.") });
+    // 4. quality at intake, in kg of meat not produced
+    if (cur.rj) {
+      var lost = (cur.cw.SHG || 0) * cur.rjg.SHG + (cur.cw.CAT || 0) * cur.rjg.CAT;
+      F.push({ lv: cur.rjr > 0.03 ? "r" : cur.rjr > 0.01 ? "a" : "g", t: k0(cur.rj) + " animals were rejected at ante mortem (" + (cur.rjr * 100).toFixed(1) + "%)" + (lost >= 1 ? ", about " + k0(lost) + " kg of meat not produced at each species' carcass weight." : ".") });
+    }
+    // 5. inventory: stock that sits ages and ties up cash
+    if (cur.st !== null) {
+      var cv = cur.cover;
+      F.push({ lv: cv === null ? "a" : cv > 2 ? "r" : cv > 1.2 ? "a" : "g", t: "Dispatch took " + pt(cur.sell) + " of output and stock ended at " + k0(cur.st) + " kg" + (cv !== null ? ", about " + rnd(cv, 1) + " days of dispatch" : "") +
+        (cv !== null && cv > 2 ? ". Stock is building up: chilled carcasses lose weight and value with every day, and the meat ties up cash." : cv !== null && cv > 1.2 ? ". Watch the stock so it does not build up." : ".") });
+    }
+    // 6. how far the figures can be trusted
+    if (o.cov !== undefined && o.cov !== null && o.cov < 1) F.push({ lv: o.cov < 0.8 ? "r" : "a", t: "Only " + pt(o.cov) + " of the expected forms were sent, so some figures may be incomplete" + (o.miss ? " (" + o.miss + ")" : "") + "." });
+    var worst = F.filter(function (x) { return x.lv === "r"; })[0] || F.filter(function (x) { return x.lv === "a"; })[0];
+    var head = out1 + (worst && worst !== F[0] ? " " + worst.t.split(/[,.:](?:\s|$)/)[0] + "." : "");
+    return { kpis: kpis, unit: unit, find: F, head: head };
+  }
   return {
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
@@ -861,7 +1059,7 @@ var L = (function () {
     STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
-    n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts,
+    n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
     outKeys: outKeys, outLabel: outLabel, prodName: prodName, prodUnit: prodUnit, cleanStock: cleanStock, normStock: normStock, pair: pair, units: units, add2: add2, prodByProduct: prodByProduct, useOf: useOf, stockLine: stockLine, ledger: ledger
   };
 })();
@@ -884,7 +1082,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.6";
+var VERSION = "22.7";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -944,6 +1142,7 @@ function migrate_() {
   if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
   if (tr.indexOf("remindTick") < 0) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
   if (tr.indexOf("serverAutoUpdate") < 0) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
+  mdTriggers_();
   setSetting_("setupv", VERSION);
 }
 function upgrade_() {
@@ -1034,6 +1233,7 @@ function setup() {
   var hasR = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "remindTick"; });
   if (!hasR) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
   if (!ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "serverAutoUpdate"; })) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
+  mdTriggers_();
   var first = ss.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
   ss.setActiveSheet(us);
@@ -1826,7 +2026,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -1850,7 +2050,7 @@ function export_(q, user) {
     var own = us.filter(function (u) { return !u.admin && u.k.indexOf(k) >= 0; });
     resp[k] = (own.length ? own : us.filter(function (u) { return u.admin; })).map(function (u) { return u.nm; });
   });
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp };
+  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_() };
 }
 
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
@@ -1929,7 +2129,7 @@ function admin_(q, user) {
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
       srv: { v: VERSION, upd: (function () { try { return JSON.parse(settingsRaw_("srvupd") || "null"); } catch (e) { return null; } })(), brief: briefUsers_() },
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
       requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
@@ -1989,6 +2189,29 @@ function admin_(q, user) {
       if (!bu.length) return { ok: false, error: "Choose at least one person." };
       setSetting_("briefUsers", bu.join(","));
       log_(user.nm, "Briefing access", "", "", bu.join(", "));
+    } else if (q.a === "adminPrices") {             // 22.7: the price list of the MD briefing
+      var keys = L.PRICE_ROWS().map(function (r) { return r[0]; }), pv = {}, src = q.v || {};
+      for (var pk in src) { if (keys.indexOf(pk) < 0) continue; var x = src[pk]; if (x === null || x === "") pv[pk] = null; else if (typeof x === "number" && isFinite(x) && x >= 0 && x < 1e9) pv[pk] = x; else return { ok: false, error: "Check the price for " + pk + "." }; }
+      setSetting_("prices", JSON.stringify({ v: pv, at: now_(), by: user.nm }));
+      log_(user.nm, "Prices", "", "", Object.keys(pv).length + " prices saved");
+    } else if (q.a === "adminMail") {               // 22.7: sender name, reply-to, provider and the MD briefing switches
+      var mc = mailCfg_();
+      if (q.name != null) { var nm1 = String(q.name).replace(/[<>"\r\n]/g, "").trim(); if (!nm1 || nm1.length > 40) return { ok: false, error: "The sender name must be 1 to 40 characters." }; mc.name = nm1; }
+      if (q.replyTo != null) { var rt = String(q.replyTo).trim(); if (rt && !okEmail_(rt)) return { ok: false, error: "Check the reply-to address." }; mc.replyTo = rt; }
+      if (q.from != null) { var fr = String(q.from).trim(); if (fr && !okEmail_(fr)) return { ok: false, error: "Check the sender address." }; mc.from = fr; }
+      if (q.key) setSetting_("mailKey", String(q.key).trim());
+      if (q.clearKey) setSetting_("mailKey", "");
+      if (q.prov) mc.prov = q.prov === "brevo" ? "brevo" : "google";
+      if (mc.prov === "brevo" && (!okEmail_(mc.from) || !settingsRaw_("mailKey"))) return { ok: false, error: "For Brevo, enter the sender address and the API key first." };
+      ["d", "w", "m"].forEach(function (k) { if (q[k] != null) mc[k] = !!q[k]; });
+      if (q.mdUsers != null) setSetting_("mdUsers", String(q.mdUsers).toLowerCase().split(/[\s,;]+/).filter(function (x) { return users_().some(function (u) { return u.u === x; }); }).join(","));
+      setSetting_("mail", JSON.stringify(mc));
+      mdTriggers_();
+      log_(user.nm, "Email settings", "", "", mc.prov + " · " + mc.name + " · daily " + (mc.d ? "on" : "off") + ", weekly " + (mc.w ? "on" : "off") + ", monthly " + (mc.m ? "on" : "off"));
+    } else if (q.a === "adminMailTest") {           // 22.7: send an MD briefing to the admin's own email, to see it
+      if (!okEmail_(user.email)) return { ok: false, error: "Add your email in the Users sheet (column I) first." };
+      var sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email]);
+      log_(user.nm, "Email test", "", "", "sent through " + sm.via);
     } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
       var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
       setSetting_("flags", JSON.stringify(fl));
@@ -2216,6 +2439,94 @@ function msg_(q, user) {
 }
 
 // ---------------------------------------------------------------- the daily summary email (runs at 18:00)
+// ---------------------------------------------------------------- 22.7: Managing Director briefings by email, prices, sender
+// Who gets the MD briefings: active people with an email whose role reads like Managing Director / General Manager /
+// CEO, plus the user names in Settings "mdUsers". The admin switches each briefing on in Admin (all off at first).
+var MD_ROLE_ = /managing director|general manager|\bceo\b|\bm\.?d\.?\b/i;
+function mdUsers_() { return (settingsRaw_("mdUsers") || "").toLowerCase().split(/[\s,;]+/).filter(String); }
+function isMd_(user) { return !!user && (MD_ROLE_.test(String(user.r || "")) || mdUsers_().indexOf(String(user.u).toLowerCase()) >= 0); }
+function mdRecipients_() { return users_().filter(function (u) { return u.active && u.email && isMd_(u); }); }
+function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "null"); } catch (e) { return null; } }
+// The sender. Google (default): the email goes from the account that runs this server, with the name and reply-to
+// address set here. Brevo: the email goes from your own address (for example reports@lunafarmexport.com) once that
+// domain is verified in Brevo; the API key is kept on the server only and never sent to the app.
+function mailCfg_() {
+  var c = {}; try { c = JSON.parse(settingsRaw_("mail") || "{}") || {}; } catch (e) { c = {}; }
+  return { name: c.name || "LUNA Ops", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
+}
+function okEmail_(x) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(x || "")); }
+function sendMail_(to, subject, html) {
+  to = (to || []).filter(okEmail_); if (!to.length) return { ok: false, error: "No email address." };
+  var c = mailCfg_(), key = settingsRaw_("mailKey");
+  if (c.prov === "brevo" && key && okEmail_(c.from)) {
+    try {
+      var r = UrlFetchApp.fetch("https://api.brevo.com/v3/smtp/email", { method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { "api-key": key, accept: "application/json" },
+        payload: JSON.stringify({ sender: { name: c.name, email: c.from }, to: to.map(function (e) { return { email: e }; }), replyTo: okEmail_(c.replyTo) ? { email: c.replyTo } : undefined, subject: subject, htmlContent: html }) });
+      var code = r.getResponseCode();
+      if (code >= 200 && code < 300) return { ok: true, via: "brevo" };
+      log_("Server", "Email", "", "", "Brevo refused (" + code + "), sent through Google instead");
+    } catch (e) { log_("Server", "Email", "", "", "Brevo not reached, sent through Google instead"); }
+  }
+  var o = { to: to.join(","), subject: subject, htmlBody: html, name: c.name };
+  if (okEmail_(c.replyTo)) o.replyTo = c.replyTo;
+  MailApp.sendEmail(o);
+  return { ok: true, via: "google" };
+}
+// One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (the Monday to
+// Sunday week that ends the day before d, against the week before) or month (the calendar month before d's month).
+function mdMail_(w, d) {
+  var map = loadData_(), get = getter_(map), M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var c1, c2, b1, b2, f1, by, vs, nm;
+  if (w === "day") { c1 = c2 = d; b1 = L.addDays(d, -7); b2 = L.addDays(d, -1); f1 = L.addDays(d, -13); by = "d"; vs = "the average day of the week before"; nm = "Daily"; }
+  else if (w === "week") { c2 = L.addDays(d, -1); c1 = L.addDays(c2, -((new Date(c2 + "T00:00:00Z").getUTCDay() + 6) % 7)); b1 = L.addDays(c1, -7); b2 = L.addDays(c1, -1); f1 = L.addDays(c1, -49); by = "w"; vs = "last week"; nm = "Weekly"; }
+  else { c2 = L.addDays(d.slice(0, 8) + "01", -1); c1 = c2.slice(0, 8) + "01"; b2 = L.addDays(c1, -1); b1 = b2.slice(0, 8) + "01"; f1 = c1; for (var i = 0; i < 5; i++) f1 = L.addDays(f1, -1).slice(0, 8) + "01"; by = "m"; vs = "last month"; nm = "Monthly"; }
+  var led = L.ledger(stockDays_(map).concat(L.range(f1, c2)), get, c2).byDay;
+  var days = L.mdDays(f1, c2, get, led), inR = function (a, b) { return days.filter(function (x) { return x.d >= a && x.d <= b; }); };
+  var cur = L.mdSum(inR(c1, c2)), base = L.mdSum(inR(b1, b2)), PM = L.priceMap(pricesSaved_()), nd = function (a, b) { return L.diff(b, a) + 1; };
+  var fc = L.mdFin(cur, PM, nd(c1, c2)), fb = base.op ? L.mdFin(base, PM, nd(b1, b2)) : null;
+  var B = L.mdBrief(cur, base.op ? base : null, { avg: w === "day", vs: vs, when: w === "day" ? "on this day" : w === "week" ? "this week" : "this month", fc: fc, fb: fb });
+  var period = c1 === c2 ? L.dLong(c1) : L.dShort(c1) + " to " + L.dShort(c2);
+  var e = function (x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+  var n = function (x) { return x === null || x === undefined ? "-" : Math.round(x).toLocaleString("en-US"); };
+  var navy = "#1B2A4A", grey = "#6e8592", cols = ["#E6332A", "#F39200", "#3DAA35", "#0076A8"];
+  var chg = function (k) { return k.c === null || k.c === undefined ? (k.sub || "") : '<span style="color:' + (k.c >= 0 ? "#3DAA35" : "#E6332A") + '">' + (k.c >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(k.c * 100)) + "%</span> vs " + (w === "day" ? "avg day" : vs); };
+  var tile = function (k, col) { return '<td style="width:25%;padding:10px 12px;background:#f4f5f7;border-left:4px solid ' + col + ';vertical-align:top"><div style="font:700 10px Arial;color:' + grey + ';text-transform:uppercase">' + k.l + '</div><div style="font:800 20px Arial;color:' + navy + '">' + n(k.v) + ' <span style="font-size:11px;color:' + grey + '">' + k.u + '</span></div><div style="font:11px Arial;color:' + grey + '">' + chg(k) + "</div></td>"; };
+  var bk = L.mdBuckets(days, by), mx = 0;
+  while (bk.length > 1 && !bk[0].s.ak) bk.shift(); bk.forEach(function (b) { if (b.s.ak > mx) mx = b.s.ak; });
+  var bars = bk.map(function (b, i) { var on = i === bk.length - 1, pct = mx ? Math.max(1, Math.round(b.s.ak / mx * 100)) : 0;
+    return '<tr><td style="font:11px Arial;color:' + grey + ';padding:2px 8px 2px 0;white-space:nowrap">' + b.l + '</td><td style="width:100%;padding:2px 0"><div style="height:12px;width:' + pct + "%;background:" + (on ? navy : "#b9c2cc") + '"></div></td><td style="font:' + (on ? "700 " : "") + "11px Arial;color:" + navy + ';padding:2px 0 2px 8px;white-space:nowrap">' + n(b.s.ak) + " kg</td></tr>"; }).join("");
+  var fbT = fb && fb.tot ? fb.tot * (w === "day" ? 1 / base.op : 1) : null;
+  var fk = [{ l: "Value of output", v: fc.tot, u: "ETB", c: fbT ? (fc.tot - fbT) / fbT : null },
+    { l: "Value per animal", v: fc.perHead, u: "ETB", c: fb && fb.perHead ? (fc.perHead - fb.perHead) / fb.perHead : null },
+    { l: fc.liveMiss ? "Contribution before livestock" : "Estimated contribution", v: fc.margin, u: "ETB", sub: fc.liveMiss ? "livestock cost not saved yet" : fc.mr !== null ? Math.round(fc.mr * 100) + "% of the value" : "" }];
+  var dot = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
+  var html = '<div style="max-width:640px;margin:0 auto;font-family:Arial;color:#1c2730">' +
+    '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
+    '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">MANAGING DIRECTOR BRIEFING<br>' + period.toUpperCase() + "</td></tr></table>" +
+    '<h2 style="margin:10px 0 2px;color:' + navy + '">' + nm + ' briefing</h2><div style="font:13px Arial;color:' + grey + '">Operations at a glance, read for cost, yield and cash</div>' +
+    '<p style="font:15px/1.45 Arial;margin:12px 0">' + e(B.head) + "</p>" +
+    '<table style="width:100%;border-spacing:6px;margin:0 -6px"><tr>' + B.kpis.map(function (k, i) { return tile(k, cols[i]); }).join("") + "</tr></table>" +
+    '<h3 style="color:' + navy + ';margin:18px 0 6px">Financials <span style="font:12px Arial;color:' + grey + '">at the saved prices, ETB</span></h3>' +
+    '<table style="width:100%;border-spacing:6px;margin:0 -6px"><tr>' + fk.map(function (k, i) { return tile(k, [navy, "#0076A8", fc.margin >= 0 ? "#3DAA35" : "#E6332A"][i]); }).join("") + "</tr></table>" +
+    '<div style="font:12px Arial;color:' + grey + '">Own meat ' + n(fc.rev.OWN + fc.rev.EXP) + " · service fees " + n(fc.rev.SRV) + " · offal " + n(fc.rev.OFF) + " · processing and fixed cost " + n(fc.cost.conv + fc.cost.fix) + (fc.liveMiss ? "" : " · own livestock " + n(fc.cost.live)) + "</div>" +
+    '<h3 style="color:' + navy + ';margin:18px 0 6px">Meat produced <span style="font:12px Arial;color:' + grey + '">per ' + ({ d: "day", w: "week", m: "month" })[by] + "</span></h3><table style=\"width:100%;border-collapse:collapse\">" + bars + "</table>" +
+    '<h3 style="color:' + navy + ';margin:18px 0 6px">Key findings</h3><table style="width:100%">' + B.find.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + dot[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>" +
+    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid #e3e7eb;padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + period + ". Own meat is valued at the transfer price list, so this is the economic value of the output, not the accounting profit. Open the LUNA app for charts and details.</p></div>";
+  return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
+}
+function mdSend_(w, d, to) { var m = mdMail_(w, d); return sendMail_(to, m.subject, m.html); }
+// Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
+function mdEvening() { var c = mailCfg_(); if (!c.d) return; var to = mdRecipients_().map(function (u) { return u.email; }); if (to.length) mdSend_("day", today_(), to); }
+function mdMorning() {
+  var c = mailCfg_(), t = today_(), to = mdRecipients_().map(function (u) { return u.email; }); if (!to.length) return;
+  if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 1) mdSend_("week", t, to);
+  if (c.m && t.slice(8) === "01") mdSend_("month", t, to);
+}
+function mdTriggers_() {
+  var tr = ScriptApp.getProjectTriggers().map(function (x) { return x.getHandlerFunction(); });
+  if (tr.indexOf("mdEvening") < 0) ScriptApp.newTrigger("mdEvening").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
+  if (tr.indexOf("mdMorning") < 0) ScriptApp.newTrigger("mdMorning").timeBased().atHour(7).everyDays(1).inTimezone(TZ).create();
+}
 function dailyDigest() {
   stdMasters_();
   var map = loadData_(), get = getter_(map), t = today_(), p = L.plan(t, get), nx = L.plan(L.addDays(t, 1), get), T = p.tot, N = nx.tot;
@@ -2231,7 +2542,7 @@ function dailyDigest() {
     tile("Passed", n(T.ok), n(T.rj) + " rejected") + tile("Reserved", n(T.rk) + " kg", n(T.rp) + " pcs") + tile("Produced", n(T.ak) + " kg", n(T.ap) + " pcs") + "</tr><tr>" +
     tile("Stock now", n(sk[1]) + " kg", n(sk[0]) + " pcs") + tile("Tomorrow passed", n(N.ok), "heads") + tile("Tomorrow reserved", n(N.rk) + " kg", n(N.rp) + " pcs") + "</tr></table>" +
     (al ? "<h3>Alerts</h3><ul>" + al + "</ul>" : "<p>No alerts.</p>") + '<p style="color:#6e8592;font-size:12px">Sent by LUNA at 18:00. Open the app for the full report.</p></div>';
-  MailApp.sendEmail({ to: to.join(","), subject: "LUNA daily summary · " + L.dShort(t), htmlBody: html });
+  sendMail_(to, "LUNA daily summary · " + L.dShort(t), html);
 }
 
 // ---------------------------------------------------------------- calls and notifications (Firebase Realtime Database)

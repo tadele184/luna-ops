@@ -371,5 +371,59 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("brief: the app shows it only to people the server allows (or Tadele / Dr. Henok while the server is older)", /if \(!canBrief\(\)\) return "";/.test(html) && /canBrief\(\) \? row\("briefd"/.test(html) && /X\.brief \|\| \(oldSrv\(\) && X\.xl && BRIEF_OLD\.indexOf/.test(html) && /var BRIEF_OLD = \["tadele", "henok"\];/.test(html));
 }
 
+{
+  // 22.7: Managing Director briefing, prices and financials, sender settings
+  ok("md: price list has sources and flags", L.priceList().every(o => o.k && o.nm && o.u && o.g && (o.p === null ? o.fl === "missing" : true)) && L.priceMap()["SRV|CAT"].p === 2300 && L.priceMap()["OWN|MUTN"].p === 1085.15);
+  ok("md: a saved price replaces the default, an empty one means no price", L.priceMap({ v: { "OWN|MUTN": 1100, "OWN|VEAL": null }, at: "2026-12-14", by: "Tadele" })["OWN|MUTN"].p === 1100 && L.priceMap({ v: { "OWN|VEAL": null } })["OWN|VEAL"].fl === "missing");
+  const s1 = L.mdSum([{ d, hd: { SHG: 100, CAT: 10 }, oh: { SHG: 40, CAT: 4 }, sh: { SHG: 60, CAT: 6 }, pk: { "OWN|MUTN": 500, "OWN|SBFC": 800, "EXP|LGOT": 200 }, of: { GLIV: 10, STRP: 50, BTAL: 5 }, own: 44, srv: 66, rj: 0, rjg: { SHG: 0, CAT: 0 }, rk: 0, ka: 0, ak: 1500, kg: { SHG: 700, CAT: 800 }, seg: { OWN: 1300, EXP: 200, SRV: 0 }, dk: 0, st: 0, hasSt: false }]);
+  const f1 = L.mdFin(s1, L.priceMap(), 1);
+  ok("md: own meat at the transfer price", Math.abs(f1.rev.OWN - (500 * 1085.15 + 800 * 880.31)) < 0.01, f1.rev.OWN);
+  ok("md: service fee per animal per species", f1.rev.SRV === 60 * 200 + 6 * 2300, f1.rev.SRV);
+  ok("md: offal valued per item, only the ETB added", f1.rev.OFF === 10 * 75 + 50 * 65, f1.rev.OFF);
+  ok("md: export without a price is listed as not valued, not counted", f1.rev.EXP === 0 && f1.nov.some(x => /200 kg Goat, export/.test(x)) && f1.nov.some(x => /tallow/i.test(x) || /BTAL/.test(x)), f1.nov);
+  ok("md: own livestock cost missing is flagged, contribution before it", f1.liveMiss === true && Math.abs(f1.margin - (f1.tot - 110 * 218.45 - 1444802 / 7)) < 0.01);
+  const f2 = L.mdFin(s1, L.priceMap({ v: { "CST|LSHG": 6000, "CST|LCAT": 60000 } }), 7);
+  ok("md: with livestock cost saved the full contribution is shown", !f2.liveMiss && f2.cost.live === 40 * 6000 + 4 * 60000 && Math.abs(f2.cost.fix - 1444802) < 0.01);
+  ok("md: value per own animal kept per species", Math.abs(f1.perOwn.SHG - 500 * 1085.15 / 40) < 0.01 && Math.abs(f1.perOwn.CAT - 800 * 880.31 / 4) < 0.01);
+  const bb = L.mdBrief(s1, null, { fc: f1 });
+  ok("md: a finding gives the value and says the livestock cost is missing", bb.find.some(x => /worth/.test(x.t) && /before the cost of own livestock/.test(x.t)));
+  // the server
+  const U = st.sheets.Users.data;
+  U.push(["tesfalidet", "Tesfalidet", "Managing Director", "1234", "", "yes", "no", "yes", "md@example.com"]);
+  U[1][8] = "admin@example.com";
+  ok("md: the Managing Director role is recognised by the server", call({ a: "ctx" }, "tesfalidet").ctx.md === true && call({ a: "ctx" }, "robel").ctx.md === false);
+  const ex2 = call({ a: "export", d1: d, d2: d }, "tesfalidet");
+  ok("md: export sends the saved prices (none yet)", ex2.ok && ex2.prices === null);
+  ok("md: only the admin saves prices", !call({ a: "adminPrices", v: { "OWN|MUTN": 1 } }, "tesfalidet").ok);
+  ok("md: a bad price is refused", !call({ a: "adminPrices", v: { "OWN|MUTN": -5 } }).ok && !call({ a: "adminPrices", v: { "OWN|MUTN": "x" } }).ok);
+  const pr = call({ a: "adminPrices", v: { "OWN|MUTN": 1100, "EXP|LGOT": null, "NOPE": 3 } });
+  ok("md: prices saved with who and when, unknown keys dropped", pr.ok && pr.prices.v["OWN|MUTN"] === 1100 && !("NOPE" in pr.prices.v) && pr.prices.by === "Tadele", pr.error);
+  ok("md: export now carries the saved prices", call({ a: "export", d1: d, d2: d }, "tesfalidet").prices.v["OWN|MUTN"] === 1100);
+  const ad = call({ a: "admin" });
+  ok("md: admin sees the sender settings, the key never", ad.mail && ad.mail.cfg.prov === "google" && ad.mail.cfg.name === "LUNA Ops" && ad.mail.keySet === false && !JSON.stringify(ad).includes("xkeysib") && ad.mail.to.some(x => x[1] === "md@example.com"));
+  ok("md: Brevo needs a sender address and a key", !call({ a: "adminMail", prov: "brevo" }).ok);
+  ok("md: a bad reply-to is refused", !call({ a: "adminMail", replyTo: "not an email" }).ok);
+  st.mail = [];
+  const mm = call({ a: "adminMail", name: "LUNA Ops", replyTo: "ops@example.com", d: true, w: true, m: false });
+  ok("md: email settings saved, briefings switched on", mm.ok && mm.mail.cfg.d && mm.mail.cfg.w && !mm.mail.cfg.m && mm.mail.cfg.replyTo === "ops@example.com", mm.error);
+  const tm = call({ a: "adminMailTest" });
+  ok("md: test email goes to the admin only, with the sender name and reply-to", tm.ok && st.mail.length === 1 && st.mail[0].to === "admin@example.com" && st.mail[0].name === "LUNA Ops" && st.mail[0].replyTo === "ops@example.com" && /briefing/.test(st.mail[0].subject), tm.error);
+  ok("md: the email has the logo, the financials and the findings", /logo\.png/.test(st.mail[0].htmlBody) && /Financials/.test(st.mail[0].htmlBody) && /Key findings/.test(st.mail[0].htmlBody));
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  ok("md: the 18:00 run sends the daily briefing to the Managing Director", st.mail.length === 1 && st.mail[0].to === "md@example.com");
+  st.fetch = (u, o) => /brevo/.test(u) ? (st.brevo = o, { getResponseCode: () => 201, getContentText: () => "{}" }) : { getResponseCode: () => 500, getContentText: () => "" };
+  const bv = call({ a: "adminMail", prov: "brevo", from: "reports@lunafarmexport.com", key: "xkeysib-test" });
+  ok("md: Brevo saved, the key stays on the server", bv.ok && bv.mail.cfg.prov === "brevo" && bv.mail.keySet === true && !JSON.stringify(bv).includes("xkeysib-test"), bv.error);
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  const bp = st.brevo && JSON.parse(st.brevo.payload);
+  ok("md: through Brevo the email comes from the own address", st.mail.length === 0 && bp && bp.sender.email === "reports@lunafarmexport.com" && bp.sender.name === "LUNA Ops" && st.brevo.headers["api-key"] === "xkeysib-test");
+  st.fetch = () => ({ getResponseCode: () => 401, getContentText: () => "" });
+  st.mail = []; makeEnv(CODE, st).mdEvening();
+  ok("md: if Brevo refuses, the email still goes through Google", st.mail.length === 1);
+  call({ a: "adminMail", prov: "google", clearKey: true, d: false, w: false });
+  delete st.fetch; U.pop(); U[1][8] = "";
+  ok("md: the app shows the briefing and the price list", /function mdFinHtml/.test(html) && /function priceScreen/.test(html) && /row\("mdp"/.test(html) && /function mailCard/.test(html));
+}
+
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

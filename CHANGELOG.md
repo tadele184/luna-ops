@@ -1,5 +1,20 @@
 # Changelog
 
+## 22.7: Managing Director briefings with financials, own sender address (14 Dec 2026)
+- **Managing Director briefing** (daily, weekly, monthly) on the Today screen and in More, for anyone with Reports
+  access whose role is Managing Director, General Manager or CEO (or listed in Admin). Written like an economist:
+  output split into "more or fewer animals" and "heavier or lighter carcasses" per species, own against service mix,
+  plan attainment, ante mortem losses in kg, stock cover in days, and how complete the data is. Charts with values:
+  output and dispatch, animals per species, carcass weight per head, value of output. Share and Print.
+- **Financials:** value of output at the saved prices (own meat at the transfer price, export, service fees per
+  animal, offal per item, only ETB added), value per animal and per kg, estimated processing and fixed cost, and the
+  contribution (before own livestock cost until Finance gives it). Not valued items are named.
+- **Price list** (More > Price list, and Admin): every price with its source and date, flagged when missing, to
+  confirm or an estimate. The admin can change them (saved on the server, Settings `prices`).
+- **Emails:** sender name and reply-to for every system email; optional Brevo so emails come from an own address
+  (for example reports@lunafarmexport.com); the key stays on the server. MD briefings by email (daily 18:00, weekly
+  Monday 07:00, monthly on the 1st 07:00), all off until the admin switches them on; "Send me a test" in Admin.
+
 ## 22.6.1: simple briefings (11 Dec 2026)
 - The daily and weekly briefings are now a few plain sentences: animals passed and rejected, production against
   the reservation, dispatch and stock; offal yield per item and packing; forms not sent. Then Dr. Robel's note in
