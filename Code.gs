@@ -1155,7 +1155,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "22.9";
+var VERSION = "23.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2202,7 +2202,7 @@ function admin_(q, user) {
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
       srv: { v: VERSION, upd: (function () { try { return JSON.parse(settingsRaw_("srvupd") || "null"); } catch (e) { return null; } })(), brief: briefUsers_() },
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), br: briefRecipients_().map(function (u) { return [u.nm, u.email]; }), brMiss: users_().filter(function (u) { return u.active && !u.email && canBrief_(u) && !isMd_(u); }).map(function (u) { return u.nm; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
       requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
@@ -2283,7 +2283,7 @@ function admin_(q, user) {
       log_(user.nm, "Email settings", "", "", mc.prov + " · " + mc.name + " · daily " + (mc.d ? "on" : "off") + ", weekly " + (mc.w ? "on" : "off") + ", monthly " + (mc.m ? "on" : "off"));
     } else if (q.a === "adminMailTest") {           // 22.7: send an MD briefing to the admin's own email, to see it
       if (!okEmail_(user.email)) return { ok: false, error: "Add your email in the Users sheet (column I) first." };
-      var sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email]);
+      var sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email], canBrief_(user) && !isMd_(user));
       log_(user.nm, "Email test", "", "", "sent through " + sm.via);
     } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
       var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
@@ -2519,6 +2519,9 @@ var MD_ROLE_ = /managing director|general manager|\bceo\b|\bm\.?d\.?\b/i;
 function mdUsers_() { return (settingsRaw_("mdUsers") || "").toLowerCase().split(/[\s,;]+/).filter(String); }
 function isMd_(user) { return !!user && (MD_ROLE_.test(String(user.r || "")) || mdUsers_().indexOf(String(user.u).toLowerCase()) >= 0); }
 function mdRecipients_() { return users_().filter(function (u) { return u.active && u.email && isMd_(u); }); }
+// 22.10: the same report as a private daily and weekly briefing for the briefing users (Tadele, Dr. Henok), without
+// the Managing Director title. Somebody who already gets the Managing Director briefing does not get it twice.
+function briefRecipients_() { return users_().filter(function (u) { return u.active && u.email && canBrief_(u) && !isMd_(u); }); }
 function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "null"); } catch (e) { return null; } }
 // The sender. Google (default): the email goes from the account that runs this server, with the name and reply-to
 // address set here. Brevo: the email goes from your own address (for example reports@lunafarmexport.com) once that
@@ -2547,7 +2550,7 @@ function sendMail_(to, subject, html) {
 }
 // One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (the Monday to
 // Sunday week that ends the day before d, against the week before) or month (the calendar month before d's month).
-function mdMail_(w, d) {
+function mdMail_(w, d, own) {
   var map = loadData_(), get = getter_(map);
   var c1, c2, b1, b2, f1, by, vs, nm;
   if (w === "day") { c1 = c2 = d; b1 = L.addDays(d, -7); b2 = L.addDays(d, -1); f1 = L.addDays(d, -13); by = "d"; vs = "the average day of the week before"; nm = "Daily"; }
@@ -2608,7 +2611,7 @@ function mdMail_(w, d) {
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730">' +
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
-    '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">MANAGING DIRECTOR BRIEFING<br>' + e(period.toUpperCase()) + "</td></tr></table>" +
+    '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + '<br>' + e(period.toUpperCase()) + "</td></tr></table>" +
     '<h2 style="margin:10px 0 2px;color:' + navy + '">' + nm + ' briefing</h2><div style="font:13px Arial;color:' + grey + '">Slaughter against plan, service customers, stock and value</div>' +
     '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(B.head) + "</p>" +
     bar("Slaughter: planned against actual", e(period)) + h1 +
@@ -2620,13 +2623,18 @@ function mdMail_(w, d) {
     '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div>";
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
 }
-function mdSend_(w, d, to) { var m = mdMail_(w, d); return sendMail_(to, m.subject, m.html); }
+function mdSend_(w, d, to, own) { var m = mdMail_(w, d, own); return sendMail_(to, m.subject, m.html); }
+function mails_(list) { return list.map(function (u) { return u.email; }); }
 // Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
-function mdEvening() { var c = mailCfg_(); if (!c.d) return; var to = mdRecipients_().map(function (u) { return u.email; }); if (to.length) mdSend_("day", today_(), to); }
+function mdEvening() {
+  var c = mailCfg_(); if (!c.d) return; var to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
+  if (to.length) mdSend_("day", today_(), to);
+  if (br.length) mdSend_("day", today_(), br, true);
+}
 function mdMorning() {
-  var c = mailCfg_(), t = today_(), to = mdRecipients_().map(function (u) { return u.email; }); if (!to.length) return;
-  if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 1) mdSend_("week", t, to);
-  if (c.m && t.slice(8) === "01") mdSend_("month", t, to);
+  var c = mailCfg_(), t = today_(), to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
+  if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 1) { if (to.length) mdSend_("week", t, to); if (br.length) mdSend_("week", t, br, true); }
+  if (c.m && t.slice(8) === "01" && to.length) mdSend_("month", t, to);   // monthly: Managing Director only
 }
 function mdTriggers_() {
   var tr = ScriptApp.getProjectTriggers().map(function (x) { return x.getHandlerFunction(); });

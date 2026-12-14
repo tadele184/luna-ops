@@ -1,5 +1,11 @@
 # Changelog
 
+## 23.0: the same briefing for Tadele and Dr. Henok (14 Dec 2026)
+
+- **Private daily and weekly briefing:** Tadele and Dr. Henok (the briefing users) now get the same report as the Managing Director, titled "Daily briefing" and "Weekly briefing" with no Managing Director title. In the app, "Your briefing" and the More rows open it; the old briefing note is replaced.
+- **By email:** daily at 18:00 and weekly on Monday at 07:00, when those are switched on in Admin. The monthly stays for the Managing Director only. Nobody gets it twice.
+- **Admin:** Emails and sender lists who gets the private briefing and names anyone with no email in the Users sheet. The test email is titled for the person who asks.
+
 ## 22.9: Managing Director briefing, shorter (14 Dec 2026)
 
 - **Key findings:** cut to three short lines that are always there (slaughter against plan, service, value of output) and at most two serious issues, red first. One sentence each, no explanations.
