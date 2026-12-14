@@ -1,6 +1,6 @@
 # Changelog
 
-## 22.9 (14 Dec 2026): Managing Director briefing, shorter
+## 22.9: Managing Director briefing, shorter (14 Dec 2026)
 
 - **Key findings:** cut to three short lines that are always there (slaughter against plan, service, value of output) and at most two serious issues, red first. One sentence each, no explanations.
 - **Slaughter, planned against actual:** own and service are now separate, each against its own plan, for goat & sheep and for cattle (species still never added together). The table has Own and Service rows under each species, with planned, slaughtered, % of plan and rejected.
