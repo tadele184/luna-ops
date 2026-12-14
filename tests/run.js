@@ -410,7 +410,16 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md: test email goes to the admin only, with the sender name and reply-to", tm.ok && st.mail.length === 1 && st.mail[0].to === "admin@example.com" && st.mail[0].name === "LUNA Slaughterhouse App" && st.mail[0].replyTo === "ops@example.com" && /briefing/.test(st.mail[0].subject), tm.error);
   ok("md: the email has the logo, the financials and the findings", /logo\.png/.test(st.mail[0].htmlBody) && /Financials/.test(st.mail[0].htmlBody) && /Key findings/.test(st.mail[0].htmlBody));
   st.mail = []; makeEnv(CODE, st).mdEvening();
-  ok("md: the 18:00 run sends the daily briefing to the Managing Director", st.mail.length === 1 && st.mail[0].to === "md@example.com");
+  ok("md: the 18:00 run sends the daily briefing to the Managing Director", st.mail.length === 2 && st.mail[0].to === "md@example.com" && /MANAGING DIRECTOR BRIEFING/.test(st.mail[0].htmlBody));
+  ok("md 23.0: the same report goes to Tadele as a private daily briefing, without the Managing Director title", st.mail[1].to === "admin@example.com" && /DAILY BRIEFING/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody) && /Key findings/.test(st.mail[1].htmlBody));
+  const am2 = call({ a: "admin" }).mail;
+  ok("md 23.0: admin sees who gets the private briefing and who has no email", am2.br.length === 1 && am2.br[0][1] === "admin@example.com" && am2.brMiss.length === 1 && /Henok/.test(am2.brMiss[0]), am2);
+  const day0 = st.now; st.now = "2026-12-14T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
+  ok("md 23.0: on Monday the weekly goes to both, the Managing Director titled and the private one not", st.mail.length === 2 && /WEEKLY BRIEFING/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody), st.mail.map(m => m.to));
+  call({ a: "adminMail", d: true, w: false, m: true }); st.now = "2026-12-01T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
+  ok("md 23.0: the monthly goes to the Managing Director only", st.mail.length === 1 && st.mail[0].to === "md@example.com", st.mail.map(m => m.to));
+  call({ a: "adminMail", d: true, w: true, m: false }); st.now = day0;
+  ok("md 23.0: the private briefing in the app opens the same report, not the old note", /MD\.own = true; openForm\(mdScreen\)/.test(html) && /data-brief="day">📝 Daily briefing</.test(html) && /MD\.own \? esc\(nm\.toUpperCase\(\)\) \+ " BRIEFING"/.test(html));
   st.fetch = (u, o) => /brevo/.test(u) ? (st.brevo = o, { getResponseCode: () => 201, getContentText: () => "{}" }) : { getResponseCode: () => 500, getContentText: () => "" };
   const bv = call({ a: "adminMail", prov: "brevo", from: "reports@lunafarmexport.com", key: "xkeysib-test" });
   ok("md: Brevo saved, the key stays on the server", bv.ok && bv.mail.cfg.prov === "brevo" && bv.mail.keySet === true && !JSON.stringify(bv).includes("xkeysib-test"), bv.error);
@@ -419,7 +428,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md: through Brevo the email comes from the own address", st.mail.length === 0 && bp && bp.sender.email === "reports@lunafarmexport.com" && bp.sender.name === "LUNA Slaughterhouse App" && st.brevo.headers["api-key"] === "xkeysib-test");
   st.fetch = () => ({ getResponseCode: () => 401, getContentText: () => "" });
   st.mail = []; makeEnv(CODE, st).mdEvening();
-  ok("md: if Brevo refuses, the email still goes through Google", st.mail.length === 1);
+  ok("md: if Brevo refuses, the email still goes through Google", st.mail.length === 2);
   call({ a: "adminMail", prov: "google", clearKey: true, d: false, w: false });
   delete st.fetch; U.pop(); U[1][8] = "";
   ok("md: the app shows the briefing and the price list", /function mdFinHtml/.test(html) && /function priceScreen/.test(html) && /row\("mdp"/.test(html) && /function mailCard/.test(html));
