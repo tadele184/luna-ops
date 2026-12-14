@@ -1,5 +1,20 @@
 # Changelog
 
+## 22.8: Managing Director briefing by species, item by item (14 Dec 2026)
+- **By species, never added together:** animals slaughtered, meat produced, meat dispatched and stock at the end are
+  shown for goat & sheep and for cattle apart (cards, tables, charts, emails). Meat is also listed per product
+  (mutton, goat meat, veal, special beef, service). Service share and production against reservation per species.
+- **What the Managing Director sees:** planned (Livestock Availability of the day before) against slaughtered
+  (Ante Mortem) per species; service slaughter in heads per species with a summary and a line per customer
+  (planned, slaughtered, rejected, kg); then output, yield, financials, findings and tomorrow's plan.
+- **Offal and by-products item by item:** yield against each item's own standard, damage per item, and value per item
+  at its own price; only ETB are added. Damaged or condemned offal is named in the findings.
+- **Yield and performance:** carcass weight per product (a calf is not a bull), ante mortem rejection per species,
+  value per carcass per product; where the change in kg came from, per product.
+- **Charts** redrawn in the LUNA report style: navy title bars, value labels, gridlines, past periods tinted.
+- **Emails** now come from "LUNA Slaughterhouse App". Plainer words throughout (no "at a glance").
+- The daily briefing note gives ante mortem per species.
+
 ## 22.7: Managing Director briefings with financials, own sender address (14 Dec 2026)
 - **Managing Director briefing** (daily, weekly, monthly) on the Today screen and in More, for anyone with Reports
   access whose role is Managing Director, General Manager or CEO (or listed in Admin). Written like an economist:
