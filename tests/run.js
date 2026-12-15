@@ -739,6 +739,39 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   sA.mail = []; makeEnv(CODE, sA).dailyDigest();
   ok("26 briefing: sent once a day", sA.mail.length === 0);
   ok("26: the old daily summary email is gone", CODE.indexOf("LUNA daily summary") < 0 && CODE.indexOf("Slaughter day summary") < 0);
+  // 27.0: the Managing Director's own briefing
+  ok("27 briefing: the managers' copy has the material section", /8\. Material management/.test(H));
+  {
+    const env = makeEnv(CODE, sA); let md, mw, ow;
+    try { md = env.mdMail_("day", D, false, false); mw = env.mdMail_("week", D, false, false); ow = env.mdMail_("day", D, true, true); } catch (err) { md = { html: "ERR " + err.stack }; }
+    const M = (md || {}).html || "", W = (mw || {}).html || "", O = (ow || {}).html || "";
+    if (process.env.DUMP) require("fs").writeFileSync("/tmp/md.html", M);
+    ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
+    ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
+    ok("27 MD briefing: planned, actual, variance and attainment", /Planned/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
+    ok("27 MD briefing: carcass dispatch, stock reconciliation, service economics, missing inputs", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => M.indexOf(t) >= 0));
+    ok("27 MD briefing: no fee or currency is assumed", /currency/i.test(M) && /not set/i.test(M));
+    ok("27 own briefing: the operations copy still shows yield", /Yield/.test(O));
+    ok("27 MD briefing: no em dash", !/\u2014/.test(M + W));
+  }
+  // 27.0: the service forecast model
+  {
+    let r = cA({ a: "srvModel" });
+    ok("27 service model: the admin reads it; the brief's heads are there, nothing else is assumed", r.ok && r.model.heads.SHG === 1200 && r.model.heads.CAT === 45 && r.model.cur === "" && r.model.per === "" && r.model.fee.SHG.p === "" && r.saved.SHG && r.saved.SHG.p === 200, r);
+    ok("27 service model: refused for someone who is not admin or MD", !cA({ a: "srvModel" }, "tekeste").ok && !cA({ a: "srvModelSave", model: {} }, "wada").ok);
+    ok("27 service model: a bad number is refused", /Check the numbers/.test(cA({ a: "srvModelSave", model: { per: "month", heads: { SHG: "abc" } } }).error || ""));
+    ok("27 service model: a share above 100% is refused", !cA({ a: "srvModelSave", model: { per: "month", heads: { SHG: 1200, CAT: 45 }, by: [{ nm: "Skin", g: "SHG", q: 1, u: "pcs", p: 150, sh: 150 }] } }).ok);
+    const aB = sA.sheets.Audit.data.length;
+    r = cA({ a: "srvModelSave", why: "Agreed with the MD", model: { per: "month", cur: "etb", heads: { SHG: 1200, CAT: 45 }, fee: { SHG: { p: 200, b: "head" }, CAT: { p: "", b: "" } }, kgh: {}, by: [{ nm: "Skin", g: "SHG", q: 1, u: "pcs", p: 150, sh: 50 }] } });
+    ok("27 service model: saved, currency in capitals, share kept as a fraction", r.ok && r.model.cur === "ETB" && r.model.by[0].sh === 0.5 && r.model.fee.SHG.b === "head", r);
+    ok("27 service model: every changed part is in the Audit with the reason", sA.sheets.Audit.data.slice(aB).filter(r2 => r2[2] === "Service forecast").length >= 4 && sA.sheets.Audit.data.slice(aB).every(r2 => r2[2] !== "Service forecast" || /Agreed/.test(r2.join("|"))), sA.sheets.Audit.data.slice(aB));
+    ok("27 service model: saving the same again changes nothing", /Nothing changed/.test(cA({ a: "srvModelSave", model: { per: "month", cur: "ETB", heads: { SHG: 1200, CAT: 45 }, fee: { SHG: { p: 200, b: "head" }, CAT: { p: "", b: "" } }, kgh: {}, by: [{ nm: "Skin", g: "SHG", q: 1, u: "pcs", p: 150, sh: 50 }] } }).msg || ""));
+    const M2 = makeEnv(CODE, sA).mdMail_("day", D, false, false).html;
+    ok("27 MD briefing: uses the saved model, cattle fee still missing, total marked partial", /ETB/.test(M2) && /the service fee for cattle/.test(M2) && /partial/.test(M2) && !/the currency;/.test(M2));
+    const ex = cA({ a: "export", d1: D, d2: D });
+    ok("27 export: the admin gets the service model and the recorded service heads per day", ex.srv && ex.srv.model.cur === "ETB" && ex.srv.days.length === 1 && ex.srv.days[0].h.SHG === 0, ex.srv);
+    ok("27 export: someone else gets no service model", cA({ a: "export", d1: D, d2: D }, "wada").srv === null || !cA({ a: "export", d1: D, d2: D }, "wada").ok);
+  }
   // erase post mortem also erases its liver inspection
   cA({ a: "adminErase", kinds: ["pm"], d1: D, d2: D, confirm: "ERASE" });
   ok("26 erase: the liver inspection goes with the post mortem, the remarks stay", !rdoc("liv", D) && !rdoc("pm", D) && !!rdoc("rm", D));

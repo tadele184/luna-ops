@@ -1424,7 +1424,167 @@ var L = (function () {
     var head = "Slaughtered " + (o.when || "in this period") + ": " + hp.join(" and ") + "." + (worst && worst !== F[0] ? " " + worst.t.split(/\.(?:\s|$)/)[0] + "." : "");
     return { sp: sp, unit: unit, find: F, head: head };
   }
+  // ---------------------------------------------------------------- 27.0: material management (MM)
+  // Every stock change is a movement. OPEN opening balance, RCV goods received (the accepted quantity), ISS issued to a
+  // department, RET returned to store, ADJ adjustment (the quantity carries its sign), WO damaged, expired or written off.
+  // Only approved movements change the stock; pending ones wait for an approver and rejected or reversed ones stay as history.
+  var MM_TYPES = [["OPEN", "Opening balance", 1], ["RCV", "Goods receipt", 1], ["ISS", "Issue", -1], ["RET", "Return to store", 1], ["ADJ", "Adjustment", 1], ["WO", "Write-off", -1]];
+  var MM_TYPE = {}; MM_TYPES.forEach(function (t) { MM_TYPE[t[0]] = { nm: t[1], s: t[2] }; });
+  function mmSigned(m) { var t = MM_TYPE[m.ty]; return t ? t.s * (+m.q || 0) : 0; }
+  function mmCounts(m) { return m && m.st === "approved"; }
+  // The price in force for an item on a day: the newest price line (any supplier) whose effective date is on or before
+  // the day. Archived lines are not used; replaced lines stay valid for the days before the newer price.
+  function mmPrice(prices, code, d) {
+    var best = null;
+    (prices || []).forEach(function (p) {
+      if (p.c !== code || p.st === "archived" || !p.ef || p.ef > d || !(+p.p > 0)) return;
+      if (!best || p.ef > best.ef || (p.ef === best.ef && String(p.at) > String(best.at))) best = p;
+    });
+    return best;
+  }
+  // The value of one movement: a receipt at its own unit price when one was entered, everything else at the price list
+  // in force on the day. src says which; "missing" means no price, and the value is left out (never estimated).
+  function mmValue(m, prices) {
+    var q = Math.abs(mmSigned(m));
+    if (m.ty === "RCV" && +m.up > 0) return { v: r2(q * m.up), p: +m.up, cur: m.cu || "", src: "receipt" };
+    var p = mmPrice(prices, m.c, m.d);
+    return p ? { v: r2(q * p.p), p: +p.p, cur: p.cu || "", src: "price list" } : { v: null, p: null, cur: "", src: "missing" };
+  }
+  function mmDaysIn(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  // The book for a period d1..d2. items: [{c, nm, cat, u, min, bm (budget a month), sb (standard basis SHG|CAT), sq (standard
+  // per head), on}], moves, prices, heads: {SHG, CAT} slaughtered in the period (for the standards). Per item:
+  // open + received + returned - issued + adjusted - written off = closing (the same identity for the totals).
+  function mmBook(items, moves, prices, d1, d2, heads) {
+    var at = {}, rows = (items || []).map(function (it) {
+      var o = { c: it.c, nm: it.nm, cat: it.cat || "", u: it.u || "", min: +it.min || 0, on: it.on !== false, open: 0, rcv: 0, ret: 0, iss: 0, adj: 0, wo: 0, close: 0,
+        v: { rcv: 0, ret: 0, iss: 0, adj: 0, wo: 0 }, miss: 0, cur: {}, target: null, tsrc: "", varQ: null, pNow: null, pStart: null, pEff: null, vClose: null };
+      at[it.c] = o; return o;
+    });
+    var dept = {}, pend = [], lots = {}, budget = function (it) {
+      if (!(+it.bm > 0)) return null; var t = 0; range(d1, d2).forEach(function (d) { t += +it.bm / mmDaysIn(d); }); return r2(t);
+    };
+    (moves || []).forEach(function (m) {
+      var o = at[m.c]; if (!o || !m.d) return;
+      if (m.st === "pending") { if (m.d <= d2) pend.push(m); return; }
+      if (!mmCounts(m) || m.d > d2) return;
+      var s = mmSigned(m);
+      if (m.lt) { var lk = m.c + "|" + m.lt, l = lots[lk] = lots[lk] || { c: m.c, nm: o.nm, u: o.u, lt: m.lt, ex: "", q: 0 }; l.q = r2(l.q + s); if (m.ex && (m.ty === "RCV" || m.ty === "OPEN")) l.ex = m.ex; }
+      if (m.d < d1) { o.open = r2(o.open + s); return; }
+      var k = { OPEN: "adj", RCV: "rcv", ISS: "iss", RET: "ret", ADJ: "adj", WO: "wo" }[m.ty];
+      if (m.ty === "OPEN") o.open = r2(o.open + s);       // an opening balance entered inside the period counts as opening
+      else o[k] = r2(o[k] + (m.ty === "ADJ" ? s : Math.abs(s)));
+      var val = mmValue(m, prices);
+      if (val.v === null) o.miss++;
+      else if (m.ty !== "OPEN") { o.v[k] = r2(o.v[k] + (m.ty === "ADJ" ? (s < 0 ? -val.v : val.v) : val.v)); if (val.cur) o.cur[val.cur] = 1; }
+      if ((m.ty === "ISS" || m.ty === "RET") && m.dp) {
+        var dd = dept[m.dp] = dept[m.dp] || {}, x = dd[m.c] = dd[m.c] || { q: 0, v: 0, miss: 0 }, sg = m.ty === "ISS" ? 1 : -1;
+        x.q = r2(x.q + sg * Math.abs(s)); if (val.v === null) x.miss++; else x.v = r2(x.v + sg * val.v);
+      }
+    });
+    rows.forEach(function (o) {
+      var it = (items || []).filter(function (x) { return x.c === o.c; })[0] || {};
+      o.close = r2(o.open + o.rcv + o.ret - o.iss + o.adj - o.wo);
+      o.net = r2(o.iss - o.ret);
+      if (it.sb && +it.sq > 0 && heads && heads[it.sb] !== undefined) { o.target = r2(+it.sq * (+heads[it.sb] || 0)); o.tsrc = "standard " + it.sq + " " + o.u + " a head (" + (it.sb === "CAT" ? "cattle" : "goat & sheep") + ")"; }
+      else { var b = budget(it); if (b !== null) { o.target = b; o.tsrc = "budget " + it.bm + " " + o.u + " a month"; } }
+      if (o.target !== null) o.varQ = r2(o.net - o.target);
+      var pn = mmPrice(prices, o.c, d2), ps = mmPrice(prices, o.c, addDays(d1, -1));
+      o.pNow = pn ? +pn.p : null; o.pStart = ps ? +ps.p : null; o.cuNow = pn ? pn.cu || "" : "";
+      o.pEff = pn && ps && o.net ? r2(o.net * (pn.p - ps.p)) : null;     // what the price change since the start of the period added to this period's consumption cost
+      o.vClose = pn ? r2(o.close * pn.p) : null;
+      o.below = o.on && o.min > 0 && o.close < o.min;
+    });
+    var lotList = Object.keys(lots).map(function (k) { return lots[k]; }).filter(function (l) { return l.q > 0; });
+    return { rows: rows, dept: dept, pend: pend, lots: lotList, expiring: lotList.filter(function (l) { return l.ex && l.ex <= addDays(d2, 30); }).sort(function (a, b) { return a.ex < b.ex ? -1 : 1; }) };
+  }
+  // Totals of a book per currency (values are never added across currencies). Quantities are only added per item.
+  function mmTotals(bk) {
+    var t = {};
+    bk.rows.forEach(function (o) { var cs = Object.keys(o.cur); if (o.cuNow && cs.indexOf(o.cuNow) < 0) cs.push(o.cuNow); var c = cs.length === 1 ? cs[0] : cs.length ? "mixed" : "";
+      var x = t[c] = t[c] || { rcv: 0, iss: 0, ret: 0, adj: 0, wo: 0, close: 0, pEff: 0, miss: 0 };
+      ["rcv", "iss", "ret", "adj", "wo"].forEach(function (k) { x[k] = r2(x[k] + o.v[k]); }); if (o.vClose !== null) x.close = r2(x.close + o.vClose); if (o.pEff !== null) x.pEff = r2(x.pEff + o.pEff); x.miss += o.miss; });
+    return t;
+  }
+
+  // ---------------------------------------------------------------- 27.0: carcass stock reconciliation (MD briefing)
+  // From the stock ledger (L.ledger byDay), per species, kg: opening stock (the balance carried in on the first day) +
+  // produced into stock - dispatched (local, service customers and export) - damaged - shrinkage +/- counted corrections
+  // (an opening count entered on the Dispatch form replaces the carried balance) = closing stock.
+  function mdStock(byDay, d1, d2) {
+    var out = {}, prev = {}, days = Object.keys(byDay || {}).filter(function (d) { return d <= d2; }).sort();
+    MD_SP.forEach(function (g) { out[g[0]] = { g: g[0], l: g[1], open: null, inn: 0, sold: 0, dmg: 0, shr: 0, corr: 0, close: 0 }; });
+    days.forEach(function (d) {
+      var day = byDay[d];
+      Object.keys(day).forEach(function (k) {
+        var x = day[k], g = PGROUP[k], o = out[g]; if (!o) return;
+        var bbf = (x.bbf && x.bbf[1]) || 0, was = prev[k] === undefined ? null : prev[k];
+        if (d >= d1) {
+          if (o._seen === undefined) o._seen = {};
+          if (!o._seen[k]) { o._seen[k] = 1; o.open = r1((o.open || 0) + (was === null ? bbf : was)); if (was !== null && Math.abs(bbf - was) > 0.001) o.corr = r1(o.corr + bbf - was); }
+          else if (was !== null && Math.abs(bbf - was) > 0.001) o.corr = r1(o.corr + bbf - was);
+          o.inn = r1(o.inn + ((x.inn && x.inn[1]) || 0)); o.sold = r1(o.sold + ((x.sold && x.sold[1]) || 0)); o.dmg = r1(o.dmg + ((x.dmg && x.dmg[1]) || 0)); o.shr = r1(o.shr + (+x.shr || 0));
+        }
+        prev[k] = (x.bal && x.bal[1]) || 0;
+      });
+    });
+    MD_SP.forEach(function (g) {
+      var o = out[g[0]], led = 0;
+      Object.keys(prev).forEach(function (k) { if (PGROUP[k] === g[0]) led = r1(led + prev[k]); });
+      if (o.open === null) o.open = led;      // no stock line in the period: the stock stayed as it was
+      o.close = r1(o.open + o.inn - o.sold - o.dmg - o.shr + o.corr);
+      o.ledger = led; o.diff = r1(o.close - led); delete o._seen;
+    });
+    return out;
+  }
+  // Carcass produced per species and production type (own local, own export, service), kg, from a period's sum.
+  function mdProdTypes(s) {
+    var o = {}; MD_SP.forEach(function (g) { o[g[0]] = { OWN: 0, EXP: 0, SRV: 0 }; });
+    Object.keys(s.pk || {}).forEach(function (k) { var p = k.split("|"), g = PGROUP[p[1]]; if (o[g] && o[g][p[0]] !== undefined) o[g][p[0]] = r1(o[g][p[0]] + s.pk[k]); });
+    return o;
+  }
+
+  // ---------------------------------------------------------------- 27.0: service slaughter economics
+  // The forecast model is kept by an authorised user (Admin > Service forecast). Nothing is assumed: a figure that is not
+  // set stays missing and the line says so. a = { per: "day"|"week"|"month"|"", heads: {SHG, CAT}, cur, fee: {SHG: {p, b: "head"|"kg"},
+  // CAT: {...}}, kgh: {SHG, CAT} (expected kg a head, needed for a fee per kg), by: [{nm, g, q (a head), u, p, sh (LUNA's share, 0..1)}] }
+  function srvScale(a, d1, d2) {
+    var n = range(d1, d2), f = 0;
+    if (!a || !a.per) return null;
+    n.forEach(function (d) { f += a.per === "day" ? 1 : a.per === "week" ? 1 / 7 : 1 / mmDaysIn(d); });
+    return f;
+  }
+  function srvModel(a, d1, d2, act) {
+    a = a || {}; act = act || {};
+    var f = srvScale(a, d1, d2), miss = [], lines = [], cur = a.cur || "", nm = function (g) { return g === "CAT" ? "cattle" : "goat & sheep"; };
+    if (!a.per) miss.push("the period of the planned heads (a day, a week or a month)");
+    if (!cur) miss.push("the currency");
+    var fh = {}; MD_SP.forEach(function (g) { var k = g[0], h = a.heads ? +a.heads[k] : NaN; fh[k] = f !== null && h >= 0 ? r1(h * f) : null; if (!(h >= 0)) miss.push("planned " + nm(k) + " heads"); });
+    MD_SP.forEach(function (g) {
+      var k = g[0], fe = (a.fee || {})[k] || {}, p = +fe.p > 0 ? +fe.p : null, b = fe.b === "kg" ? "kg" : fe.b === "head" ? "head" : "";
+      var kgh = +((a.kgh || {})[k]) > 0 ? +a.kgh[k] : null, ah = +((act.heads || {})[k]) || 0, ak = +((act.kg || {})[k]) || 0;
+      if (p === null) miss.push("the service fee for " + nm(k));
+      if (!b) miss.push("the charging basis for " + nm(k) + " (per head or per kg)");
+      if (b === "kg" && kgh === null) miss.push("the expected kg a head for " + nm(k));
+      var fq = b === "kg" ? (fh[k] !== null && kgh !== null ? r1(fh[k] * kgh) : null) : fh[k], aq = b === "kg" ? ak : ah;
+      lines.push({ kind: "fee", g: k, nm: "Service fee, " + nm(k), basis: b, p: p,
+        fq: fq, fv: fq !== null && p !== null ? r2(fq * p) : null, aq: b ? aq : null, av: b && p !== null ? r2(aq * p) : null,
+        note: !b || p === null ? "Fee or basis not set" : b === "kg" ? "kg = heads x expected kg a head (forecast); recorded service kg (actual)" : "heads planned (forecast); service heads recorded on the Production form (actual)" });
+    });
+    (a.by || []).forEach(function (x) {
+      var g = x.g === "CAT" ? "CAT" : "SHG", q = +x.q > 0 ? +x.q : null, p = +x.p > 0 ? +x.p : null, sh = x.sh === "" || x.sh === null || x.sh === undefined ? null : +x.sh;
+      if (q === null || p === null || sh === null) miss.push("the " + (q === null ? "quantity a head" : p === null ? "price" : "LUNA share") + " for " + (x.nm || "a by-product"));
+      var fq = fh[g] !== null && q !== null ? r2(fh[g] * q) : null;
+      lines.push({ kind: "by", g: g, nm: (x.nm || "By-product") + ", " + nm(g), basis: x.u || "", p: p, sh: sh, fq: fq, fv: fq !== null && p !== null && sh !== null ? r2(fq * p * sh) : null, aq: null, av: null,
+        note: "No by-product sales are recorded in the app, so the actual is not available" });
+    });
+    var sum = function (kind, f2) { var t = 0, any = false; lines.forEach(function (l) { if (l.kind === kind && l[f2] !== null) { t += l[f2]; any = true; } }); return any ? r2(t) : null; };
+    var tot = { feeF: sum("fee", "fv"), feeA: sum("fee", "av"), byF: sum("by", "fv"), byA: null };
+    tot.allF = tot.feeF === null && tot.byF === null ? null : r2((tot.feeF || 0) + (tot.byF || 0));
+    tot.part = lines.some(function (l) { return l.fv === null; });      // a total that leaves out a missing line is marked partial
+    return { cur: cur, per: a.per || "", fh: fh, lines: lines, tot: tot, miss: miss.filter(function (m, i) { return miss.indexOf(m) === i; }), f: f };
+  }
   return {
+    MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
@@ -1479,9 +1639,14 @@ var HEAD = {
   Reminders: ["At", "User", "Name", "Forms", "Message", "Result", "Kind"],
   Audit: ["At", "By", "Form", "Date", "Line", "Field", "Old", "New", "Reason"],
   MgmtNotes: ["Date", "By", "At", "Note (do not edit)", "Text"],
-  Actions: ["Id", "Created at", "Created by", "Date", "Problem", "Responsible (username)", "Responsible", "Corrective action", "Target date", "Status", "Resolution", "Updated at", "Updated by", "Source"]
+  Actions: ["Id", "Created at", "Created by", "Date", "Problem", "Responsible (username)", "Responsible", "Corrective action", "Target date", "Status", "Resolution", "Updated at", "Updated by", "Source"],
+  // 27.0: material management (do not edit by hand: the app keeps the history and the audit)
+  mm_items: ["code", "name", "category", "unit", "minimum", "reorder_qty", "budget_per_month", "standard_basis", "standard_per_head", "lot_tracked", "expiry_tracked", "department", "active", "notes", "created_at", "created_by", "updated_at", "updated_by"],
+  mm_prices: ["id", "item_code", "supplier", "currency", "unit", "price", "effective_date", "entered_by", "entered_at", "status", "note"],
+  mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
+  mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -1510,7 +1675,8 @@ function migrate_() {
   pack22_();
   masters_();
   var us = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users");
-  if (us && us.getLastRow() > 1) { roles20_(us); roles23_(us); }
+  if (us && us.getLastRow() > 1) { roles20_(us); roles23_(us); roles27_(us); }
+  ["mm_items", "mm_prices", "mm_moves", "mm_requests"].forEach(function (n) { sheet_(n); });
   mnImport24_();
   var tr = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
@@ -2124,6 +2290,8 @@ function doPost(e) {
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
+    if (/^mm[A-Z]/.test(q.a)) return json_(mm_(q, user));
+    if (/^srv[A-Z]/.test(q.a)) return json_(srv_(q, user));
     if (/^admin/.test(q.a)) return json_(user.admin ? admin_(q, user) : { ok: false, error: "Only the admin can do this." });
     return json_({ ok: false, error: "Unknown request." });
   } catch (err) {
@@ -2161,7 +2329,8 @@ function users_() {
     var admin = yes_(v[i][6]);
     out.push({ u: u, nm: String(v[i][1] || u), r: String(v[i][2] || ""), pin: String(v[i][3] == null ? "" : v[i][3]).trim(),
       k: forms_(v[i][4], admin), xl: admin || yes_(v[i][5]), admin: admin, active: yes_(v[i][7]), row: i + 1,
-      email: String(v[i][8] || "").trim(), mgr: admin || /manager/i.test(String(v[i][2] || "")) });
+      email: String(v[i][8] || "").trim(), mgr: admin || /manager/i.test(String(v[i][2] || "")),
+      mm: admin || /\b(mm|materials?)\b/i.test(String(v[i][4] || "")), mmHead: admin || (/\b(mm|materials?)\b/i.test(String(v[i][4] || "")) && MM_HEAD_ROLE_.test(String(v[i][2] || ""))) });
   }
   return out;
 }
@@ -2502,10 +2671,411 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, mm: !!user.mm, mmHead: !!user.mmHead, k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
+}
+
+// ---------------------------------------------------------------- 27.0: material management (MM)
+// Who: the admin and anybody whose Forms cell in Users says "mm". Approvers: the admin and the MM head (a role that reads
+// like "MM Administration Head" or "Materials manager"). Nobody approves their own entry. Every change is in the Log and in
+// Audit (old and new value); history is never deleted: items and prices are archived, movements are rejected or reversed.
+var MM_HEAD_ROLE_ = /\bmm\b.*(head|manager)|material.*(head|manager)/i;
+function mmCfg_() {
+  var c = {}; try { c = JSON.parse(settingsRaw_("mm") || "{}") || {}; } catch (e) { c = {}; }
+  var arr = function (x) { return Array.isArray(x) ? x.map(String).filter(String) : []; };
+  var m = c.mail || {};
+  return { depts: arr(c.depts), cats: arr(c.cats), units: arr(c.units), cur: String(c.cur || ""),
+    mail: { on: !!m.on, to: arr(m.to).filter(okEmail_), hour: m.hour === undefined || m.hour === null || m.hour === "" ? null : Number(m.hour), days: Array.isArray(m.days) ? m.days.map(Number) : [1, 2, 3, 4, 5, 6, 7] },
+    last: c.last || null };
+}
+function mmSaveCfg_(c) { setSetting_("mm", JSON.stringify(c)); }
+function auditOne_(by, form, code, field, old, nw, why) {
+  sheet_("Audit").appendRow([now_(), by, form, today_(), String(code || ""), field, old === null || old === undefined ? "" : String(old), nw === null || nw === undefined ? "" : String(nw), why || ""]);
+}
+function mmItems_() {
+  return sheet_("mm_items").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r) {
+    return { c: String(r[0]).trim(), nm: String(r[1]), cat: String(r[2] || ""), u: String(r[3] || ""), min: Number(r[4]) || 0, rq: Number(r[5]) || 0, bm: r[6] === "" ? "" : Number(r[6]) || 0,
+      sb: String(r[7] || ""), sq: r[8] === "" ? "" : Number(r[8]) || 0, lot: yes_(r[9]), exp: yes_(r[10]), dp: String(r[11] || ""), on: String(r[12] || "Y").toUpperCase() !== "N", nt: String(r[13] || ""),
+      at: at_(r[14]), by: String(r[15] || ""), uat: at_(r[16]), uby: String(r[17] || "") };
+  });
+}
+function mmPrices_() {
+  return sheet_("mm_prices").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r) {
+    return { id: String(r[0]), c: String(r[1]), su: String(r[2] || ""), cu: String(r[3] || ""), u: String(r[4] || ""), p: Number(r[5]) || 0, ef: iso_(r[6]), by: String(r[7] || ""), at: at_(r[8]), st: String(r[9] || "active"), nt: String(r[10] || "") };
+  });
+}
+function mmMoves_() {
+  return sheet_("mm_moves").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r, i) {
+    return { id: String(r[0]), at: at_(r[1]), d: iso_(r[2]), by: String(r[3] || ""), ty: String(r[4]), c: String(r[5]), nm: String(r[6] || ""), q: Number(r[7]) || 0, u: String(r[8] || ""), dp: String(r[9] || ""),
+      rf: String(r[10] || ""), lt: String(r[11] || ""), ex: iso_(r[12]), su: String(r[13] || ""), up: r[14] === "" ? "" : Number(r[14]) || 0, cu: String(r[15] || ""), rs: String(r[16] || ""), st: String(r[17] || "approved"),
+      ab: String(r[18] || ""), aa: at_(r[19]), nt: String(r[20] || ""), rcv: r[21] === "" ? "" : Number(r[21]) || 0, rej: r[22] === "" ? "" : Number(r[22]) || 0, ins: String(r[23] || ""), byu: String(r[24] || ""), row: i + 2 };
+  });
+}
+function mmReqs_() {
+  return sheet_("mm_requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r, i) {
+    return { id: String(r[0]), at: at_(r[1]), by: String(r[2] || ""), dp: String(r[3] || ""), c: String(r[4]), nm: String(r[5] || ""), q: Number(r[6]) || 0, u: String(r[7] || ""), nb: iso_(r[8]), su: String(r[9] || ""),
+      rs: String(r[10] || ""), st: String(r[11] || "pending"), db: String(r[12] || ""), da: at_(r[13]), nt: String(r[14] || ""), rf: String(r[15] || ""), byu: String(r[16] || ""), row: i + 2 };
+  });
+}
+function mmData_(user) {
+  var c = mmCfg_(), out = { ok: true, items: mmItems_(), prices: mmPrices_(), moves: mmMoves_(), reqs: mmReqs_(), cfg: { depts: c.depts, cats: c.cats, units: c.units, cur: c.cur },
+    me: { u: user.u, nm: user.nm, head: !!user.mmHead, admin: !!user.admin }, heads: mmHeads_() };
+  if (user.admin) out.mail = { cfg: c.mail, last: c.last, users: users_().filter(function (u) { return u.active && u.mm; }).map(function (u) { return { u: u.u, nm: u.nm, email: u.email }; }) };
+  out.moves.forEach(function (m) { delete m.row; }); out.reqs.forEach(function (r) { delete r.row; });
+  return out;
+}
+// Heads slaughtered per day and species (for the standards per head), the last 400 days.
+function mmHeads_() {
+  try {
+    var map = loadData_(), get = getter_(map), t = today_(), out = {};
+    L.mdDays(L.addDays(t, -400), t, get).forEach(function (x) { if (x.hd.SHG || x.hd.CAT) out[x.d] = [x.hd.SHG, x.hd.CAT]; });
+    return out;
+  } catch (e) { return {}; }
+}
+function mmNum_(v) { var x = Number(String(v == null ? "" : v).replace(/,/g, "")); return isFinite(x) ? x : NaN; }
+function mm_(q, user) {
+  if (!user.mm) return { ok: false, error: "Material management is not open for you. Ask the admin." };
+  if (q.a === "mmData") return mmData_(user);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var r = mmDo_(q, user);
+    if (r && r.ok === false) { log_(user.nm, "MM blocked", "", "", r.error); return r; }
+    var d = mmData_(user); if (r && r.msg) d.msg = r.msg; return d;
+  } finally { lock.releaseLock(); }
+}
+function mmDo_(q, user) {
+  var t = today_(), c = mmCfg_(), head = !!user.mmHead, why = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  var items = mmItems_(), byC = {}; items.forEach(function (i) { byC[i.c] = i; });
+  var IH = HEAD.mm_items.length;
+  if (q.a === "mmCfg") {                                 // departments, categories, units, currency (the MM head or the admin)
+    if (!head) return { ok: false, error: "Only the MM head or the admin can change these lists." };
+    var clean = function (x) { return (Array.isArray(x) ? x : String(x || "").split(/[\n,;]+/)).map(function (s) { return String(s).replace(/\s+/g, " ").trim().slice(0, 40); }).filter(String).filter(function (s, i, a) { return a.indexOf(s) === i; }).slice(0, 60); };
+    var raw = {}; try { raw = JSON.parse(settingsRaw_("mm") || "{}") || {}; } catch (e) { raw = {}; }
+    var nw = { depts: clean(q.depts), cats: clean(q.cats), units: clean(q.units), cur: String(q.cur || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) };
+    ["depts", "cats", "units", "cur"].forEach(function (k) { var o = JSON.stringify(c[k]), n = JSON.stringify(nw[k]); if (o !== n) { auditOne_(user.nm, "MM settings", "", k, o, n, why); raw[k] = nw[k]; } });
+    mmSaveCfg_(raw); log_(user.nm, "MM settings changed", "", "", "departments " + nw.depts.length + ", categories " + nw.cats.length + ", units " + nw.units.length + (nw.cur ? ", currency " + nw.cur : ""));
+    return { ok: true, msg: "Saved." };
+  }
+  if (q.a === "mmMail" || q.a === "mmMailTest") {       // the MM report email: recipients and schedule (the admin only)
+    if (!user.admin) return { ok: false, error: "Only the admin can set who gets the material report." };
+    var raw2 = {}; try { raw2 = JSON.parse(settingsRaw_("mm") || "{}") || {}; } catch (e) { raw2 = {}; }
+    if (q.a === "mmMailTest") {
+      var to = c.mail.to; if (!to.length) return { ok: false, error: "Add at least one recipient first." };
+      var res = mmSendReport_(t, "test by " + user.nm); return res.ok ? { ok: true, msg: "Sent to " + to.join(", ") + "." } : { ok: false, error: "Not sent: " + res.error };
+    }
+    var list = (Array.isArray(q.to) ? q.to : String(q.to || "").split(/[\s,;]+/)).map(function (s) { return String(s).trim(); }).filter(String);
+    var bad = list.filter(function (x) { return !okEmail_(x); }); if (bad.length) return { ok: false, error: "Not an email address: " + bad.join(", ") };
+    var hr = q.hour === "" || q.hour === null || q.hour === undefined ? null : Number(q.hour);
+    if (hr !== null && !(hr >= 0 && hr <= 23 && Math.floor(hr) === hr)) return { ok: false, error: "Choose the hour (0 to 23)." };
+    var days = (Array.isArray(q.days) ? q.days : []).map(Number).filter(function (x) { return x >= 1 && x <= 7; });
+    if (q.on && (!list.length || hr === null || !days.length)) return { ok: false, error: "To switch it on, set the recipients, the hour and at least one day." };
+    var m2 = { on: !!q.on, to: list, hour: hr, days: days.length ? days : [1, 2, 3, 4, 5, 6, 7] };
+    auditOne_(user.nm, "MM report email", "", "schedule", JSON.stringify(c.mail), JSON.stringify(m2), why);
+    raw2.mail = m2; mmSaveCfg_(raw2); log_(user.nm, "MM report email " + (m2.on ? "on" : "off"), "", "", m2.to.length + " recipient(s), " + (hr === null ? "no hour" : hr + ":00"));
+    return { ok: true, msg: m2.on ? "On. It goes at " + hr + ":00 on the days you chose." : "Saved. The email stays off." };
+  }
+  if (q.a === "mmItem") {                               // add or edit an item (the MM head or the admin)
+    if (!head) return { ok: false, error: "Only the MM head or the admin can add or change items." };
+    var nm = String(q.nm || "").replace(/\s+/g, " ").trim(), code = String(q.c || "").trim().toUpperCase(), cur0 = code ? byC[code] : null;
+    if (code && !cur0) return { ok: false, error: "Item not found." };
+    if (nm.length < 2 || nm.length > 60) return { ok: false, error: "Type the item name (2 to 60 letters)." };
+    var u = String(q.u || "").trim(); if (!u) return { ok: false, error: "Choose the unit." };
+    if (cur0 && cur0.u !== u && mmMoves_().some(function (m) { return m.c === code; })) return { ok: false, error: "The unit cannot change once the item has movements. Archive it and add a new item." };
+    var num = function (v, lab) { if (v === "" || v === null || v === undefined) return ""; var x = mmNum_(v); if (!(x >= 0)) throw new Error(lab); return x; };
+    var vals;
+    try { vals = { min: num(q.min, "Minimum must be 0 or more."), rq: num(q.rq, "Reorder quantity must be 0 or more."), bm: num(q.bm, "Budget must be 0 or more."), sq: num(q.sq, "Standard must be 0 or more.") }; }
+    catch (e) { return { ok: false, error: e.message }; }
+    var sb = /^(SHG|CAT)$/.test(String(q.sb || "")) ? String(q.sb) : "";
+    if (vals.sq !== "" && vals.sq > 0 && !sb) return { ok: false, error: "Choose what the standard is per (a goat & sheep head or a cattle head)." };
+    var dup = items.filter(function (i) { return i.c !== code && normName_(i.nm) === normName_(nm); })[0];
+    if (dup) return { ok: false, error: "“" + dup.nm + "” already exists" + (dup.on ? "." : " (archived). Switch it on again instead.") };
+    var row = [code, nm, String(q.cat || "").trim().slice(0, 40), u, vals.min === "" ? 0 : vals.min, vals.rq === "" ? 0 : vals.rq, vals.bm, sb, vals.sq, q.lot ? "Y" : "N", q.exp ? "Y" : "N", String(q.dp || "").trim().slice(0, 40), cur0 ? (cur0.on ? "Y" : "N") : "Y", String(q.nt || "").slice(0, 200)];
+    var sh = sheet_("mm_items");
+    if (!cur0) {
+      var base = nm.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim().split(/\s+/).map(function (w) { return w.slice(0, 3); }).join("").slice(0, 6) || "ITEM", n = 1;
+      code = "MM-" + base; while (byC[code]) code = "MM-" + base + (++n);
+      row[0] = code;
+      sh.appendRow(row.concat([now_(), user.nm, now_(), user.nm]));
+      auditOne_(user.nm, "MM item", code, "added", "", nm + " (" + u + ")", why);
+      log_(user.nm, "MM item added", "", "", nm + " (" + code + ")");
+      return { ok: true, msg: "Added " + nm + "." };
+    }
+    var F = ["code", "name", "category", "unit", "minimum", "reorder qty", "budget a month", "standard basis", "standard a head", "lot tracked", "expiry tracked", "department", "active", "notes"];
+    var old = [cur0.c, cur0.nm, cur0.cat, cur0.u, cur0.min, cur0.rq, cur0.bm, cur0.sb, cur0.sq, cur0.lot ? "Y" : "N", cur0.exp ? "Y" : "N", cur0.dp, cur0.on ? "Y" : "N", cur0.nt], ch = 0;
+    for (var f = 1; f < F.length; f++) if (String(old[f]) !== String(row[f])) { auditOne_(user.nm, "MM item", code, F[f], old[f], row[f], why); ch++; }
+    if (!ch) return { ok: true, msg: "Nothing changed." };
+    var rr = mmRow_(sh, code); sh.getRange(rr, 1, 1, 14).setValues([row]); sh.getRange(rr, 17, 1, 2).setValues([[now_(), user.nm]]);
+    log_(user.nm, "MM item changed", "", "", nm + " (" + code + "), " + ch + " field(s)");
+    return { ok: true, msg: "Saved " + nm + "." };
+  }
+  if (q.a === "mmItemOn") {                             // archive (never delete) or switch on again
+    if (!head) return { ok: false, error: "Only the MM head or the admin can archive items." };
+    var it = byC[String(q.c || "")]; if (!it) return { ok: false, error: "Item not found." };
+    if (!why) return { ok: false, error: "Give the reason." };
+    if (!q.on) {
+      var bk = L.mmBook(items, mmMoves_(), [], t, t, null), bal = bk.rows.filter(function (o) { return o.c === it.c; })[0];
+      if (bal && Math.abs(bal.close) > 1e-9 && !q.force) return { ok: false, error: it.nm + " still has " + bal.close + " " + it.u + " in stock. Issue, return or write it off first, or confirm to archive anyway.", confirm: true };
+    }
+    var sh2 = sheet_("mm_items"), r2 = mmRow_(sh2, it.c); sh2.getRange(r2, 13).setValue(q.on ? "Y" : "N"); sh2.getRange(r2, 17, 1, 2).setValues([[now_(), user.nm]]);
+    auditOne_(user.nm, "MM item", it.c, "active", it.on ? "Y" : "N", q.on ? "Y" : "N", why);
+    log_(user.nm, q.on ? "MM item switched on" : "MM item archived", "", "", it.nm + " · " + why);
+    return { ok: true, msg: (q.on ? "Switched on: " : "Archived: ") + it.nm + "." };
+  }
+  if (q.a === "mmPrice") {                              // a new price line; older prices stay for the days before it
+    if (!head) return { ok: false, error: "Only the MM head or the admin can change prices." };
+    var pi = byC[String(q.c || "")]; if (!pi) return { ok: false, error: "Item not found." };
+    var pp = mmNum_(q.p), cu = String(q.cu || c.cur || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3), ef = String(q.ef || ""), su = String(q.su || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!(pp > 0)) return { ok: false, error: "Type the price (above 0)." };
+    if (!cu) return { ok: false, error: "Choose the currency." };
+    if (!L.isISO(ef)) return { ok: false, error: "Choose the effective date." };
+    if (!su) return { ok: false, error: "Type the supplier." };
+    var ps = sheet_("mm_prices"), prs = mmPrices_(), same = prs.filter(function (p) { return p.c === pi.c && p.su.toLowerCase() === su.toLowerCase() && p.ef === ef && p.st === "active"; })[0];
+    if (same) {
+      var sr = mmRowId_(ps, same.id); ps.getRange(sr, 10).setValue("replaced");
+      auditOne_(user.nm, "MM price", pi.c, "price " + su + " from " + ef, same.p + " " + same.cu, pp + " " + cu, why || "Corrected");
+    } else {
+      var prev = L.mmPrice(prs, pi.c, ef);
+      auditOne_(user.nm, "MM price", pi.c, "price from " + ef + " (" + su + ")", prev ? prev.p + " " + prev.cu + " (" + prev.su + ", from " + prev.ef + ")" : "", pp + " " + cu, why);
+    }
+    ps.appendRow(["P" + Date.now(), pi.c, su, cu, pi.u, pp, ef, user.nm, now_(), "active", String(q.nt || "").slice(0, 200)]);
+    log_(user.nm, "MM price saved", "", "", pi.nm + ": " + pp + " " + cu + " a " + pi.u + " from " + ef + " (" + su + ")");
+    return { ok: true, msg: "Price saved for " + pi.nm + "." };
+  }
+  if (q.a === "mmPriceOff") {
+    if (!head) return { ok: false, error: "Only the MM head or the admin can change prices." };
+    if (!why) return { ok: false, error: "Give the reason." };
+    var ps2 = sheet_("mm_prices"), pl = mmPrices_().filter(function (p) { return p.id === String(q.id); })[0]; if (!pl) return { ok: false, error: "Price not found." };
+    ps2.getRange(mmRowId_(ps2, pl.id), 10).setValue("archived");
+    auditOne_(user.nm, "MM price", pl.c, "status " + pl.su + " from " + pl.ef, pl.st, "archived", why);
+    log_(user.nm, "MM price archived", "", "", pl.c + " " + pl.p + " " + pl.cu + " from " + pl.ef + " · " + why);
+    return { ok: true, msg: "Price archived." };
+  }
+  if (q.a === "mmMove") return mmMove_(q, user, items, byC, c, t);
+  if (q.a === "mmCount") {                              // a stock count: each difference becomes an adjustment waiting for approval
+    var d = String(q.d || t); if (!L.isISO(d) || d > t) return { ok: false, error: "Choose the count date (today or before)." };
+    var lines = (q.lines || []).filter(function (l) { return l && byC[l.c] && l.n !== "" && l.n !== null && l.n !== undefined; });
+    if (!lines.length) return { ok: false, error: "Type at least one counted quantity." };
+    var bk2 = L.mmBook(items, mmMoves_(), [], d, d, null), bookOf = {}; bk2.rows.forEach(function (o) { bookOf[o.c] = o.close; });
+    var made = 0, ms = sheet_("mm_moves");
+    for (var i = 0; i < lines.length; i++) {
+      var cn = mmNum_(lines[i].n); if (!(cn >= 0)) return { ok: false, error: "Counted quantity for " + byC[lines[i].c].nm + " must be 0 or more." };
+      var df = L.r2(cn - (bookOf[lines[i].c] || 0)); if (Math.abs(df) < 1e-9) continue;
+      var rs = "Stock count " + d + ": book " + (bookOf[lines[i].c] || 0) + ", counted " + cn + (lines[i].rs ? ". " + String(lines[i].rs).slice(0, 200) : why ? ". " + why : "");
+      ms.appendRow(mmRowOf_({ ty: "ADJ", d: d, c: lines[i].c, nm: byC[lines[i].c].nm, q: df, u: byC[lines[i].c].u, rf: String(q.rf || "COUNT-" + d), rs: rs, st: "pending" }, user));
+      made++;
+    }
+    log_(user.nm, "MM stock count", "", d, lines.length + " item(s) counted, " + made + " difference(s) waiting for approval");
+    return { ok: true, msg: made ? made + " difference(s) sent for approval." : "Counted. No differences." };
+  }
+  if (q.a === "mmDecide") {                              // approve or reject a pending movement (not your own)
+    if (!head) return { ok: false, error: "Only the MM head or the admin can approve." };
+    var mv = mmMoves_().filter(function (m) { return m.id === String(q.id); })[0]; if (!mv) return { ok: false, error: "Not found." };
+    if (mv.st !== "pending") return { ok: false, error: "Already " + mv.st + "." };
+    if (mv.byu === user.u || (!mv.byu && mv.by === user.nm)) return { ok: false, error: "Somebody else has to approve your own entry." };
+    if (!q.ok && !why) return { ok: false, error: "Give the reason for rejecting." };
+    if (q.ok && (mv.ty === "WO" || (mv.ty === "ADJ" && mv.q < 0))) {
+      var bk3 = L.mmBook(items, mmMoves_(), [], t, t, null), b3 = bk3.rows.filter(function (o) { return o.c === mv.c; })[0];
+      if (b3 && b3.close + mmSignedQ_(mv) < -1e-9) return { ok: false, error: "Approving this would take " + mv.nm + " below zero (" + b3.close + " " + mv.u + " in stock)." };
+    }
+    var ms2 = sheet_("mm_moves"); ms2.getRange(mv.row, 18, 1, 4).setValues([[q.ok ? "approved" : "rejected", user.nm, now_(), why || mv.nt]]);
+    auditOne_(user.nm, "MM movement", mv.id, "status", "pending", q.ok ? "approved" : "rejected", why);
+    log_(user.nm, q.ok ? "MM approved" : "MM rejected", "", mv.d, L.MM_TYPE[mv.ty].nm + " " + mv.nm + " " + mv.q + " " + mv.u + (why ? " · " + why : ""));
+    return { ok: true, msg: q.ok ? "Approved." : "Rejected." };
+  }
+  if (q.a === "mmReverse") {                             // a wrong approved movement is reversed, never deleted
+    if (!head) return { ok: false, error: "Only the MM head or the admin can reverse a movement." };
+    if (!why) return { ok: false, error: "Give the reason." };
+    var mv2 = mmMoves_().filter(function (m) { return m.id === String(q.id); })[0]; if (!mv2) return { ok: false, error: "Not found." };
+    if (mv2.st !== "approved") return { ok: false, error: "Only an approved movement can be reversed." };
+    if (/^REV:/.test(mv2.rf)) return { ok: false, error: "This is already a reversal." };
+    var ms3 = sheet_("mm_moves"), sg = mmSignedQ_(mv2);
+    var bk4 = L.mmBook(items, mmMoves_(), [], t, t, null), b4 = bk4.rows.filter(function (o) { return o.c === mv2.c; })[0];
+    if (b4 && b4.close - sg < -1e-9) return { ok: false, error: "Reversing this would take " + mv2.nm + " below zero." };
+    ms3.appendRow(mmRowOf_({ ty: "ADJ", d: t, c: mv2.c, nm: mv2.nm, q: -sg, u: mv2.u, dp: mv2.dp, rf: "REV:" + mv2.id, lt: mv2.lt, rs: "Reversal of " + L.MM_TYPE[mv2.ty].nm.toLowerCase() + " of " + mv2.d + ": " + why, st: "approved", ab: user.nm, aa: now_() }, user));
+    ms3.getRange(mv2.row, 21).setValue((mv2.nt ? mv2.nt + " · " : "") + "reversed " + now_() + " by " + user.nm);
+    auditOne_(user.nm, "MM movement", mv2.id, "reversed", mv2.q + " " + mv2.u, "", why);
+    log_(user.nm, "MM reversed", "", mv2.d, L.MM_TYPE[mv2.ty].nm + " " + mv2.nm + " " + mv2.q + " " + mv2.u + " · " + why);
+    return { ok: true, msg: "Reversed. The original stays in the history." };
+  }
+  if (q.a === "mmRequest") {                             // purchase or replenishment request
+    var ri = byC[String(q.c || "")]; if (!ri || !ri.on) return { ok: false, error: "Choose an active item." };
+    var rq = mmNum_(q.q); if (!(rq > 0)) return { ok: false, error: "Type the quantity (above 0)." };
+    if (q.nb && !L.isISO(String(q.nb))) return { ok: false, error: "Check the needed-by date." };
+    if (!why) return { ok: false, error: "Say why it is needed." };
+    sheet_("mm_requests").appendRow(["R" + Date.now(), now_(), user.nm, String(q.dp || "").slice(0, 40), ri.c, ri.nm, rq, ri.u, String(q.nb || ""), String(q.su || "").slice(0, 60), why, "pending", "", "", "", "", user.u]);
+    log_(user.nm, "MM request", "", "", ri.nm + " " + rq + " " + ri.u + " · " + why);
+    return { ok: true, msg: "Request sent for approval." };
+  }
+  if (q.a === "mmReqStatus") {                           // approve, reject, mark ordered, received, cancelled
+    var rqs = mmReqs_().filter(function (x) { return x.id === String(q.id); })[0]; if (!rqs) return { ok: false, error: "Not found." };
+    var to2 = String(q.st || ""), flow = { pending: ["approved", "rejected", "cancelled"], approved: ["ordered", "cancelled"], ordered: ["received", "cancelled"] };
+    if ((flow[rqs.st] || []).indexOf(to2) < 0) return { ok: false, error: "A " + rqs.st + " request cannot become " + to2 + "." };
+    if (to2 === "cancelled" ? !(head || rqs.byu === user.u) : !head) return { ok: false, error: "Only the MM head or the admin can do this." };
+    if ((to2 === "approved" || to2 === "rejected") && (rqs.byu === user.u || (!rqs.byu && rqs.by === user.nm))) return { ok: false, error: "Somebody else has to approve your own request." };
+    if ((to2 === "rejected" || to2 === "cancelled") && !why) return { ok: false, error: "Give the reason." };
+    var rsh = sheet_("mm_requests"); rsh.getRange(rqs.row, 12, 1, 5).setValues([[to2, user.nm, now_(), why || rqs.nt, String(q.rf || rqs.rf || "").slice(0, 60)]]);
+    auditOne_(user.nm, "MM request", rqs.id, "status", rqs.st, to2, why);
+    log_(user.nm, "MM request " + to2, "", "", rqs.nm + " " + rqs.q + " " + rqs.u + (why ? " · " + why : ""));
+    return { ok: true, msg: "Request " + to2 + "." };
+  }
+  return { ok: false, error: "Unknown request." };
+}
+function mmSignedQ_(m) { return L.mmSigned(m); }
+function mmRow_(sh, code) { var v = sh.getRange(1, 1, sh.getLastRow(), 1).getValues(); for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === code) return i + 1; throw new Error("Row not found: " + code); }
+function mmRowId_(sh, id) { return mmRow_(sh, id); }
+function mmRowOf_(m, user) {
+  return ["M" + Date.now() + Math.floor(Math.random() * 1000), now_(), m.d, user.nm, m.ty, m.c, m.nm, m.q, m.u, m.dp || "", m.rf || "", m.lt || "", m.ex || "", m.su || "", m.up === undefined ? "" : m.up, m.cu || "",
+    m.rs || "", m.st || "approved", m.ab || "", m.aa || "", m.nt || "", m.rcv === undefined ? "" : m.rcv, m.rej === undefined ? "" : m.rej, m.ins || "", user.u];
+}
+// One movement: receipt (with inspection), issue, return, write-off, opening balance. Issues and returns need a department;
+// receipts need the supplier and a reference; write-offs and opening balances wait for approval.
+function mmMove_(q, user, items, byC, c, t) {
+  var ty = String(q.ty || ""), it = byC[String(q.c || "")], d = String(q.d || t), qty = mmNum_(q.q);
+  if (["RCV", "ISS", "RET", "WO", "OPEN"].indexOf(ty) < 0) return { ok: false, error: "Choose the type of movement." };
+  if (!it) return { ok: false, error: "Choose the item." };
+  if (!it.on) return { ok: false, error: it.nm + " is archived." };
+  if (!L.isISO(d) || d > t) return { ok: false, error: "Choose the date (today or before)." };
+  if (d < L.addDays(t, -60) && !user.admin) return { ok: false, error: "Dates more than 60 days back need the admin." };
+  var why = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300), dp = String(q.dp || "").replace(/\s+/g, " ").trim().slice(0, 40), rf = String(q.rf || "").trim().slice(0, 60);
+  var lt = String(q.lt || "").trim().slice(0, 40), ex = String(q.ex || "").trim(), m = { ty: ty, d: d, c: it.c, nm: it.nm, u: it.u, dp: dp, rf: rf, lt: lt, rs: why };
+  if (ty === "RCV") {
+    var rcv = mmNum_(q.rcv), rej = q.rej === "" || q.rej === undefined ? 0 : mmNum_(q.rej);
+    if (!(rcv > 0)) return { ok: false, error: "Type the quantity delivered (above 0)." };
+    if (!(rej >= 0) || rej > rcv) return { ok: false, error: "Rejected at inspection must be between 0 and the quantity delivered." };
+    qty = L.r2(rcv - rej); if (!(qty > 0)) return { ok: false, error: "Nothing accepted, so nothing goes into stock. Record the rejection in the note of the request instead." };
+    if (rej > 0 && !why) return { ok: false, error: "Say why part of the delivery was rejected." };
+    m.su = String(q.su || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!m.su) return { ok: false, error: "Type the supplier." };
+    if (!rf) return { ok: false, error: "Type the delivery note or invoice number." };
+    m.rcv = rcv; m.rej = rej; m.ins = String(q.ins || "").slice(0, 200);
+    if (q.up !== "" && q.up !== undefined && q.up !== null) { var up = mmNum_(q.up); if (!(up > 0)) return { ok: false, error: "The unit price must be above 0 (or leave it empty to use the price list)." }; m.up = up; m.cu = String(q.cu || c.cur || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3); if (!m.cu) return { ok: false, error: "Choose the currency of the unit price." }; }
+    if (q.rq) { var rqs = mmReqs_().filter(function (x) { return x.id === String(q.rq); })[0]; if (rqs && rqs.st === "ordered") { sheet_("mm_requests").getRange(rqs.row, 12, 1, 5).setValues([["received", user.nm, now_(), rqs.nt, rf]]); auditOne_(user.nm, "MM request", rqs.id, "status", "ordered", "received", "Goods receipt " + rf); } }
+  } else if (!(qty > 0)) return { ok: false, error: "Type the quantity (above 0)." };
+  if (it.lot && (ty === "RCV" || ty === "OPEN") && !lt) return { ok: false, error: it.nm + " is tracked by lot. Type the lot or batch number." };
+  if (it.exp && (ty === "RCV" || ty === "OPEN")) { if (!L.isISO(ex)) return { ok: false, error: it.nm + " is tracked by expiry. Choose the expiry date." }; m.ex = ex; }
+  if ((ty === "ISS" || ty === "RET") && !dp) return { ok: false, error: "Choose the department." };
+  if ((ty === "WO" || ty === "OPEN" || ty === "RET") && !why) return { ok: false, error: ty === "WO" ? "Say why (damaged, expired or other) for the write-off." : ty === "RET" ? "Say why it is returned." : "Say where the opening balance comes from (for example the count on that day)." };
+  m.q = qty;
+  if (ty === "ISS" || ty === "WO") {
+    var bk = L.mmBook(items, mmMoves_(), [], t, t, null), b = bk.rows.filter(function (o) { return o.c === it.c; })[0], have = b ? b.close : 0;
+    if (qty > have + 1e-9) return { ok: false, error: "Only " + have + " " + it.u + " of " + it.nm + " in stock." };
+    if (lt) { var lot = bk.lots.filter(function (l) { return l.c === it.c && l.lt === lt; })[0]; if (!lot || qty > lot.q + 1e-9) return { ok: false, error: "Lot " + lt + " has only " + (lot ? lot.q : 0) + " " + it.u + "." }; }
+  }
+  m.st = ty === "WO" || ty === "OPEN" ? "pending" : "approved";
+  if (m.st === "approved") { m.ab = user.nm; m.aa = now_(); }
+  sheet_("mm_moves").appendRow(mmRowOf_(m, user));
+  log_(user.nm, "MM " + L.MM_TYPE[ty].nm.toLowerCase(), "", d, it.nm + " " + qty + " " + it.u + (dp ? " to " + dp : "") + (m.su ? " from " + m.su : "") + (rf ? " (" + rf + ")" : "") + (m.st === "pending" ? ", waiting for approval" : ""));
+  return { ok: true, msg: L.MM_TYPE[ty].nm + " saved" + (m.st === "pending" ? ", waiting for approval." : ".") };
+}
+// 27.0: the service slaughter forecast model. Kept by the admin or the Managing Director, every change in the Audit sheet.
+// Nothing is assumed: the planned heads (1,200 goat & sheep, 45 cattle) come from the brief of 15 Dec 2026, whose period
+// is not stated, so the period, the currency, the fees, the basis and the by-product rules stay empty until someone sets them.
+var SRV_DEF_ = { per: "", heads: { SHG: 1200, CAT: 45 }, cur: "", fee: { SHG: { p: "", b: "" }, CAT: { p: "", b: "" } }, kgh: { SHG: "", CAT: "" }, by: [],
+  src: "Planned heads from the requirements brief of 15 Dec 2026 (1,200 sheep & goats, 45 cattle). The brief does not state the period." };
+function srvModelCfg_() {
+  var a = null; try { a = JSON.parse(settingsRaw_("srvModel") || "null"); } catch (e) { a = null; }
+  if (!a || typeof a !== "object") a = JSON.parse(JSON.stringify(SRV_DEF_));
+  return a;
+}
+function canSrv_(user) { return !!user && (user.admin || isMd_(user)); }
+function srv_(q, user) {
+  if (!canSrv_(user)) return { ok: false, error: "Only the admin or the Managing Director can see the service forecast model." };
+  var a = srvModelCfg_();
+  if (q.a === "srvModel") return { ok: true, model: a, saved: srvSavedFees_() };
+  if (q.a !== "srvModelSave") return { ok: false, error: "Unknown request." };
+  var m = q.model || {}, why = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300), num = function (v) { if (v === "" || v === null || v === undefined) return ""; var x = Number(String(v).replace(/,/g, "")); return isFinite(x) && x >= 0 ? x : NaN; };
+  var nw = { per: /^(day|week|month)$/.test(String(m.per || "")) ? String(m.per) : "", heads: {}, cur: String(m.cur || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3), fee: {}, kgh: {}, by: [], src: a.src || SRV_DEF_.src };
+  var bad = [];
+  ["SHG", "CAT"].forEach(function (g) {
+    var h = num((m.heads || {})[g]), p = num(((m.fee || {})[g] || {}).p), k = num((m.kgh || {})[g]), b = String(((m.fee || {})[g] || {}).b || "");
+    if (isNaN(h) || isNaN(p) || isNaN(k)) bad.push(g === "CAT" ? "cattle" : "goat & sheep");
+    nw.heads[g] = h; nw.fee[g] = { p: p, b: /^(head|kg)$/.test(b) ? b : "" }; nw.kgh[g] = k;
+  });
+  (Array.isArray(m.by) ? m.by : []).slice(0, 20).forEach(function (x) {
+    var nm = String(x.nm || "").replace(/\s+/g, " ").trim().slice(0, 40); if (!nm) return;
+    var qq = num(x.q), pp = num(x.p), sh = num(x.sh);
+    if (isNaN(qq) || isNaN(pp) || isNaN(sh) || (sh !== "" && sh > 100)) { bad.push(nm); return; }
+    nw.by.push({ nm: nm, g: x.g === "CAT" ? "CAT" : "SHG", q: qq, u: String(x.u || "").trim().slice(0, 12), p: pp, sh: sh === "" ? "" : sh / 100 });
+  });
+  if (bad.length) return { ok: false, error: "Check the numbers for " + bad.join(", ") + " (0 or more; the share is 0 to 100%)." };
+  var F = { per: "period", heads: "planned heads", cur: "currency", fee: "service fees", kgh: "kg a head", by: "by-products" }, ch = 0;
+  Object.keys(F).forEach(function (k) { var o = JSON.stringify(a[k] === undefined ? "" : a[k]), n2 = JSON.stringify(nw[k]); if (o !== n2) { auditOne_(user.nm, "Service forecast", "", F[k], o, n2, why); ch++; } });
+  if (!ch) return { ok: true, model: a, msg: "Nothing changed." };
+  setSetting_("srvModel", JSON.stringify(nw));
+  log_(user.nm, "Service forecast changed", "", "", ch + " part(s)" + (why ? " · " + why : ""));
+  return { ok: true, model: nw, msg: "Saved." };
+}
+// The service fees on the saved price list (Prices), shown next to the model as a reference; never copied in by itself.
+function srvSavedFees_() {
+  var out = {};
+  try { var P = L.priceMap(pricesSaved_()); ["SHG", "CAT"].forEach(function (g) { var o = P["SRV|" + g]; if (o && o.p !== null && o.p !== undefined) out[g] = { p: o.p, u: o.u || "", src: o.src || "", d: o.d || "" }; }); } catch (e) {}
+  return out;
+}
+// 27.0: Ashenafi, MM Administration Head. Added once (Settings "v27roles") with a random unique PIN, material management
+// only (Forms "mm"), no Excel of the daily reports, not admin. After that the Users sheet is the place to change it.
+function roles27_(us) {
+  if (settingsRaw_("v27roles")) return;
+  var v = us.getDataRange().getValues(), pins = {}, found = false;
+  for (var i = 1; i < v.length; i++) { pins[String(v[i][3])] = 1; if (/ashenafi/i.test(String(v[i][0]) + " " + String(v[i][1]))) found = true; }
+  if (!found) {
+    var pin; do { pin = String(1000 + Math.floor(Math.random() * 9000)); } while (pins[pin]);
+    us.appendRow(["ashenafi", "Ashenafi", "MM Administration Head", pin, "mm", "no", "no", "yes", ""]);
+    log_("setup", "User added (v27)", "", "", "Ashenafi: MM Administration Head, material management only");
+    auditOne_("setup", "Users", "ashenafi", "added", "", "role MM Administration Head; forms mm; Excel no; admin no", "27.0 material management");
+  }
+  setSetting_("v27roles", now_());
+}
+// The material report (email): stock below minimum, waiting approvals, what moved today, consumption by department this
+// month, lots close to expiry, open purchase requests. Values only where a price is saved.
+function mmReport_(d) {
+  var items = mmItems_(), moves = mmMoves_(), prices = mmPrices_(), reqs = mmReqs_(), c = mmCfg_();
+  var m1 = d.slice(0, 8) + "01", day = L.mmBook(items, moves, prices, d, d, null), mon = L.mmBook(items, moves, prices, m1, d, null);
+  var act = items.filter(function (i) { return i.on; }), below = day.rows.filter(function (o) { return o.below; });
+  var todays = moves.filter(function (m) { return m.d === d; });
+  var openReq = reqs.filter(function (r) { return ["pending", "approved", "ordered"].indexOf(r.st) >= 0; });
+  return { d: d, items: act.length, below: below, pend: day.pend, today: todays, mon: mon, day: day, openReq: openReq, cur: c.cur, tot: L.mmTotals(mon) };
+}
+function mmHtml_(R, H) {
+  var e = H.e, n = function (x) { return x === null || x === undefined ? "-" : (+x).toLocaleString("en-US", { maximumFractionDigits: 2 }); }, td = H.td, th = H.th, tbl = H.tbl, grey = H.grey;
+  var p1 = function (t) { return '<p style="font:13px/1.45 Arial;color:' + grey + ';margin:6px 0">' + t + "</p>"; };
+  var sub = function (t) { return '<div style="font:700 12px Arial;color:' + H.navy + ';margin:12px 0 4px">' + t + "</div>"; };
+  var dept = {}; Object.keys(R.mon.dept).forEach(function (dp) { var x = R.mon.dept[dp]; Object.keys(x).forEach(function (cd) { var it = R.mon.rows.filter(function (o) { return o.c === cd; })[0]; (dept[dp] = dept[dp] || []).push([it ? it.nm : cd, x[cd].q, it ? it.u : "", x[cd].miss ? null : x[cd].v]); }); });
+  return (R.items ? "" : p1("No material items are set up yet. The MM head adds them in the app under Materials.")) +
+    sub("Below minimum") + (R.below.length ? tbl(th(["Item", "In stock", "Minimum"]) + R.below.map(function (o) { return td([e(o.nm), n(o.close) + " " + e(o.u), n(o.min)]); }).join("")) : p1("No item is below its minimum.")) +
+    sub("Waiting for approval") + (R.pend.length ? tbl(th(["Movement", "Item", "Quantity", "By"]) + R.pend.slice(0, 15).map(function (m) { return td([e(L.MM_TYPE[m.ty].nm) + " " + e(m.d), e(m.nm), n(m.q) + " " + e(m.u), e(m.by)]); }).join("")) : p1("Nothing waiting.")) +
+    sub("Movements on this day") + (R.today.length ? tbl(th(["Type", "Item", "Quantity", "Department or supplier"]) + R.today.slice(0, 30).map(function (m) { return td([e(L.MM_TYPE[m.ty].nm) + (m.st !== "approved" ? " (" + e(m.st) + ")" : ""), e(m.nm), n(m.q) + " " + e(m.u), e(m.dp || m.su || "")]); }).join("")) : p1("No movements recorded on this day.")) +
+    sub("Consumption by department, month to date") + (Object.keys(dept).length ? tbl(th(["Department and item", "Issued less returned"].concat(H.noMoney ? [] : ["Value" + (R.cur ? ", " + e(R.cur) : "")])) + Object.keys(dept).sort().map(function (dp) { return dept[dp].map(function (x, i) { return td([(i ? "" : "<b>" + e(dp) + "</b><br>") + "&nbsp;&nbsp;" + e(x[0]), n(x[1]) + " " + e(x[2])].concat(H.noMoney ? [] : [x[3] === null ? "no price" : n(x[3])])); }).join(""); }).join("")) : p1("No issues this month.")) +
+    (R.day.expiring.length ? sub("Lots close to expiry (30 days)") + tbl(th(["Item and lot", "Left", "Expiry"]) + R.day.expiring.slice(0, 15).map(function (l) { return td([e(l.nm) + " · " + e(l.lt), n(l.q) + " " + e(l.u), e(l.ex)]); }).join("")) : "") +
+    sub("Open purchase requests") + (R.openReq.length ? tbl(th(["Item", "Quantity", "Status", "Needed by"]) + R.openReq.slice(0, 15).map(function (r) { return td([e(r.nm), n(r.q) + " " + e(r.u), e(r.st), e(r.nb || "-")]); }).join("")) : p1("No open requests."));
+}
+function mmSendReport_(d, why) {
+  var c = mmCfg_(), to = c.mail.to, raw = {}; try { raw = JSON.parse(settingsRaw_("mm") || "{}") || {}; } catch (e) { raw = {}; }
+  var res;
+  try {
+    var R = mmReport_(d), e = function (x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    var H = { e: e, navy: "#1B2A4A", grey: "#6e8592", td: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<td style="font:13px Arial;padding:6px 8px;border-bottom:1px solid #e3e7eb;text-align:' + (i ? "right" : "left") + '">' + x + "</td>"; }).join("") + "</tr>"; },
+      th: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<th style="font:700 11px Arial;color:#6e8592;background:#f1f3f5;padding:6px 8px;text-align:' + (i ? "right" : "left") + '">' + x + "</th>"; }).join("") + "</tr>"; },
+      tbl: function (r) { return '<table style="width:100%;border-collapse:collapse">' + r + "</table>"; } };
+    var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730"><div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
+      '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:#6e8592">MATERIAL REPORT<br>' + e(L.dLong(d).toUpperCase()) + "</td></tr></table>" +
+      '<h2 style="margin:10px 0 2px;color:#1B2A4A">Material management</h2><div style="font:13px Arial;color:#6e8592">' + R.below.length + " below minimum, " + R.pend.length + " waiting for approval, " + R.openReq.length + " open request(s)</div>" + mmHtml_(R, H) +
+      '<p style="font:11px Arial;color:#6e8592;border-top:1px solid #e3e7eb;padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · Approved movements only. Values use the receipt price or the price list in force on the day; items without a price show "no price".</p></div>';
+    res = to.length ? sendMail_(to, "LUNA material report · " + L.dLong(d), html) : { ok: false, error: "No recipients set." };
+  } catch (err) { res = { ok: false, error: String(err && err.message || err) }; }
+  raw.last = { at: now_(), ok: !!res.ok, error: res.ok ? "" : String(res.error || ""), to: to.length, via: res.via || "", why: why || "schedule" };
+  mmSaveCfg_(raw);
+  log_("Server", res.ok ? "MM report sent" : "MM report not sent", "", d, (res.ok ? to.length + " recipient(s) via " + res.via : res.error) + (why ? " · " + why : ""));
+  auditOne_("Server", "Report delivery", "MM report", "status", "", res.ok ? "sent to " + to.length + " recipient(s)" : "failed: " + res.error, why || "schedule");
+  return res;
+}
+// Called every hour (remindTick): sends once a day at the set hour on the set days, only when switched on with recipients.
+function mmTick_() {
+  var c = mmCfg_(); if (!c.mail.on || !c.mail.to.length || c.mail.hour === null) return;
+  var t = today_(), hr = Number(now_().slice(11, 13)), wd = ((new Date(t + "T00:00:00Z").getUTCDay() + 6) % 7) + 1;
+  if (hr !== c.mail.hour || c.mail.days.indexOf(wd) < 0) return;
+  if (c.last && String(c.last.at).slice(0, 10) === t && c.last.ok && c.last.why === "schedule") return;
+  mmSendReport_(t, "schedule");
 }
 
 // ---------------------------------------------------------------- 26.0: corrective actions
@@ -2602,7 +3172,16 @@ function export_(q, user) {
     resp[k] = (own.length ? own : us.filter(function (u) { return u.admin; })).map(function (u) { return u.nm; });
   });
   var ca = actions_().filter(function (a) { return (a.d >= d1 && a.d <= d2) || (a.st !== "Closed" && a.d <= d2); }).map(function (a) { delete a.row; return a; });
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca };
+  // 27.0: the service forecast model and the recorded service heads and kg per day, for the Service forecast and
+  // Assumptions sheets. Only for the admin and the Managing Director, who keep the model.
+  var srv = null;
+  if (canSrv_(user)) {
+    try {
+      var getE = getter_(map), dd = L.mdDays(d1, d2, getE, led);
+      srv = { model: srvModelCfg_(), saved: srvSavedFees_(), days: dd.map(function (x) { var s1 = L.mdSum([x]); return { d: x.d, h: { SHG: s1.sh.SHG || 0, CAT: s1.sh.CAT || 0 }, kg: { SHG: (s1.kgs.SRV || {}).SHG || 0, CAT: (s1.kgs.SRV || {}).CAT || 0 } }; }) };
+    } catch (err) { srv = { error: String(err && err.message || err) }; }
+  }
+  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca, srv: srv };
 }
 
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
@@ -3056,12 +3635,15 @@ function mdMail_(w, d, own, ops, noFin) {
   var tbl = function (rows) { return '<table style="width:100%;border-collapse:collapse">' + rows + "</table>"; };
   var dot = function (g) { return '<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:' + col[g] + ';margin-right:6px"></span>'; };
   // plan against actual, per species
-  var grp = function (x, t) { return '<tr><td colspan="5" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
+  var md = !own && !ops;     // 27.0: the Managing Director's own briefing leaves out yield and ante mortem rejections
+  var grp = function (x, t) { return '<tr><td colspan="' + (md ? 5 : 6) + '" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
   var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
-  var h1 = tbl(th(["Slaughter", "Planned", "Slaughtered", "Of plan", "Rejected"]) + B.sp.map(function (x) {
+  var vrS = function (a, p) { if (!cur.plDays) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
+  var h1 = tbl(th(["Slaughter", "Planned", "Slaughtered", "Variance", "Attainment"].concat(md ? [] : ["Rejected"])) + B.sp.map(function (x) {
     if (!x.heads && !x.plan && !x.rj) return grp(x, ": none");
-    return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", cur.plDays ? paS(x.paO) : "-", n(x.rjO)]) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", cur.plDays ? paS(x.paS) : "-", n(x.rjS)]);
-  }).join(""));
+    return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", vrS(x.own, x.plO), cur.plDays ? paS(x.paO) : "-"].concat(md ? [] : [n(x.rjO)])) +
+      td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"].concat(md ? [] : [n(x.rjS)]));
+  }).join("")) + (cur.plDays ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No slaughter plan was saved for these days, so there is nothing to compare with.</p>');
   // per species: animals, meat produced, dispatched, stock, each with its change
   var spT = '<table style="width:100%;border-spacing:8px 0;margin:8px -8px 0"><tr>' + B.sp.map(function (x) {
     var r = function (l, v, u, c, s) { return '<tr><td style="font:12px Arial;color:' + grey + ';padding:5px 0;border-top:1px solid ' + line + '">' + l + '</td><td style="font:700 15px Arial;color:' + navy + ';text-align:right;padding:5px 0;border-top:1px solid ' + line + '">' + n(v) + ' <span style="font:11px Arial;color:' + grey + '">' + u + '</span><div style="font:11px Arial;color:' + grey + '">' + (c !== null && c !== undefined ? chg(c) + " vs " + vsS : s || "") + "</div></td></tr>"; };
@@ -3079,7 +3661,8 @@ function mdMail_(w, d, own, ops, noFin) {
   }).join("");
   // service: per species, then per customer
   var cs = L.mdCustomers(cur), fee = function (g) { var o = PM["SRV|" + g]; return o && o.p !== null ? o.p : null; };
-  var h2 = tbl(th(["Service", "Planned", "Slaughtered", "Rejected", "kg a head", "Fee, ETB"]) + ["SHG", "CAT"].map(function (g) { return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", n(cur.rjs.SRV[g]), n(cur.cws[g], 1), fee(g) === null ? "-" : n(cur.sh[g] * fee(g))]); }).join("")) +
+  var h2 = (md ? tbl(th(["Service", "Planned", "Slaughtered", "kg a head"]) + ["SHG", "CAT"].map(function (g) { return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", n(cur.cws[g], 1)]); }).join("")) :
+    tbl(th(["Service", "Planned", "Slaughtered", "Rejected", "kg a head", "Fee, ETB"]) + ["SHG", "CAT"].map(function (g) { return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", n(cur.rjs.SRV[g]), n(cur.cws[g], 1), fee(g) === null ? "-" : n(cur.sh[g] * fee(g))]); }).join(""))) +
     (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Cattle", "kg a head, goat & sheep", "kg a head, cattle"]) + cs.map(function (c) { return td([e(c.nm), n(c.SHG.ok) + (c.SHG.pl && c.SHG.pl !== c.SHG.ok ? ' <span style="color:' + grey + '">of ' + n(c.SHG.pl) + "</span>" : ""), n(c.CAT.ok) + (c.CAT.pl && c.CAT.pl !== c.CAT.ok ? ' <span style="color:' + grey + '">of ' + n(c.CAT.pl) + "</span>" : ""), n(c.SHG.cw, 1), n(c.CAT.cw, 1)]); }).join("")) : "");
   // yield: carcass weight and rejection per species, offal item by item
   var of = L.mdOffal(cur), GC = { Excellent: "#276C32", Good: "#0076A8", Fair: "#B26A00", Poor: "#A4431F" };
@@ -3094,6 +3677,35 @@ function mdMail_(w, d, own, ops, noFin) {
     td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Estimated contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]));
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
+  var NOYLD_ = /reject|yield|offal|condemn|kg a head|carcass weight|dressing/i;
+  if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t); });
+  var headT = B.head, hi1 = headT.indexOf(". "); if (md && hi1 > 0 && NOYLD_.test(headT.slice(hi1))) headT = headT.slice(0, hi1 + 1);
+  // 27.0: carcass produced per species and production type, then dispatch and the stock at the end
+  var PT = L.mdProdTypes(cur), hCar = tbl(th(["Carcass, kg", "Own local", "Export", "Service", "Produced", "Dispatched", "Stock at the end"]) + B.sp.map(function (x) {
+    var t = PT[x.g] || { OWN: 0, EXP: 0, SRV: 0 }, all = t.OWN + t.EXP + t.SRV;
+    return td([dot(x.g) + x.l, t.OWN ? n(t.OWN) : "-", t.EXP ? n(t.EXP) : "-", t.SRV ? n(t.SRV) : "-", "<b>" + n(all) + "</b>", n(x.dk), n(x.st)]);
+  }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Produced is split by the production type on the Production form. Dispatch and stock come from the chiller ledger, which keeps them per product, not per production type.</p>';
+  // 27.0: the stock reconciliation, per species, from the chiller ledger
+  var SK = L.mdStock(led, c1, c2), hStk = tbl(th(["Stock, kg", "Opening", "Into stock", "Dispatched", "Damaged", "Shrinkage", "Count corrections", "Closing"]) + B.sp.map(function (x) {
+    var o = SK[x.g]; if (!o) return "";
+    return td([dot(x.g) + x.l, n(o.open), n(o.inn), n(o.sold), o.dmg ? n(o.dmg) : "-", o.shr ? n(o.shr) : "-", o.corr ? (o.corr > 0 ? "+" : "") + n(o.corr) : "-", "<b>" + n(o.close) + "</b>" + (Math.abs(o.diff) > 0.5 ? '<div style="font:11px Arial;color:#A4431F">ledger ' + n(o.ledger) + "</div>" : "")]);
+  }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Closing = opening + into stock − dispatched − damaged − shrinkage ± corrections from stock counts. Opening is the ledger balance the day before the period starts.' +
+    (B.sp.some(function (x) { return SK[x.g] && Math.abs(SK[x.g].diff) > 0.5; }) ? " A red figure under the closing stock means the ledger does not agree, and the stock lines need checking." : " It agrees with the chiller ledger.") + "</p>";
+  // 27.0: service slaughter economics, forecast against actual, from the model kept in Admin > Service forecast
+  var SA = srvModelCfg_(), SM = L.srvModel(SA, c1, c2, { heads: cur.sh, kg: (cur.kgs || {}).SRV }), cu0 = SM.cur ? e(SM.cur) : "currency not set";
+  var mv = function (v) { return v === null || v === undefined ? '<span style="color:' + grey + '">missing</span>' : n(v, 2); };
+  var hSrv = tbl(th(["Line", "Basis", "Forecast", "Forecast value", "Actual", "Actual value"]) + SM.lines.map(function (l) {
+      return td([e(l.nm) + '<div style="font:11px Arial;color:' + grey + '">' + e(l.note) + "</div>", l.kind === "by" ? e(l.basis || "-") + (l.sh !== null && l.sh !== undefined ? ", LUNA share " + Math.round(l.sh * 100) + "%" : "") : (l.basis ? "per " + l.basis : "-") + (l.p !== null ? " at " + n(l.p, 2) : ""),
+        l.fq === null ? "-" : n(l.fq, l.basis === "kg" ? 1 : 0), mv(l.fv), l.aq === null ? "not recorded" : n(l.aq, l.basis === "kg" ? 1 : 0), l.kind === "by" ? "not recorded" : mv(l.av)]);
+    }).join("") +
+    td(["<b>Service revenue</b>", "", "", "<b>" + mv(SM.tot.feeF) + "</b>", "", "<b>" + mv(SM.tot.feeA) + "</b>"]) +
+    td(["<b>By-product revenue</b>", "", "", "<b>" + (SA.by && SA.by.length ? mv(SM.tot.byF) : "no rules set") + "</b>", "", "not recorded"]) +
+    td(["<b>Total</b>", "", "", "<b>" + mv(SM.tot.allF) + (SM.tot.allF !== null && SM.tot.part ? " (partial)" : "") + "</b>", "", "<b>" + mv(SM.tot.feeA) + (SM.tot.feeA !== null && SM.lines.some(function (l) { return l.kind === "fee" && l.av === null; }) ? " (partial)" : "") + "</b>"])) +
+    '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Values in ' + cu0 + ". Planned heads " + (SM.per ? "a " + e(SM.per) : "(period not set)") + ": " + n(+SA.heads.SHG) + " goat & sheep, " + n(+SA.heads.CAT) + " cattle" +
+    (SM.f !== null ? ", so " + n(SM.fh.SHG) + " and " + n(SM.fh.CAT) + " for this period" : "") + ". Actuals are the service heads and kg recorded on the Production form. " + e(SA.src || "") + "</p>" +
+    (SM.miss.length ? '<p style="font:12px/1.45 Arial;margin:6px 0;padding:6px 8px;background:#fff7e6;border-left:3px solid #F39200"><b>Missing inputs:</b> ' + e(SM.miss.join("; ")) + ". The admin or the Managing Director sets them in the app (Admin, Service forecast).</p>" : "") +
+    (function () { var sf = srvSavedFees_(), ln = ["SHG", "CAT"].filter(function (g) { return sf[g] && !(SA.fee && SA.fee[g] && SA.fee[g].p !== "" && SA.fee[g].p !== null && SA.fee[g].p !== undefined); }).map(function (g) { return (g === "CAT" ? "cattle " : "goat & sheep ") + n(sf[g].p) + " " + sf[g].u + (sf[g].src ? " (" + sf[g].src + (sf[g].d ? ", " + sf[g].d : "") + ")" : ""); });
+      return ln.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">For reference, the saved price list has ' + e(ln.join("; ")) + ". It is used in Financials, not in this forecast, until the fee is set here.</p>" : ""; })();
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
     period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
@@ -3101,11 +3713,14 @@ function mdMail_(w, d, own, ops, noFin) {
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
     '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + '<br>' + e(period.toUpperCase()) + "</td></tr></table>" +
     '<h2 style="margin:10px 0 2px;color:' + navy + '">' + nm + ' briefing</h2><div style="font:13px Arial;color:' + grey + '">Slaughter against plan, service customers, stock and value</div>' +
-    '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(B.head) + "</p>" +
+    '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(headT) + "</p>" +
     bar("Slaughter: planned against actual", e(period)) + h1 +
     ((cur.srv || cs.length) ? bar("Service slaughter", "heads per species and customer") + h2 : "") +
     bar("Output, dispatch and stock by species", "against " + e(vs)) + spT + bars +
-    bar("Yield and performance", "") + h3 +
+    bar("Carcass production and dispatch", "by species and production type") + hCar +
+    bar("Stock reconciliation", "chiller ledger, kg") + hStk +
+    (md ? "" : bar("Yield and performance", "") + h3) +
+    bar("Service slaughter economics", "forecast against actual") + hSrv +
     bar("Financials", "at the saved prices, ETB") + h4 +
     bar("Key findings", "") + findT +
     '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div>";
@@ -3175,6 +3790,7 @@ function opsMail_(d, map, get, H) {
     bar("5. Production management observations", "") + hPm +
     bar("6. Critical observations", "") + hCrit +
     bar("7. Management attention", "corrective actions") + hCa +
+    bar("8. Material management", "stores and consumables") + (function () { try { H.noMoney = !H.h4; return mmHtml_(mmReport_(d), H); } catch (err) { return p1("The material figures could not be read: " + e(String(err && err.message || err))); } })() +
     (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
     '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(H.period) + ". Continuous operation, no shifts. Species, products and offal items are never added together. Figures are the saved entries only; what is not entered is shown as missing. Veterinary and food-safety decisions stay with the veterinarians. The Excel report stays in the app.</p></div>";
   return { subject: "LUNA daily management briefing · " + H.period, html: html, find: H.B.find };
@@ -3240,7 +3856,8 @@ function remindLog_() {
   return sheet_("Reminders").getDataRange().getValues().slice(1).map(function (r) { return { at: at_(r[0]), u: String(r[1]), nm: String(r[2]), ks: String(r[3]), msg: String(r[4]), res: String(r[5]), kind: String(r[6]) }; });
 }
 function remindTick(force) {
-  stdMasters_();                                    // products, species and customers added in the app
+  stdMasters_();
+  try { mmTick_(); } catch (e) { log_("Server", "MM report not sent", "", "", String(e && e.message || e)); }                                    // products, species and customers added in the app
   var cfg = remindCfg_(), t = today_(), hm = now_().slice(11), wd = new Date(t + "T00:00:00Z").getUTCDay();
   if (!force && (!cfg.on || hm < cfg.from || hm >= cfg.to || (wd === 0 && !cfg.sun))) return { skipped: true };
   var map = loadData_(), us = users_().filter(function (u) { return u.active; }), log = remindLog_().filter(function (r) { return r.at.slice(0, 10) === t; });
