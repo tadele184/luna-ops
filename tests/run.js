@@ -200,6 +200,28 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("offal products: switch off hides it", call({ a: "masterOffal", c: "VLIV", on: false }, "robel").std.offal.some(r => r[0] === "VLIV" && r[5] === "N"));
   call({ a: "masterOffal", c: "VLIV", on: true }, "robel");
   ok("offal products: others cannot change them", !call({ a: "masterOffal", c: "VLIV", std: "2" }, "sinidu").ok);
+  // 27.0: master data keeps its history (old and new value) and is archived, never deleted
+  {
+    const hP = call({ a: "masterHistory", form: "Product", c: "VEAL" });
+    ok("27 masters: a product rename is in the history with old and new name", hP.ok && hP.hist.some(h => h[2] === "name" && h[3] === "Veal Carcass FC" && h[4] === "Veal"), hP);
+    const hO = call({ a: "masterHistory", form: "Offal product", c: "VLIV" });
+    ok("27 masters: an offal standard change and switch off are in the history", hO.ok && hO.hist.some(h => h[2] === "standard per animal" && h[4] === "0.9") && hO.hist.some(h => h[2] === "active" && h[4] === "N"), hO.hist);
+    ok("27 masters: an unknown list is refused", !call({ a: "masterHistory", form: "Users", c: "x" }).ok);
+    const pk = call({ a: "masterPackItem", nm: "Carton 20 kg", cat: "Carton", unit: "pcs", spec: "60x40x20" });
+    ok("27 packing: the admin adds a packing material with its own code", pk.ok && /^PK-/.test(pk.c) && pk.std.pitems.some(r => r[0] === pk.c && r[1] === "Carton 20 kg" && r[5] === "Y"), pk);
+    ok("27 packing: a duplicate material is refused", !call({ a: "masterPackItem", nm: "carton 20 KG", unit: "pcs" }).ok);
+    ok("27 packing: the unit of a material cannot change", /cannot change/.test(call({ a: "masterPackItem", c: pk.c, unit: "kg" }).error || ""));
+    ok("27 packing: others cannot change packing materials", !call({ a: "masterPackItem", c: pk.c, nm: "Box" }, "sinidu").ok);
+    const off = call({ a: "masterPackItem", c: pk.c, on: false, why: "Supplier stopped it" });
+    ok("27 packing: switching off archives it; the row stays", off.ok && off.std.pitems.some(r => r[0] === pk.c && r[5] === "N"));
+    const hk = call({ a: "masterHistory", form: "Packing material", c: pk.c });
+    ok("27 packing: added and archived are in the history with the reason", hk.hist.some(h => h[2] === "added") && hk.hist.some(h => h[2] === "active" && h[3] === "Y" && h[4] === "N" && /Supplier/.test(h[5])), hk.hist);
+    const ln = L.PACKS()[0];
+    const pl = call({ a: "masterPackLine", c: ln.c, ppa: "2.5", why: "New polysheet size" });
+    const row = pl.std && pl.std.pack.find(r => String(r[0]).toUpperCase() === ln.c);
+    ok("27 packing: a new standard per animal gets its own version and is in the history", pl.ok && row && row[5] === 2.5 && /^v\d{6}$/.test(row[10]) && call({ a: "masterHistory", form: "Packing standard", c: ln.c }).hist.some(h => h[2] === "polysheet m per animal" && h[4] === "2.5"), [pl.error, row]);
+    ok("27 packing: saving with nothing changed changes nothing", /Nothing changed/.test(call({ a: "masterPackLine", c: ln.c }).msg || ""));
+  }
   ok("offal products: a duplicate name is refused", !call({ a: "masterOffal", nm: "veal spleen", an: "Veal", std: "1" }, "robel").ok);
   ok("production: the Kitchen boxes are gone from the form (old Kitchen numbers still show)", /function prodChans\(it, res\)/.test(html) && /c\[0\] !== "KIT" \|\| has\("KIT"\)/.test(html));
   ok("excel: a Read me sheet comes first, lists every sheet with units, and names stay the same (formulas refer to them)",

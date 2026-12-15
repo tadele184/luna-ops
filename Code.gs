@@ -2117,6 +2117,7 @@ function master_(q, user) {
       add = add.map(function (r, i) { return r.concat([so + i, "Y", grp]); });
       im.getRange(im.getLastRow() + 1, 1, add.length, 10).setValues(add);
       log_(user.nm, prod ? "Product added" : "Species added", "", "", nm + " (" + code + ", " + (grp === "CAT" ? "cattle" : "goat & sheep") + (prod ? ", " + u : "") + ")");
+      auditOne_(user.nm, prod ? "Product" : "Species", code, "added", "", nm + ", " + (grp === "CAT" ? "cattle" : "goat & sheep") + (prod ? ", " + u : ""), String(q.why || ""));
     } else if (q.a === "masterItem") {                 // rename or switch off a product or species (all its codes)
       var p = String(q.p || "").toUpperCase(), st2 = q.st === "LA" ? "LA" : "PR";
       // Dec 2026: the production team (Dr. Robel) may rename or switch off products; species stay with the admin
@@ -2128,6 +2129,9 @@ function master_(q, user) {
         var clash = rows.filter(function (r) { return !hit(r) && r[1] === (st2 === "LA" ? "LA" : "PR") && r[2] !== "SRV" && normName_(r[3]) === normName_(nm); })[0];
         if (clash) return { ok: false, error: "\u201c" + clash[3] + "\u201d already exists." };
       }
+      var wasOn = mine.some(function (r) { return r[8] !== "N"; }), iwhy = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (nm && nm !== mine[0][3]) auditOne_(user.nm, st2 === "LA" ? "Species" : "Product", p, "name", mine[0][3], nm, iwhy);
+      if ((q.on === true || q.on === false) && q.on !== wasOn) auditOne_(user.nm, st2 === "LA" ? "Species" : "Product", p, "active", wasOn ? "Y" : "N", q.on ? "Y" : "N", iwhy);
       var v = im.getDataRange().getValues();
       for (var j = 1; j < v.length; j++) {
         var r0 = String(v[j][0]).trim().toUpperCase(); if (!mine.some(function (r) { return r[0] === r0; })) continue;
@@ -2155,13 +2159,64 @@ function master_(q, user) {
         ov.slice(1).forEach(function (r) { used2[String(r[0]).trim().toUpperCase()] = 1; });
         oc = base2; var n2 = 2; while (used2[oc]) oc = base2 + (n2++);
         osh.appendRow([oc, onm, oan, ostd, String(q.src || ""), on2, ou, ver]);
+        auditOne_(user.nm, "Offal product", oc, "added", "", onm + ", " + oan + ", " + ostd + " " + ou + " per animal (" + ver + ")", String(q.why || ""));
         log_(user.nm, "Offal product added", "", "", onm + " (" + oc + ", " + ostd + " " + ou + " per animal)");
       } else {
+        var owhy = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300);
+        [["name", cur[1], onm], ["animal", cur[2], oan], ["standard per animal", cur[3], ostd], ["unit", cur[6] || "KG", ou], ["active", cur[5] || "Y", on2], ["standard version", cur[7] || "", ver]].forEach(function (f) {
+          if (String(f[1]) !== String(f[2])) auditOne_(user.nm, "Offal product", oc, f[0], f[1], f[2], owhy);
+        });
         osh.getRange(orow, 1, 1, 8).setValues([[oc, onm, oan, ostd, String(cur[4] || ""), on2, ou, ver]]);
         log_(user.nm, "Offal product changed", "", "", String(cur[1]) + (onm !== String(cur[1]) ? " \u2192 " + onm : "") + (stdChanged ? ", standard " + cur[3] + " \u2192 " + ostd + " " + ou + " (" + ver + ")" : "") + (on2 !== String(cur[5] || "Y") ? (on2 === "N" ? " (switched off)" : " (switched on)") : ""));
       }
       stdMasters_();
       return { ok: true, c: oc, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+    } else if (q.a === "masterPackItem" || q.a === "masterPackLine") {   // 27.0: packing materials and their standard per animal
+      if (!can(["pack"])) return { ok: false, error: "Only the packing team or the admin can change packing materials." };
+      var pwhy = String(q.why || "").replace(/\s+/g, " ").trim().slice(0, 300), pcode = String(q.c || "").trim().toUpperCase(), pver = "v" + today_().replace(/-/g, "").slice(2);
+      var ish = q.a === "masterPackItem", psh = sheet_(ish ? "pack_item_master" : "pack_master"), pw = HEAD[ish ? "pack_item_master" : "pack_master"].length, pvv = psh.getDataRange().getValues(), prow = 0, pcur = null;
+      for (var pi = 1; pi < pvv.length; pi++) if (pcode && String(pvv[pi][0]).trim().toUpperCase() === pcode) { prow = pi + 1; pcur = pvv[pi].slice(0, pw); while (pcur.length < pw) pcur.push(""); }
+      if (pcode && !prow) return { ok: false, error: "Not found." };
+      var pnum = function (v, old) { if (v === undefined || v === null || v === "") return old; var x = Number(String(v).replace(",", ".")); return isFinite(x) && x >= 0 && x < 1000 ? x : NaN; };
+      var nrow, fields;
+      if (ish) {
+        var pn = nm || (pcur ? String(pcur[1]) : ""), pu = String(q.unit == null || q.unit === "" ? (pcur ? pcur[3] : "pcs") : q.unit).trim().toLowerCase();
+        if (pn.length < 2 || pn.length > 40) return { ok: false, error: "Type a name (2 to 40 letters)." };
+        if (["pcs", "m", "kg", "roll"].indexOf(pu) < 0) return { ok: false, error: "Choose the unit: pcs, m, kg or roll." };
+        if (pcur && String(pcur[3]).trim().toLowerCase() !== pu) return { ok: false, error: "The unit of a packing material cannot change, because saved entries are in the old unit. Switch it off and add a new material instead." };
+        var pdup = pvv.slice(1).filter(function (r) { return String(r[0]).trim().toUpperCase() !== pcode && normName_(String(r[1])) === normName_(pn); })[0];
+        if (pdup) return { ok: false, error: "\u201c" + pdup[1] + "\u201d already exists." };
+        if (!pcode) { var pb = "PK-" + (pn.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5) || "ITEM"), pk = 2, pused = {}; pvv.slice(1).forEach(function (r) { pused[String(r[0]).trim().toUpperCase()] = 1; }); pcode = pb; while (pused[pcode]) pcode = pb + (pk++); }
+        nrow = [pcode, pn, String(q.cat == null ? (pcur ? pcur[2] : "") : q.cat).replace(/\s+/g, " ").trim().slice(0, 30), pu, String(q.spec == null ? (pcur ? pcur[4] : "") : q.spec).replace(/\s+/g, " ").trim().slice(0, 60),
+          q.on === false ? "N" : q.on === true ? "Y" : pcur ? (String(pcur[5]).toUpperCase() === "N" ? "N" : "Y") : "Y", pcur ? String(pcur[6] || "v2") : pver];
+        fields = ["code", "name", "category", "unit", "size", "active", "standard version"];
+      } else {
+        if (!pcur) return { ok: false, error: "Choose the packing line to change." };
+        var spa = pnum(q.spa, Number(pcur[4]) || 0), ppa = pnum(q.ppa, Number(pcur[5]) || 0), qpa = pnum(q.qpa, Number(pcur[3]) || 0);
+        if (isNaN(spa) || isNaN(ppa) || isNaN(qpa)) return { ok: false, error: "Type the standard as a number (0 or more)." };
+        var si = q.si == null || q.si === "" ? String(pcur[9] || "") : String(q.si).trim().toUpperCase();
+        if (si && !L.PITEM()[si]) return { ok: false, error: "Choose a packing material from the list." };
+        var stdCh = Math.abs(spa - (Number(pcur[4]) || 0)) > 1e-12 || Math.abs(ppa - (Number(pcur[5]) || 0)) > 1e-12 || Math.abs(qpa - (Number(pcur[3]) || 0)) > 1e-12 || si !== String(pcur[9] || "");
+        nrow = pcur.slice(); nrow[3] = qpa; nrow[4] = spa; nrow[5] = ppa; nrow[9] = si; nrow[10] = stdCh ? pver : String(pcur[10] || "");
+        nrow[8] = q.on === false ? "N" : q.on === true ? "Y" : (String(pcur[8]).toUpperCase() === "N" ? "N" : "Y");
+        if (q.how != null) nrow[6] = String(q.how).replace(/\s+/g, " ").trim().slice(0, 80);
+        fields = ["code", "animal", "destination", "quarters per animal", "stockinet per animal", "polysheet m per animal", "how it is packed", "animals from production", "active", "stockinet item", "standard version"];
+      }
+      var pform = ish ? "Packing material" : "Packing standard", ponIdx = ish ? 5 : 8;
+      if (!prow) { psh.appendRow(nrow); auditOne_(user.nm, pform, pcode, "added", "", nrow.join(" | "), pwhy); log_(user.nm, pform + " added", "", "", nrow[1] + " (" + pcode + ")"); }
+      else {
+        var nch = 0; nrow.forEach(function (v2, k) { if (String(v2) !== String(pcur[k])) { auditOne_(user.nm, pform, pcode, fields[k], pcur[k], v2, pwhy); nch++; } });
+        if (!nch) return { ok: true, msg: "Nothing changed.", std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+        psh.getRange(prow, 1, 1, pw).setValues([nrow]);
+        log_(user.nm, pform + " changed", "", "", pcode + " · " + nch + " field(s)" + (pwhy ? " · " + pwhy : ""));
+      }
+      stdMasters_();
+      return { ok: true, c: pcode, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(), off: activeMaster_() };
+    } else if (q.a === "masterHistory") {               // 27.0: the before/after history of one master record
+      var hf = String(q.form || ""), hk = String(q.c || "").trim().toUpperCase();
+      if (["Product", "Species", "Offal product", "Packing material", "Packing standard"].indexOf(hf) < 0) return { ok: false, error: "Unknown list." };
+      return { ok: true, hist: sheet_("Audit").getDataRange().getValues().slice(1).filter(function (r) { return String(r[2]) === hf && String(r[4]).toUpperCase() === hk; })
+        .map(function (r) { return [at_(r[0]), String(r[1]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }).reverse().slice(0, 200) };
     } else if (q.a === "masterCustomer") {             // add a customer (data entry team or admin); edit an existing one (admin only)
       var cc = String(q.c || "").trim();
       if (cc && !user.admin) return { ok: false, error: "Only the admin can change a customer. Send a change request instead." };

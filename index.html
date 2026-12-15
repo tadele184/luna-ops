@@ -4513,34 +4513,42 @@ var XL = (function () {
   // One list for Reservation and Production (the same codes for both, so they stay in step), and the offal products
   // for Offal Yield. Codes never change, so past entries keep their product; "switched off" only hides it in the forms.
   var PM = { t: "prod", q: "" };
-  function canPM(t) { return X.su || (t === "offal" ? canAdd(["offal"]) : canAdd(["order", "prod"])); }
+  function canPM(t) { return X.su || (t === "offal" ? canAdd(["offal"]) : t === "pack" ? canAdd(["pack"]) : canAdd(["order", "prod"])); }
   function productsScreen(t) {
     if (t) PM.t = t;
-    if (!canPM(PM.t)) PM.t = canPM("prod") ? "prod" : "offal";
+    if (!canPM(PM.t)) PM.t = canPM("prod") ? "prod" : canPM("offal") ? "offal" : "pack";
     var off = X.off || {}, q = PM.q.toLowerCase(), list = [];
     if (PM.t === "prod") L.PRODUCTS.forEach(function (p) { if (p.k === "SHG" || p.k === "CAT") return; list.push({ id: p.k, nm: p.nm, sub: (p.u === "KG" ? "kg" : "pcs") + " · " + L.grpName(L.PGROUP[p.k] || ""), off: off["PR-OWN-" + p.k] }); });
-    else L.OFFALS().forEach(function (o) { list.push({ id: o.c, nm: o.nm, sub: (o.an || "") + " · standard " + stdFmt(o.std) + " " + oUnit(o.u) + " per animal · " + o.v, off: !o.on }); });
+    else if (PM.t === "offal") L.OFFALS().forEach(function (o) { list.push({ id: o.c, nm: o.nm, sub: (o.an || "") + " · standard " + stdFmt(o.std) + " " + oUnit(o.u) + " per animal · " + o.v, off: !o.on }); });
+    else {                                                // 27.0: packing materials, then the standard per animal type and destination
+      L.PITEMS().forEach(function (o) { list.push({ id: "I:" + o.i, nm: o.nm, sub: "material · " + o.u + (o.cat ? " · " + o.cat : "") + (o.spec ? " · " + o.spec : ""), off: !o.on }); });
+      L.PACKS().forEach(function (o) { list.push({ id: "L:" + o.c, nm: o.nm, sub: "standard · " + o.items.map(function (i) { var it = L.PITEM()[i] || { nm: i, u: "" }; return it.nm + " " + stdFmt(o.pa[i] || 0) + " " + it.u; }).join(", ") + " per animal · " + o.v, off: !o.on }); });
+    }
     list.sort(function (a, b) { return (a.off ? 1 : 0) - (b.off ? 1 : 0) || (a.nm < b.nm ? -1 : 1); });
     var shown = list.filter(function (x) { return !q || (x.nm + " " + x.sub).toLowerCase().indexOf(q) >= 0; });
     var tabs = [];
     if (canPM("prod")) tabs.push({ v: "prod", l: "Reservation & Production" });
     if (canPM("offal")) tabs.push({ v: "offal", l: "Offal Yield" });
+    if (canPM("pack")) tabs.push({ v: "pack", l: "Packing" });
     var h = (tabs.length > 1 ? chips("", tabs, PM.t, "pmt", "sm") : "") +
-      '<div class="note">' + (PM.t === "prod" ? "One list for Reservation and Production: a change shows in both forms, the reports and Excel." : "The offal products of the Offal Yield form. A new standard applies to new entries; saved lines keep the standard they were judged against.") + "</div>" +
+      '<div class="note">' + (PM.t === "prod" ? "One list for Reservation and Production: a change shows in both forms, the reports and Excel." : PM.t === "pack" ? "Packing materials and the standard per animal. Nothing is deleted: switch a material off to archive it. A new standard applies to new entries; saved lines keep theirs. Every change is kept with the old and new value." : "The offal products of the Offal Yield form. A new standard applies to new entries; saved lines keep the standard they were judged against.") + "</div>" +
       '<div class="fld"><input id="pmQ" type="search" placeholder="Search" value="' + esc(PM.q) + '"></div>' +
-      '<div class="card"><div class="opens">' + (shown.length ? shown.map(function (x) { return '<div class="open-i"><div style="flex:1"><b>' + esc(x.nm) + (x.off ? ' <span class="bad-t">· off</span>' : "") + "</b><span>" + esc(x.sub) + '</span></div><button class="xs" data-pmed="' + esc(x.id) + '">Edit</button></div>'; }).join("") : '<div class="empty">Nothing found.</div>') + "</div></div>" +
-      '<button class="btn" id="pmAdd">＋ ' + (PM.t === "prod" ? "Add product" : "Add offal product") + "</button>";
+      '<div class="card"><div class="opens">' + (shown.length ? shown.map(function (x) { return '<div class="open-i"><div style="flex:1"><b>' + esc(x.nm) + (x.off ? ' <span class="bad-t">· off</span>' : "") + "</b><span>" + esc(x.sub) + '</span></div><button class="xs ghost" data-pmhi="' + esc(x.id) + '">History</button><button class="xs" data-pmed="' + esc(x.id) + '">Edit</button></div>'; }).join("") : '<div class="empty">Nothing found.</div>') + "</div></div>" +
+      '<button class="btn" id="pmAdd">＋ ' + (PM.t === "prod" ? "Add product" : PM.t === "pack" ? "Add packing material" : "Add offal product") + "</button>";
     var el = !t && $("pmQ") ? $("sec") : screen("rep", "", "Products", "Reservation, Production and Offal Yield");   // a new screen when opened, the same one when redrawn
     el.innerHTML = h;
     onChip(el, "pmt", function (v) { PM.t = v; productsScreen(); });
     $("pmQ").oninput = function () { PM.q = this.value; var pos = this.selectionStart; productsScreen(); var i = $("pmQ"); i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} };
-    $("pmAdd").onclick = function () { if (PM.t === "prod") addProduct(function () { productsScreen(); }); else offalEdit(""); };
+    $("pmAdd").onclick = function () { if (PM.t === "prod") addProduct(function () { productsScreen(); }); else if (PM.t === "pack") packItemEdit(""); else offalEdit(""); };
+    onChip(el, "pmhi", function (id) { masterHist(PM.t === "prod" ? "Product" : PM.t === "offal" ? "Offal product" : /^I:/.test(id) ? "Packing material" : "Packing standard", id.replace(/^[IL]:/, "")); });
     onChip(el, "pmed", function (id) {
       if (PM.t === "offal") return offalEdit(id);
+      if (PM.t === "pack") return /^I:/.test(id) ? packItemEdit(id.slice(2)) : packLineEdit(id.slice(2));
       var it = L.ITEM["PR-OWN-" + id]; if (!it) return;
       ask("Edit product", '<div class="note">The code stays the same, so every past reservation and production keeps it. Switched off hides it in the forms only.</div>' +
         fld("Name", "nm", it.nm, 'maxlength="40"') + sel("Status", "on", [["Y", "Active"], ["N", "Switched off"]], (X.off || {})[it.c] ? "N" : "Y"), "Save")
-        .then(function (v) { if (v) masterDo("masterItem", { p: id, st: "PR", nm: v.nm === it.nm ? "" : v.nm, on: v.on === "Y" }, function () { productsScreen(); }); });
+        .then(function (v) { if (!v) return; var off0 = !!(X.off || {})[it.c];
+          masterOff(v.on === "N" && !off0, it.nm).then(function (why) { if (why === null) return; masterDo("masterItem", { p: id, st: "PR", nm: v.nm === it.nm ? "" : v.nm, on: v.on === "Y", why: why }, function () { productsScreen(); }); }); });
     });
   }
   function offalEdit(c) {
@@ -4550,7 +4558,45 @@ var XL = (function () {
       fld("Name", "nm", o.nm, 'maxlength="40" placeholder="e.g. Veal Kidney"') + fld("Animal", "an", o.an, 'maxlength="40" placeholder="e.g. Veal"') +
       fld("Standard per animal", "std", stdShow, 'inputmode="decimal" placeholder="e.g. 0.82"') + sel("Unit", "u", [["KG", "kg"], ["L", "litre"], ["ST", "pieces"]], o.u || "KG") +
       sel("Status", "on", [["Y", "Active"], ["N", "Switched off"]], o.on === false ? "N" : "Y"), "Save")
-      .then(function (v) { if (v) masterDo("masterOffal", { c: c, nm: v.nm, an: v.an, std: String(v.std).trim() === stdShow ? String(o.std) : String(v.std).replace(",", "."), unit: v.u, on: v.on === "Y" }, function () { productsScreen(); }); });
+      .then(function (v) { if (!v) return;
+        masterOff(c && v.on === "N" && o.on !== false, o.nm).then(function (why) { if (why === null) return; masterDo("masterOffal", { c: c, nm: v.nm, an: v.an, std: String(v.std).trim() === stdShow ? String(o.std) : String(v.std).replace(",", "."), unit: v.u, on: v.on === "Y", why: why }, function () { productsScreen(); }); }); });
+  }
+  // 27.0: switching a master record off archives it (nothing is deleted); it asks first and takes an optional reason
+  function masterOff(off, nm) {
+    if (!off) return Promise.resolve("");
+    return ask("Switch off " + nm + "?", '<div class="note">It is hidden in the forms from now on. Saved entries, reports and history keep it, and the admin can switch it on again.</div>' + fld("Reason (kept in the history)", "why", "", 'maxlength="300"'), "Switch off")
+      .then(function (v) { return v ? String(v.why || "").trim() : null; });
+  }
+  function masterHist(form, c) {
+    busy(true, "Loading…");
+    api("masterHistory", { form: form, c: c }).then(function (j) {
+      busy(false);
+      if (!j.ok) return alertMsg(j.error || "The history needs the server update to 27.0.");
+      if (!j.hist.length) return alertMsg("No changes recorded yet. Changes made before version 27.0 are in the Log only.");
+      sheet('<div class="h" style="margin-bottom:8px">History · ' + esc(form) + '</div><div class="opens" style="text-align:left;max-height:60vh;overflow:auto">' + j.hist.map(function (x) { return '<div class="act"><i class="g"></i><div><b>' + esc(x[2]) + ": " + esc(x[3] || "–") + " → " + esc(x[4] || "–") + "</b><span>" + esc(x[1]) + " · " + esc(x[0]) + (x[5] ? " · " + esc(x[5]) : "") + "</span></div></div>"; }).join("") + "</div>", [{ t: "OK", v: true }]);
+    }).catch(function (e) { busy(false); alertMsg(errText(e)); });
+  }
+  function packItemEdit(c) {
+    var o = c ? L.PITEM()[c] : { nm: "", cat: "", u: "pcs", spec: "", on: true };
+    ask(c ? "Edit packing material" : "Add a packing material", '<div class="note">' + (c ? "The code stays the same, so saved entries keep it. The unit cannot change once entries exist." : "It becomes its own item; it is never added to another material.") + "</div>" +
+      fld("Name", "nm", o.nm, 'maxlength="40"') + fld("Category", "cat", o.cat, 'maxlength="30"') + (c ? '<div class="note">Unit: ' + esc(o.u) + "</div>" : sel("Unit", "u", [["pcs", "pieces"], ["m", "metre"], ["kg", "kg"], ["roll", "roll"]], o.u || "pcs")) +
+      fld("Size or specification", "spec", o.spec, 'maxlength="60"') + (c ? sel("Status", "on", [["Y", "Active"], ["N", "Switched off"]], o.on ? "Y" : "N") : ""), "Save")
+      .then(function (v) { if (!v) return;
+        masterOff(c && v.on === "N" && o.on, o.nm).then(function (why) { if (why === null) return; masterDo("masterPackItem", { c: c, nm: v.nm, cat: v.cat, unit: c ? o.u : v.u, spec: v.spec, on: c ? v.on === "Y" : true, why: why }, function (j) { if (j.msg) alertMsg(j.msg); productsScreen(); }); }); });
+  }
+  function packLineEdit(c) {
+    var o = L.PACK()[c]; if (!o) return;
+    var sShow = stdFmt(o.spa), pShow = stdFmt(o.ppa);
+    var stk = L.PITEMS().filter(function (i) { return /STK/.test(i.i) || /stockinet/i.test(i.nm); }).map(function (i) { return [i.i, i.nm + " (" + i.u + ")"]; });
+    ask("Packing standard: " + o.nm, '<div class="note">A new standard applies to new entries; saved lines keep the one they were judged against. The old value stays in the history.</div>' +
+      (stk.length ? sel("Stockinet item", "si", stk, o.si) : "") + fld("Stockinet per animal", "spa", sShow, 'inputmode="decimal"') + fld("Polysheet per animal, m", "ppa", pShow, 'inputmode="decimal"') +
+      fld("Reason for a new standard", "why", "", 'maxlength="300"') + sel("Status", "on", [["Y", "Active"], ["N", "Switched off"]], o.on ? "Y" : "N"), "Save")
+      .then(function (v) { if (!v) return;
+        var b = { c: c, on: v.on === "Y", why: v.why || "" };
+        if (String(v.spa).trim() !== sShow) b.spa = String(v.spa).replace(",", ".");
+        if (String(v.ppa).trim() !== pShow) b.ppa = String(v.ppa).replace(",", ".");
+        if (v.si && v.si !== o.si) { b.si = v.si; if (b.spa === undefined) b.spa = String(o.spa); }
+        masterOff(v.on === "N" && o.on, o.nm).then(function (why) { if (why === null) return; if (why) b.why = (b.why ? b.why + "; " : "") + why; masterDo("masterPackLine", b, function (j) { if (j.msg) alertMsg(j.msg); productsScreen(); }); }); });
   }
   // ================================================================ Dr. Robel's daily management note
   var MN = { d: "", note: null, notes: {} };
@@ -6473,7 +6519,7 @@ var XL = (function () {
   function moreTab() {
     var row = function (v, icon, t, sub, badge) { return '<button class="task" data-more="' + v + '"><span class="ti">' + icon + '</span><span class="tb"><b>' + esc(t) + "</b><span>" + esc(sub) + "</span></span>" + (badge ? '<span class="pill red">' + badge + "</span>" : "") + '<span class="go">›</span></button>'; };
     var h = '<div class="sect">Work</div><div class="card list">' + row("team", "💬", "Team", "Voice notes, photos and videos", X.unread || "") + row("stock", "📦", "Carcass stock", "Inventory in the chiller") +
-      (!X.su && (canAdd(["order", "prod"]) || canAdd(["offal"])) ? row("prods", "🏷️", "Products", "Reservation, Production and Offal Yield") : "") +
+      (!X.su && (canAdd(["order", "prod"]) || canAdd(["offal"]) || canAdd(["pack"])) ? row("prods", "🏷️", "Products", "Reservation, Production, Offal Yield and Packing") : "") +
       (canMn() ? row("mnote", "🗒️", "Daily management note", "Dispatch summary and challenges") : "") + (canMd() ? row("mdd", "📊", "MD daily briefing", "Managing Director") + row("mdw", "📊", "MD weekly briefing", "Managing Director") + row("mdm", "📊", "MD monthly briefing", "Managing Director") + row("mdp", "🏷️", "Price list", "Prices the MD briefing uses") + (srvCan() ? row("srvf", "📈", "Service forecast", "Planned service heads, fees and by-products") : "") : "") + (canBrief() ? row("briefd", "📝", "Daily briefing", "Private: Tadele & Dr. Henok") + row("briefw", "🗓️", "Weekly briefing", "Private: Tadele & Dr. Henok") : "") +
       (X.su && X.mm ? row("mm", "🧰", "Material management", "Stock, movements, requests and prices") : "") + (X.su ? row("admin", "⚙️", "Admin", "Cut-off, reopen, users, data quality") : "") + (!X.su && canAdd(["lv", "am", "order", "prod", "stock"]) ? row("cus", "👥", "Service customers", "View and request changes") : "") + "</div>" +
       '<div class="sect">This phone</div><div class="card list">' + row("theme", "🎨", "Theme", ({ clean: "Clean", earth: "LUNA Earth", classic: "Classic" })[THEME.look] + " · " + ({ light: "light", dark: "dark", auto: "follows the phone" })[THEME.mode]) +
