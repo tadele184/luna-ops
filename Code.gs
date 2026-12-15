@@ -1615,7 +1615,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "26.0";
+var VERSION = "27.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2439,7 +2439,7 @@ function stockDays_(map) {
 }
 // ---------------------------------------------------------------- settings: cut-off and reopened dates
 function settings_() {
-  var v = sheet_("Settings").getDataRange().getValues(), o = {};
+  var v = setRows_(), o = {};
   for (var i = 1; i < v.length; i++) if (v[i][0]) o[String(v[i][0])] = v[i][1] instanceof Date ? iso_(v[i][1]) : String(v[i][1] == null ? "" : v[i][1]);
   var opens = [];
   try { opens = JSON.parse(o.opens || "[]"); } catch (e) { opens = []; }
@@ -2447,6 +2447,7 @@ function settings_() {
 }
 function setSetting_(key, value) {
   var sh = sheet_("Settings"), v = sh.getDataRange().getValues();
+  SETV_ = null;
   for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) { sh.getRange(i + 1, 2).setValue(value); return; }
   sh.appendRow([key, value]);
 }
@@ -3554,8 +3555,12 @@ function trainDone_(q, user) {
     return { ok: true, trained: mine };
   } finally { lock.releaseLock(); }
 }
+// 27.0: the Settings sheet is read once per request (it was read up to 10 times for one ctx). setSetting_ is the only
+// writer and clears the copy, so a value written in this request is read back fresh.
+var SETV_ = null;
+function setRows_() { if (!SETV_) SETV_ = sheet_("Settings").getDataRange().getValues(); return SETV_; }
 function settingsRaw_(key) {
-  var v = sheet_("Settings").getDataRange().getValues();
+  var v = setRows_();
   for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) return String(v[i][1] || "");
   return "";
 }

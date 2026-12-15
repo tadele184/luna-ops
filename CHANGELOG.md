@@ -1,5 +1,15 @@
 # Changelog
 
+## 27.0: material management, the Managing Director briefing reworked, service forecast, master data history (15 Dec 2026)
+- Material management (new Materials tab): items with categories, units, minimum, reorder and budget or standard levels; receipts with inspection, lot and expiry; issues, returns, write-offs, stock counts and opening balances; purchase requests from asked to received; supplier price lists with effective dates and the earlier prices kept. Every movement records who, department, date and time, item, quantity, unit, type, reference and approval. Nothing is deleted: items and prices are archived, movements are rejected or reversed with a reason. Reports and an Excel workbook reconcile opening to closing stock, with values only where a real price is saved.
+- Ashenafi is added as MM Administration Head, with material management only.
+- The daily management briefing has a Material management section (quantities only for managers without financials). The material report email stays off until an authorised user sets recipients and a schedule.
+- Managing Director briefing: planned, slaughtered, variance and attainment per species, own and service apart; carcass production and dispatch by species and production type; a stock reconciliation from the chiller ledger; service slaughter economics, forecast against actual. Yield and ante mortem rejection are no longer in the Managing Director's copy (the other copies keep them).
+- Service forecast (admin and the Managing Director): period, currency, planned heads, fee and charging basis per species, by-product rules. Nothing is assumed; missing inputs are listed. Every save is in the Audit with the reason. Excel gets Service forecast and Assumptions sheets with live formulas.
+- Master data: packing materials and the packing standard per animal can be added, changed and switched off in the app. Products, species, offal products and packing keep a history with the old and new value; switching off asks first.
+- A subtle watermark of the LUNA mark behind the app.
+- Speed: the Settings sheet is read once per request instead of up to 10 times (20 to 14 sheet reads for the app start, measured in the test server).
+
 ## 26.0: remarks, liver performance, the daily management briefing, notifications, corrective actions (14 Dec 2026)
 - Every data form has an optional Remarks box. Who wrote it and when are saved; an edit keeps the old text in History and the Audit sheet.
 - Production has an optional Production Manager Remarks box, shown first to management on Today, in the briefing and in Excel.
