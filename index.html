@@ -729,10 +729,11 @@
   body.clean .wrap { overflow-x: clip; }
   body.clean .three { flex-wrap: wrap; gap: 6px; } body.clean .three > * { min-width: min(6.5em, 100%); } body.clean .three > * + * { margin-left: 0; }
 /* 27.0: a subtle watermark of the real LUNA mark: wm-light.png and wm-dark.png are icon-512.png in grey at about 7%
-   opacity, nothing redrawn. It is a background layer of the page, so it never covers text or takes a tap. */
-body { background-image: url("wm-light.png") !important; background-repeat: no-repeat !important; background-position: right -40px bottom -40px !important;
+   opacity, nothing redrawn. It is a background layer of the page and of the body, both fixed to the screen, so the two line up; it never
+   covers text or takes a tap. */
+html, body { background-image: url("wm-light.png") !important; background-repeat: no-repeat !important; background-position: right -40px bottom -40px !important;
   background-size: min(58vmin, 460px) !important; background-attachment: fixed !important; }
-body.dark { background-image: url("wm-dark.png") !important; }
+html.dark, body.dark { background-image: url("wm-dark.png") !important; }
 </style>
 </head>
 <body>
