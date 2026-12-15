@@ -1,5 +1,9 @@
 # Changelog
 
+## 27.0.1: the Managing Director briefing in the app matches the emailed one (15 Dec 2026)
+
+- In the app, the Managing Director's briefing shows variance and attainment against plan, drops the rejected columns and the yield panel, and adds carcass production and dispatch by species and type. The private briefing is unchanged.
+
 ## 27.0: material management, the Managing Director briefing reworked, service forecast, master data history (15 Dec 2026)
 - Material management (new Materials tab): items with categories, units, minimum, reorder and budget or standard levels; receipts with inspection, lot and expiry; issues, returns, write-offs, stock counts and opening balances; purchase requests from asked to received; supplier price lists with effective dates and the earlier prices kept. Every movement records who, department, date and time, item, quantity, unit, type, reference and approval. Nothing is deleted: items and prices are archived, movements are rejected or reversed with a reason. Reports and an Excel workbook reconcile opening to closing stock, with values only where a real price is saved.
 - Ashenafi is added as MM Administration Head, with material management only.

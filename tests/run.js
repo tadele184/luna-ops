@@ -487,6 +487,8 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.8: damaged offal named on its own", b.find.some(f => /Offal damaged or condemned/.test(f.t) && /40%/.test(f.t)), b.find.map(f => f.t));
   ok("md 22.8: no combined head count in the findings", !b.find.some(f => /\b146\b/.test(f.t)) && !b.find.some(f => /of all animals/.test(f.t)));
   const all = (html + gs);
+  { const ms = (html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0];
+    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /Carcass production and dispatch/.test(ms) && /reject\|yield\|offal/.test(ms)); }
   ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
   ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
 }
