@@ -1,5 +1,9 @@
 # Changelog
 
+## 32.0
+- Managing Director briefing email: opens on a navy headline panel, then one card per species (heads slaughtered with the change, plan attainment as a coloured bar, meat produced, dispatched, stock and stock cover), the value of output and contribution as two cards, and "What this means" before the detail. Every earlier section and figure stays.
+- The in-app briefing opens on the same navy headline panel.
+
 ## 31.0
 - Finance and Modjo local sales are now separate departments: separate tabs, reports, Excel files, email sections and access.
 - Cost entry works like the Finance Cost Register: pick a cost item, type the amount, and the element, behaviour and group fill in.

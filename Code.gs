@@ -1774,7 +1774,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "31.0";
+var VERSION = "32.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4137,7 +4137,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var pt = function (x) { return x === null || x === undefined ? "-" : Math.round(x * 100) + "%"; };
   var navy = "#1B2A4A", grey = "#6e8592", line = "#e3e7eb", col = { SHG: "#3DAA35", CAT: "#C8102E" }, vsS = w === "day" ? "avg day" : vs;
   var chg = function (c) { return c === null || c === undefined ? "" : '<span style="color:' + (c >= 0 ? "#276C32" : "#A4431F") + '">' + (c >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(c * 100)) + "%</span>"; };
-  var bar = function (t, sub) { return '<div style="background:' + navy + ';color:#fff;padding:7px 10px;margin:18px 0 0;font:700 12px Arial;letter-spacing:1px;text-transform:uppercase">' + t + (sub ? '<span style="float:right;font:11px Arial;letter-spacing:0;text-transform:none;opacity:.8">' + sub + "</span>" : "") + "</div>"; };
+  var bar = function (t, sub) { return '<div style="background:' + navy + ';color:#fff;padding:8px 12px;border-radius:8px;margin:22px 0 6px;font:700 12px Arial;letter-spacing:1px;text-transform:uppercase">' + t + (sub ? '<span style="float:right;font:11px Arial;letter-spacing:0;text-transform:none;opacity:.8">' + sub + "</span>" : "") + "</div>"; };
   var th = function (cells) { return "<tr>" + cells.map(function (c, i) { return '<th style="font:700 11px Arial;color:' + grey + ";background:#f1f3f5;padding:6px 8px;text-align:" + (i ? "right" : "left") + '">' + c + "</th>"; }).join("") + "</tr>"; };
   var td = function (cells, b) { return "<tr>" + cells.map(function (c, i) { return '<td style="font:' + (b && i ? "700 " : "") + "13px Arial;padding:6px 8px;border-bottom:1px solid " + line + ";text-align:" + (i ? "right" : "left") + '">' + c + "</td>"; }).join("") + "</tr>"; };
   var tbl = function (rows) { return '<table style="width:100%;border-collapse:collapse">' + rows + "</table>"; };
@@ -4217,22 +4217,47 @@ function mdMail_(w, d, own, ops, noFin) {
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
     period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
-  var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730">' +
-    '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
-    '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + '<br>' + e(period.toUpperCase()) + "</td></tr></table>" +
-    '<h2 style="margin:10px 0 2px;color:' + navy + '">' + nm + ' briefing</h2><div style="font:13px Arial;color:' + grey + '">Slaughter against plan, service customers, stock and value</div>' +
-    '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(headT) + "</p>" +
+  // 32.0: the briefing opens like a report cover: a navy headline panel, one card per species with the plan
+  // attainment as a bar, the money in two cards, then "What this means". Every section below stays as it was.
+  var pill = function (c, inv) { if (c === null || c === undefined) return ""; var up = c >= 0, good = inv ? !up : up;
+    return '<span style="display:inline-block;font:700 11px Arial;padding:2px 7px;border-radius:9px;background:' + (good ? "#E7F4E8" : "#FBE9E4") + ";color:" + (good ? "#276C32" : "#A4431F") + '">' + (up ? "▲ " : "▼ ") + Math.abs(Math.round(c * 100)) + "%</span>"; };
+  var spCard = function (x) {
+    var pa = x.plan ? x.pa : null, pw = pa === null ? 0 : Math.max(2, Math.min(100, Math.round(pa * 100)));
+    var st = function (l, v, u, c) { return '<td style="width:50%;padding:8px 0 0;vertical-align:top"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">' + l + '</div><div style="font:700 16px Arial;color:' + navy + '">' + n(v) + (v === null || v === undefined ? "" : ' <span style="font:11px Arial;color:' + grey + '">' + u + "</span>") + "</div>" + (c !== null && c !== undefined ? '<div style="margin-top:2px">' + pill(c) + "</div>" : "") + "</td>"; };
+    return '<td style="width:50%;vertical-align:top;padding:0 6px"><div style="border:1px solid ' + line + ";border-top:4px solid " + col[x.g] + ';border-radius:12px;padding:12px 14px;background:#fff">' +
+      '<div style="font:700 13px Arial;color:' + navy + '">' + dot(x.g) + x.l + "</div>" +
+      '<div style="font:700 30px Arial;color:' + navy + ';margin:6px 0 0;letter-spacing:-.5px">' + n(x.heads) + ' <span style="font:12px Arial;color:' + grey + ';letter-spacing:0">head slaughtered</span></div>' +
+      '<div style="margin:2px 0 8px">' + pill(x.hc) + (x.hc !== null && x.hc !== undefined ? ' <span style="font:11px Arial;color:' + grey + '">vs ' + e(vsS) + "</span>" : "") + "</div>" +
+      (pa === null ? '<div style="font:11px Arial;color:' + grey + '">No plan saved for this period</div>' :
+        '<div style="height:8px;border-radius:4px;background:#EEF1F4;overflow:hidden"><div style="height:8px;border-radius:4px;width:' + pw + "%;background:" + (pa >= 0.95 ? "#3DAA35" : pa >= 0.8 ? "#F39200" : "#E6332A") + '"></div></div>' +
+        '<div style="font:11px Arial;color:' + grey + ';margin-top:4px"><b style="color:' + (pa >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(pa) + "</b> of the plan of " + n(x.plan) + "</div>") +
+      '<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr>' + st("Meat produced", x.ak, "kg", x.akc) + st("Dispatched", x.dk, "kg", x.dkc) + "</tr><tr>" +
+      st("Stock at the end", x.st, "kg", null) + '<td style="width:50%;padding:8px 0 0;vertical-align:top"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">Stock cover</div><div style="font:700 16px Arial;color:' + navy + '">' + (x.st && x.cover !== null && x.cover !== undefined ? n(x.cover, 1) + ' <span style="font:11px Arial;color:' + grey + '">days of dispatch</span>' : "-") + "</div></td></tr></table></div></td>";
+  };
+  var money = noFin ? "" : '<table style="width:100%;border-spacing:0;margin:12px 0 0"><tr>' + [
+      ["Value of output", fc.tot, fbT ? (fc.tot - fbT) / fbT : null, "#0076A8", "at the saved prices"],
+      [fc.liveMiss ? "Contribution before own livestock" : "Estimated contribution", fc.margin, null, fc.margin >= 0 ? "#3DAA35" : "#E6332A", "after processing and fixed cost" + (fc.liveMiss ? "" : " and own livestock")]
+    ].map(function (k) { return '<td style="width:50%;vertical-align:top;padding:0 6px"><div style="border:1px solid ' + line + ";border-left:4px solid " + k[3] + ';border-radius:12px;padding:12px 14px;background:#fff"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">' + k[0] + '</div><div style="font:700 24px Arial;color:' + navy + ';margin-top:4px;letter-spacing:-.3px">' + n(k[1]) + ' <span style="font:12px Arial;color:' + grey + '">ETB</span></div><div style="font:11px Arial;color:' + grey + ';margin-top:3px">' + (k[2] !== null ? pill(k[2]) + " vs " + e(vsS) + " · " : "") + k[4] + "</div></div></td>"; }).join("") + "</tr></table>";
+  var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
+    '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + " · against " + e(vs) + "</div>" +
+    '<div style="font:700 28px/1.15 Arial;color:#fff;margin:8px 0 0;letter-spacing:-.5px">' + nm + " briefing</div>" +
+    '<div style="font:15px/1.5 Arial;color:#DCE5EF;margin:10px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(headT) + "</div></div>";
+  var html = '<div style="background:#F5F5F7;padding:16px 8px"><div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730;background:#fff;border-radius:18px;overflow:hidden;padding:0 0 16px">' +
+    '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div><div style="padding:0 18px">' +
+    '<table style="width:100%;margin:14px 0 0"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1.5px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + "</td></tr></table>" +
+    hero +
+    '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money +
+    '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
     bar("Slaughter: planned against actual", e(period)) + h1 +
     ((cur.srv || cs.length) ? bar("Service slaughter", "heads per species and customer") + h2 : "") +
-    bar("Output, dispatch and stock by species", "against " + e(vs)) + spT + bars +
+    bar("Meat produced, period by period", "against " + e(vs)) + bars +
     bar("Carcass production and dispatch", "by species and production type") + hCar +
     bar("Stock reconciliation", "chiller ledger, kg") + hStk +
     (md ? "" : bar("Yield and performance", "") + h3) +
     bar("Service slaughter economics", "forecast against actual") + hSrv +
     bar("Financials", "at the saved prices, ETB") + h4 +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
-    bar("Key findings", "") + findT +
-    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div>";
+    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px"><span style="letter-spacing:1.5px">LUNA EXPORT SLAUGHTERHOUSE PLC</span> · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div></div></div>";
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
 }
 function mdSend_(w, d, to, own, ops, noFin) { var m = mdMail_(w, d, own, ops, noFin); return sendMail_(to, m.subject, m.html); }

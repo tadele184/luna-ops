@@ -794,7 +794,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     const env = makeEnv(CODE, sA); let md, mw, ow;
     try { md = env.mdMail_("day", D, false, false); mw = env.mdMail_("week", D, false, false); ow = env.mdMail_("day", D, true, true); } catch (err) { md = { html: "ERR " + err.stack }; }
     const M = (md || {}).html || "", W = (mw || {}).html || "", O = (ow || {}).html || "";
-    if (process.env.DUMP) require("fs").writeFileSync("/tmp/md.html", M);
+    if (process.env.DUMP) { require("fs").writeFileSync("/tmp/md.html", M); require("fs").writeFileSync("/tmp/mdw.html", W); }
     ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
     ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
     ok("27 MD briefing: planned, actual, variance and attainment", /Planned/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
@@ -802,6 +802,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ok("27 MD briefing: no fee or currency is assumed", /currency/i.test(M) && /not set/i.test(M));
     ok("27 own briefing: the operations copy still shows yield", /Yield/.test(O));
     ok("27 MD briefing: no em dash", !/\u2014/.test(M + W));
+    ok("32 MD briefing: opens with the headline panel, a card per species and What this means", M.indexOf("MANAGING DIRECTOR BRIEFING") > 0 && M.indexOf("#1B2A4A;border-radius:16px") > 0 && (M.match(/head slaughtered/g) || []).length === 2 && M.indexOf("What this means") > 0 && M.indexOf("What this means") < M.indexOf("Slaughter: planned against actual"));
+    ok("32 MD briefing: the money cards, and every earlier section still there", /Value of output/.test(M) && /contribution/i.test(M) && ["Slaughter: planned against actual", "Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Financials"].every(t => M.indexOf(t) > 0));
+    ok("32 MD briefing: findings are not listed twice", (M.match(/Key findings/g) || []).length === 0);
   }
   // 27.0: the service forecast model
   {
