@@ -1,5 +1,12 @@
 # Changelog
 
+## 28.1: a dashboard layout in the style of meat industry ERP systems (18 Dec 2026)
+
+- Look only, nothing that works changes. The Today page opens on a light page header with the greeting, the name and a live date line.
+- Figures sit in tiles with a tinted square in the logo colours; status pills have a dot; section heads are small blue capitals.
+- My tasks show as action tiles, two or three a row on tablets and computers, and the two slaughter day cards sit side by side.
+- On a computer screen the bottom bar becomes a left sidebar with the LUNA logo.
+
 ## 28.0: the LUNA look and a new material report (18 Dec 2026)
 
 - The app has a new default look, LUNA: white cards with soft shadows, rounded buttons and chips, calmer tables with a light grey header, and the logo's red, amber, green and blue stripe, in the company's navy and blue. Dark mode follows the same palette. The earlier looks stay in the theme menu.

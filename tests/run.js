@@ -169,12 +169,13 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   ok("UI: the bottom bar has at most 5 items", (nav.match(/"(today|forms|reports|train|more)"/g) || []).length <= 5, nav);
   ok("UI: every old tab is still reachable (Team, Stock, Admin under More)", /IN_MORE = \{ team: 1, stock: 1, admin: 1 \}/.test(app) && /function moreTab/.test(app));
   ok("UI 28.0: LUNA is the default look, a phone on the old default moves to it once", /THEME = store\("theme"\) \|\| \{ look: "luna"/.test(app) && /THEME\.look === "clean" && !store\("theme28"\)/.test(app));
+  ok("UI 28.1: ERP dashboard layout is look only: sidebar on wide screens, figure tiles, dotted status pills, task tiles", /@media \(min-width: 1024px\) \{\s*body\.luna\.tabs:not\(\.fs\)/.test(html) && /body\.luna \.tabbar::before \{ content: ""; display: block; height: 44px; margin: 6px 10px 26px; background: url\("logo\.png"\)/.test(html) && /body\.luna \.kline > div::before/.test(html) && /body\.luna \.pill\.green::before/.test(html) && /body\.luna \.card:has\(> \.task\)/.test(html));
   ok("UI 28.0: the LUNA look builds on the Clean rules and is in the theme menu", /classList\.toggle\("clean", THEME\.look === "clean" \|\| THEME\.look === "luna"\)/.test(app) && /"luna\|light"/.test(app) && /body\.luna \{ --surface/.test(html));
   {
     const hx = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), lum = c => { const l = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
     const cr = (f, b, a) => { let F = hx(f); const B = hx(b); if (a !== undefined) F = F.map((v, i) => v * a + B[i] * (1 - a)); const x = lum(F), y = lum(B); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const pairs = [["0B1F3A", "FFFFFF"], ["0B1F3A", "F5F7FA"], ["0B1F3A", "F5F7FA", 0.72], ["FFFFFF", "0076A8"], ["0076A8", "FFFFFF"], ["C62A21", "FFFFFF"], ["21803A", "FFFFFF"], ["9A5B00", "FFFFFF"], ["0076A8", "EEF6FA"],
-      ["EAF0F7", "111C2C"], ["EAF0F7", "0A1220", 0.72], ["0A1220", "5DB7DE"], ["FF8A80", "111C2C"], ["74CF83", "111C2C"], ["F5B54A", "111C2C"]];
+      ["EAF0F7", "111C2C"], ["EAF0F7", "0A1220", 0.72], ["0A1220", "5DB7DE"], ["FF8A80", "111C2C"], ["74CF83", "111C2C"], ["F5B54A", "111C2C"], ["0076A8", "F5F7FA"], ["5DB7DE", "0A1220"], ["52627A", "FFFFFF"]];
     const low = pairs.filter(p => cr(p[0], p[1], p[2]) < 4.5);
     ok("UI 28.0: every LUNA text colour passes 4.5:1 on its background (light and dark)", !low.length, low.map(p => p.join("/") + " " + cr(p[0], p[1], p[2]).toFixed(2)));
   }
