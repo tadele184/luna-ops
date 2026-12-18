@@ -1,5 +1,12 @@
 # Changelog
 
+## 28.0: the LUNA look and a new material report (18 Dec 2026)
+
+- The app has a new default look, LUNA: white cards with soft shadows, rounded buttons and chips, calmer tables with a light grey header, and the logo's red, amber, green and blue stripe, in the company's navy and blue. Dark mode follows the same palette. The earlier looks stay in the theme menu.
+- Material management Overview and Reports have a report header with the logo, key-figure cards with coloured accents, and navy section bars. Reports adds usage against standards with the cost of the target and of the use.
+- The material report email follows the LUNA report layout and adds usage against standards, month to date.
+- The material Excel has a navy header and the logo colour stripe.
+
 ## 27.0.1: the Managing Director briefing in the app matches the emailed one (15 Dec 2026)
 
 - In the app, the Managing Director's briefing shows variance and attainment against plan, drops the rejected columns and the yield panel, and adds carcass production and dispatch by species and type. The private briefing is unchanged.

@@ -168,7 +168,16 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   ok("UI: Training is a permanent tab of the bottom bar", /\["train", "more"\]/.test(nav) && !/X\.\w+ \? \["train"/.test(nav), nav);
   ok("UI: the bottom bar has at most 5 items", (nav.match(/"(today|forms|reports|train|more)"/g) || []).length <= 5, nav);
   ok("UI: every old tab is still reachable (Team, Stock, Admin under More)", /IN_MORE = \{ team: 1, stock: 1, admin: 1 \}/.test(app) && /function moreTab/.test(app));
-  ok("UI: Clean is the default look", /THEME = store\("theme"\) \|\| \{ look: "clean"/.test(app));
+  ok("UI 28.0: LUNA is the default look, a phone on the old default moves to it once", /THEME = store\("theme"\) \|\| \{ look: "luna"/.test(app) && /THEME\.look === "clean" && !store\("theme28"\)/.test(app));
+  ok("UI 28.0: the LUNA look builds on the Clean rules and is in the theme menu", /classList\.toggle\("clean", THEME\.look === "clean" \|\| THEME\.look === "luna"\)/.test(app) && /"luna\|light"/.test(app) && /body\.luna \{ --surface/.test(html));
+  {
+    const hx = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), lum = c => { const l = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const cr = (f, b, a) => { let F = hx(f); const B = hx(b); if (a !== undefined) F = F.map((v, i) => v * a + B[i] * (1 - a)); const x = lum(F), y = lum(B); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const pairs = [["0B1F3A", "FFFFFF"], ["0B1F3A", "F5F7FA"], ["0B1F3A", "F5F7FA", 0.72], ["FFFFFF", "0076A8"], ["0076A8", "FFFFFF"], ["C62A21", "FFFFFF"], ["21803A", "FFFFFF"], ["9A5B00", "FFFFFF"], ["0076A8", "EEF6FA"],
+      ["EAF0F7", "111C2C"], ["EAF0F7", "0A1220", 0.72], ["0A1220", "5DB7DE"], ["FF8A80", "111C2C"], ["74CF83", "111C2C"], ["F5B54A", "111C2C"]];
+    const low = pairs.filter(p => cr(p[0], p[1], p[2]) < 4.5);
+    ok("UI 28.0: every LUNA text colour passes 4.5:1 on its background (light and dark)", !low.length, low.map(p => p.join("/") + " " + cr(p[0], p[1], p[2]).toFixed(2)));
+  }
   const css = (html.match(/body\.clean \{[^}]*\}/) || [""])[0], cssD = (html.match(/body\.clean\.dark \{[^}]*\}/) || [""])[0], tk = T.UI_TOKENS;
   [["--surface", tk.light.surface, css], ["--card", tk.light.card, css], ["--ink", tk.light.text, css], ["--eb", tk.light.primary, css], ["--navy", tk.light.slate, css], ["--tan", tk.light.secondary, css], ["--red", tk.light.alert, css],
    ["--surface", tk.dark.surface, cssD], ["--card", tk.dark.card, cssD], ["--ink", tk.dark.text, cssD], ["--eb", tk.dark.primary, cssD], ["--tan", tk.dark.secondary, cssD], ["--red", tk.dark.alert, cssD]]

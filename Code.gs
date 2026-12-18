@@ -1645,7 +1645,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "27.2";
+var VERSION = "28.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -3181,18 +3181,26 @@ function mmReport_(d) {
   var act = items.filter(function (i) { return i.on; }), below = day.rows.filter(function (o) { return o.below; });
   var todays = moves.filter(function (m) { return m.d === d; });
   var openReq = reqs.filter(function (r) { return ["pending", "approved", "ordered"].indexOf(r.st) >= 0; });
-  return { d: d, items: act.length, below: below, pend: day.pend, today: todays, mon: mon, day: day, openReq: openReq, cur: c.cur, tot: L.mmTotals(mon) };
+  // 28.0: usage against the standards, month to date (packing, hygiene & sanitation)
+  var std = [], stds = mmStds_().filter(function (x) { return x.on; });
+  if (stds.length) { try { var Hd = L.mmDrivers(mmHeads_(), m1, d, mmVeh_()); std = L.mmBook(items, moves, prices, m1, d, Hd, stds).rows.filter(function (o) { return o.target !== null && /standard/.test(o.tsrc || ""); });
+    std.forEach(function (o) { o.pr = L.mmPrice(prices, o.c, d); }); } catch (e) { std = []; } }
+  return { d: d, items: act.length, below: below, pend: day.pend, today: todays, mon: mon, day: day, openReq: openReq, cur: c.cur, tot: L.mmTotals(mon), std: std };
 }
 function mmHtml_(R, H) {
   var e = H.e, n = function (x) { return x === null || x === undefined ? "-" : (+x).toLocaleString("en-US", { maximumFractionDigits: 2 }); }, td = H.td, th = H.th, tbl = H.tbl, grey = H.grey;
   var p1 = function (t) { return '<p style="font:13px/1.45 Arial;color:' + grey + ';margin:6px 0">' + t + "</p>"; };
-  var sub = function (t) { return '<div style="font:700 12px Arial;color:' + H.navy + ';margin:12px 0 4px">' + t + "</div>"; };
+  var sub = H.msub || function (t) { return '<div style="font:700 12px Arial;color:' + H.navy + ';margin:12px 0 4px">' + t + "</div>"; };
+  var stdT = (R.std || []).length ? sub("Usage against standards, month to date") + tbl(th(["Item", "Target", "Used", "Variance"].concat(H.noMoney ? [] : ["Cost of use"])) + R.std.map(function (o) {
+    var pc = o.target ? o.varQ / o.target : null, col = pc === null ? grey : pc > 0.1 ? "#C62A21" : pc > 0 ? "#9A5B00" : "#21803A";
+    return td(["<b>" + e(o.nm) + "</b>", n(o.target) + " " + e(o.u), n(o.net) + " " + e(o.u), '<b style="color:' + col + '">' + (o.varQ > 0 ? "+" : "") + n(o.varQ) + (pc === null ? "" : " (" + (pc > 0 ? "+" : "") + Math.round(pc * 100) + "%)") + "</b>"].concat(H.noMoney ? [] : [o.pr ? n(Math.round((o.net || 0) * o.pr.p)) + " " + e(o.pr.cu) : "no price"]));
+  }).join("")) : "";
   var dept = {}; Object.keys(R.mon.dept).forEach(function (dp) { var x = R.mon.dept[dp]; Object.keys(x).forEach(function (cd) { var it = R.mon.rows.filter(function (o) { return o.c === cd; })[0]; (dept[dp] = dept[dp] || []).push([it ? it.nm : cd, x[cd].q, it ? it.u : "", x[cd].miss ? null : x[cd].v]); }); });
   return (R.items ? "" : p1("No material items are set up yet. The MM head adds them in the app under Materials.")) +
     sub("Below minimum") + (R.below.length ? tbl(th(["Item", "In stock", "Minimum"]) + R.below.map(function (o) { return td([e(o.nm), n(o.close) + " " + e(o.u), n(o.min)]); }).join("")) : p1("No item is below its minimum.")) +
     sub("Waiting for approval") + (R.pend.length ? tbl(th(["Movement", "Item", "Quantity", "By"]) + R.pend.slice(0, 15).map(function (m) { return td([e(L.MM_TYPE[m.ty].nm) + " " + e(m.d), e(m.nm), n(m.q) + " " + e(m.u), e(m.by)]); }).join("")) : p1("Nothing waiting.")) +
     sub("Movements on this day") + (R.today.length ? tbl(th(["Type", "Item", "Quantity", "Department or supplier"]) + R.today.slice(0, 30).map(function (m) { return td([e(L.MM_TYPE[m.ty].nm) + (m.st !== "approved" ? " (" + e(m.st) + ")" : ""), e(m.nm), n(m.q) + " " + e(m.u), e(m.dp || m.su || "")]); }).join("")) : p1("No movements recorded on this day.")) +
-    sub("Consumption by department, month to date") + (Object.keys(dept).length ? tbl(th(["Department and item", "Issued less returned"].concat(H.noMoney ? [] : ["Value" + (R.cur ? ", " + e(R.cur) : "")])) + Object.keys(dept).sort().map(function (dp) { return dept[dp].map(function (x, i) { return td([(i ? "" : "<b>" + e(dp) + "</b><br>") + "&nbsp;&nbsp;" + e(x[0]), n(x[1]) + " " + e(x[2])].concat(H.noMoney ? [] : [x[3] === null ? "no price" : n(x[3])])); }).join(""); }).join("")) : p1("No issues this month.")) +
+    stdT + sub("Consumption by department, month to date") + (Object.keys(dept).length ? tbl(th(["Department and item", "Issued less returned"].concat(H.noMoney ? [] : ["Value" + (R.cur ? ", " + e(R.cur) : "")])) + Object.keys(dept).sort().map(function (dp) { return dept[dp].map(function (x, i) { return td([(i ? "" : "<b>" + e(dp) + "</b><br>") + "&nbsp;&nbsp;" + e(x[0]), n(x[1]) + " " + e(x[2])].concat(H.noMoney ? [] : [x[3] === null ? "no price" : n(x[3])])); }).join(""); }).join("")) : p1("No issues this month.")) +
     (R.day.expiring.length ? sub("Lots close to expiry (30 days)") + tbl(th(["Item and lot", "Left", "Expiry"]) + R.day.expiring.slice(0, 15).map(function (l) { return td([e(l.nm) + " · " + e(l.lt), n(l.q) + " " + e(l.u), e(l.ex)]); }).join("")) : "") +
     sub("Open purchase requests") + (R.openReq.length ? tbl(th(["Item", "Quantity", "Status", "Needed by"]) + R.openReq.slice(0, 15).map(function (r) { return td([e(r.nm), n(r.q) + " " + e(r.u), e(r.st), e(r.nb || "-")]); }).join("")) : p1("No open requests."));
 }
@@ -3201,13 +3209,21 @@ function mmSendReport_(d, why) {
   var res;
   try {
     var R = mmReport_(d), e = function (x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
-    var H = { e: e, navy: "#1B2A4A", grey: "#6e8592", td: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<td style="font:13px Arial;padding:6px 8px;border-bottom:1px solid #e3e7eb;text-align:' + (i ? "right" : "left") + '">' + x + "</td>"; }).join("") + "</tr>"; },
-      th: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<th style="font:700 11px Arial;color:#6e8592;background:#f1f3f5;padding:6px 8px;text-align:' + (i ? "right" : "left") + '">' + x + "</th>"; }).join("") + "</tr>"; },
-      tbl: function (r) { return '<table style="width:100%;border-collapse:collapse">' + r + "</table>"; } };
-    var html = '<div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730"><div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div>' +
-      '<table style="width:100%;margin:12px 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1px;color:#6e8592">MATERIAL REPORT<br>' + e(L.dLong(d).toUpperCase()) + "</td></tr></table>" +
-      '<h2 style="margin:10px 0 2px;color:#1B2A4A">Material management</h2><div style="font:13px Arial;color:#6e8592">' + R.below.length + " below minimum, " + R.pend.length + " waiting for approval, " + R.openReq.length + " open request(s)</div>" + mmHtml_(R, H) +
-      '<p style="font:11px Arial;color:#6e8592;border-top:1px solid #e3e7eb;padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · Approved movements only. Values use the receipt price or the price list in force on the day; items without a price show "no price".</p></div>';
+    var H = { e: e, navy: "#0B1F3A", grey: "#52627A", td: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<td style="font:13px Arial;color:#0B1F3A;padding:9px 10px;border-bottom:1px solid #E3E8EF;text-align:' + (i ? "right" : "left") + '">' + x + "</td>"; }).join("") + "</tr>"; },
+      th: function (cells) { return "<tr>" + cells.map(function (x, i) { return '<th style="font:700 10.5px Arial;letter-spacing:.5px;text-transform:uppercase;color:#52627A;background:#EEF2F7;padding:8px 10px;text-align:' + (i ? "right" : "left") + '">' + x + "</th>"; }).join("") + "</tr>"; },
+      tbl: function (r) { return '<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #E3E8EF;border-top:0">' + r + "</table>"; },
+      msub: function (t) { return '<div style="background:#0B1F3A;color:#fff;font:700 13px Arial;padding:10px 12px;border-radius:10px 10px 0 0;margin:20px 0 0">' + t + "</div>"; } };
+    var kpi = function (lab, v, sub2, col) { return '<td style="width:25%;padding:4px"><div style="background:#fff;border:1px solid #E3E8EF;border-left:5px solid ' + col + ';border-radius:12px;padding:10px 12px"><div style="font:700 10px Arial;letter-spacing:.6px;color:#52627A;text-transform:uppercase">' + lab + '</div><div style="font:800 22px Arial;color:#0B1F3A;margin:4px 0 2px">' + v + '</div><div style="font:12px Arial;color:#52627A">' + sub2 + "</div></div></td>"; };
+    var money = function (k) { var t2 = R.tot, cs = Object.keys(t2).filter(function (c) { return t2[c][k]; }); return cs.length ? cs.map(function (c) { return Math.round(t2[c][k]).toLocaleString("en-US") + (c && c !== "mixed" ? " " + e(c) : ""); }).join(" + ") : "0"; };
+    var netI = (function () { var t2 = R.tot, cs = Object.keys(t2).filter(function (c) { return t2[c].iss - t2[c].ret; }); return cs.length ? cs.map(function (c) { return Math.round(t2[c].iss - t2[c].ret).toLocaleString("en-US") + (c && c !== "mixed" ? " " + e(c) : ""); }).join(" + ") : "0"; })();
+    var kpis = '<table style="width:100%;border-collapse:separate;margin:12px -4px 4px"><tr>' + kpi("Below minimum", R.below.length, R.below.length ? "to reorder" : "all above minimum", R.below.length ? "#E6332A" : "#3DAA35") +
+      kpi("Waiting approval", R.pend.length, "movements", R.pend.length ? "#F39200" : "#3DAA35") + kpi("Net issued", netI, "month to date", "#0076A8") + kpi("Stock value", money("close"), "at today's prices", "#0B1F3A") + "</tr></table>";
+    var html = '<div style="background:#F5F7FA;padding:16px 8px"><div style="max-width:680px;margin:0 auto;font-family:Arial;color:#0B1F3A;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E3E8EF"><div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div><div style="padding:14px 18px 20px">' +
+      '<table style="width:100%;margin:0 0 4px"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:2px;color:#52627A">MATERIAL REPORT<br>' + e(L.dLong(d).toUpperCase()) + "</td></tr></table>" +
+      '<div style="font:600 11px Arial;letter-spacing:1.5px;color:#52627A;margin-top:12px">MATERIAL MANAGEMENT · ' + e(L.dLong(d).toUpperCase()) + '</div><h2 style="margin:2px 0 0;font:800 26px Arial;color:#0B1F3A">Material report <span style="font-weight:300;color:#52627A">month to date</span></h2>' +
+      '<div style="margin:10px 0 0;padding:3px 0 3px 10px;border-left:3px solid #0076A8;font:13px/1.5 Arial;color:#52627A">' + R.below.length + " below minimum, " + R.pend.length + " waiting for approval, " + R.openReq.length + " open request(s).</div>" + kpis + mmHtml_(R, H) +
+      '<table style="width:100%;border-top:1px solid #E3E8EF;margin-top:20px;padding-top:8px"><tr><td style="font:700 10px Arial;letter-spacing:2px;color:#52627A">LUNA EXPORT SLAUGHTERHOUSE PLC</td><td style="text-align:right;font:11px Arial;color:#52627A">All amounts in ETB unless stated</td></tr></table>' +
+      '<p style="font:11px Arial;color:#52627A;margin:6px 0 0">Approved movements only. Values use the receipt price or the price list in force on the day; items without a price show "no price".</p></div></div></div>';
     res = to.length ? sendMail_(to, "LUNA material report · " + L.dLong(d), html) : { ok: false, error: "No recipients set." };
   } catch (err) { res = { ok: false, error: String(err && err.message || err) }; }
   raw.last = { at: now_(), ok: !!res.ok, error: res.ok ? "" : String(res.error || ""), to: to.length, via: res.via || "", why: why || "schedule" };
