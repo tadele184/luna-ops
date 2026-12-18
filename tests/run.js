@@ -455,6 +455,19 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   st.fetch = () => ({ getResponseCode: () => 401, getContentText: () => "" });
   st.mail = []; makeEnv(CODE, st).mdEvening();
   ok("md: if Brevo refuses, the email still goes through Google", st.mail.length === 2);
+  {   // 27.1: the scheduled briefing knows the products added in the app, so their reservation and production count as entered
+    const T = makeEnv(CODE, st).today_(), IM = st.sheets.item_master.data, DA = st.sheets.Data.data, n0 = IM.length, d0 = DA.length;
+    IM.push(["RS-OWN-GOACAR", "RS", "OWN", "Goat Carcass", "KG", "Y", "N", 466, "Y", "SHG"], ["PR-OWN-GOACAR", "PR", "OWN", "Goat Carcass", "KG", "Y", "N", 468, "Y", "SHG"], ["PR-OWN-GOACAR-PCS", "PR", "OWN", "Goat Carcass", "PCS", "Y", "N", 469, "Y", "SHG"]);
+    const keep = DA.filter((r, i) => i && (r[0] === "order" || r[0] === "prod") && String(r[1]).slice(0, 10) === T);
+    keep.forEach(r => DA.splice(DA.indexOf(r), 1));
+    DA.push(["order", T, JSON.stringify({ rows: [{ ic: "RS-OWN-GOACAR", ch: "FC", cu: "", q: 89 }] }), "Dr. Robel", T + " 10:00"],
+      ["prod", T, JSON.stringify({ rows: [{ ic: "PR-OWN-GOACAR-PCS", ch: "FC", cu: "", q: 16 }, { ic: "PR-OWN-GOACAR", ch: "FC", cu: "", q: 111.1 }] }), "Dr. Robel", T + " 17:00"]);
+    st.mail = []; makeEnv(CODE, st).mdEvening();
+    const bm = (st.mail.find(m => /DAILY MANAGEMENT BRIEFING/.test(m.htmlBody)) || {}).htmlBody || "";
+    ok("md 27.1: the 18:00 briefing counts reservation and production that use a product added in the app", bm && !/Reservation not entered/.test(bm) && !/Production not entered/.test(bm), (bm.match(/[A-Za-z ]+ not entered[^<]*/g) || []).join(" | ") || bm.slice(0, 200));
+    ok("md 27.1: the morning run also loads the products added in the app", /function mdMorning\(\) \{\n  stdMasters_\(\);/.test(gs));
+    IM.splice(n0); DA.splice(d0 - keep.length); keep.forEach(r => DA.push(r));
+  }
   call({ a: "adminMail", prov: "google", clearKey: true, d: false, w: false });
   delete st.fetch; U.pop(); U[1][8] = "";
   ok("md: the app shows the briefing and the price list", /function mdFinHtml/.test(html) && /function priceScreen/.test(html) && /row\("mdp"/.test(html) && /function mailCard/.test(html));

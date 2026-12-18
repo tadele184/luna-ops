@@ -1615,7 +1615,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "27.0";
+var VERSION = "27.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -3858,11 +3858,13 @@ function opsMail_(d, map, get, H) {
 function mails_(list) { return list.map(function (u) { return u.email; }); }
 // Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
 function mdEvening() {
+  stdMasters_();     // 27.1: products added in the app (e.g. Goat Carcass); without them the reservation and production that use them read as not entered
   var c = mailCfg_(); if (!c.d) return; var to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
   if (to.length) mdSend_("day", today_(), to);
   if (br.length) mdSend_("day", today_(), br, true, true);       // 26.0: the briefing people get the Daily Management Briefing (with the financials)
 }
 function mdMorning() {
+  stdMasters_();     // 27.1: same as mdEvening
   var c = mailCfg_(), t = today_(), to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
   if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 1) { if (to.length) mdSend_("week", t, to); if (br.length) mdSend_("week", t, br, true); }
   if (c.m && t.slice(8) === "01" && to.length) mdSend_("month", t, to);   // monthly: Managing Director only
