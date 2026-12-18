@@ -1468,12 +1468,13 @@ var L = (function () {
     Object.keys(x.pk || {}).forEach(function (k) { var p = k.split("|")[1]; if (mmBeefCarcass(p)) r[5] = r1(r[5] + (+x.pk[k] || 0)); });
     return r;
   }
-  // totals of each basis over d1..d2 from the server's day rows {date: mmDayRow}. Export vehicles are not recorded in the app yet.
-  function mmDrivers(H, d1, d2) {
+  // totals of each basis over d1..d2 from the server's day rows {date: mmDayRow}; V = export vehicles {date: {n}} (27.2), VEH stays unknown without it.
+  function mmDrivers(H, d1, d2, V) {
     var o = { DAY: range(d1, d2).length, SHG: 0, CAT: 0, SHG_PCS: 0, BEEF_PCS: 0, VEAL_PCS: 0, ALL_PCS: 0, BEEF_T: 0 }, kg = 0;
     Object.keys(H || {}).forEach(function (d) { if (d < d1 || d > d2) return; var r = H[d] || [];
       o.SHG += +r[0] || 0; o.CAT += +r[1] || 0; o.SHG_PCS += +r[2] || 0; o.BEEF_PCS += +r[3] || 0; o.VEAL_PCS += +r[4] || 0; kg += +r[5] || 0; });
     o.ALL_PCS = o.SHG_PCS + o.BEEF_PCS + o.VEAL_PCS; o.BEEF_T = r2(kg / 1000);
+    if (V) { var vn = 0, vd = 0; Object.keys(V).forEach(function (d) { if (d < d1 || d > d2) return; vn += +(V[d] && V[d].n) || 0; vd++; }); o.VEHD = vd; if (vd) o.VEH = vn; }   // no entry in the period: still unknown
     return o;
   }
   function mmBook(items, moves, prices, d1, d2, heads, stds) {
@@ -1673,10 +1674,11 @@ var HEAD = {
   mm_items: ["code", "name", "category", "unit", "minimum", "reorder_qty", "budget_per_month", "standard_basis", "standard_per_head", "lot_tracked", "expiry_tracked", "department", "active", "notes", "created_at", "created_by", "updated_at", "updated_by"],
   mm_prices: ["id", "item_code", "supplier", "currency", "unit", "price", "effective_date", "entered_by", "entered_at", "status", "note"],
   mm_std: ["id", "item_code", "basis", "factor", "unit", "note", "active", "updated_at", "updated_by"],
+  mm_veh: ["date", "vehicles", "note", "entered_by", "entered_at"],
   mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
   mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2811,8 +2813,16 @@ function mmStds_() {
     return { id: String(r[0]), c: String(r[1]).trim(), b: String(r[2] || "").trim(), f: Number(r[3]) || 0, u: String(r[4] || ""), nt: String(r[5] || ""), on: String(r[6] || "Y").toUpperCase() !== "N", uat: at_(r[7]), uby: String(r[8] || "") };
   });
 }
+// 27.2: export vehicles a day {date: {n, nt, by, at}}; the latest row for a date counts.
+function mmVeh_() {
+  var out = {};
+  sheet_("mm_veh").getDataRange().getValues().slice(1).forEach(function (r) {
+    var d = iso_(r[0]); if (!L.isISO(d)) return; out[d] = { n: Number(r[1]) || 0, nt: String(r[2] || ""), by: String(r[3] || ""), at: at_(r[4]) };
+  });
+  return out;
+}
 function mmData_(user) {
-  var c = mmCfg_(), out = { ok: true, items: mmItems_(), prices: mmPrices_(), moves: mmMoves_(), reqs: mmReqs_(), stds: mmStds_(), cfg: { depts: c.depts, cats: c.cats, units: c.units, cur: c.cur },
+  var c = mmCfg_(), out = { ok: true, items: mmItems_(), prices: mmPrices_(), moves: mmMoves_(), reqs: mmReqs_(), stds: mmStds_(), veh: mmVeh_(), cfg: { depts: c.depts, cats: c.cats, units: c.units, cur: c.cur },
     me: { u: user.u, nm: user.nm, head: !!user.mmHead, admin: !!user.admin }, heads: mmHeads_() };
   if (user.admin) out.mail = { cfg: c.mail, last: c.last, users: users_().filter(function (u) { return u.active && u.mm; }).map(function (u) { return { u: u.u, nm: u.nm, email: u.email }; }) };
   out.moves.forEach(function (m) { delete m.row; }); out.reqs.forEach(function (r) { delete r.row; });
@@ -2959,6 +2969,17 @@ function mmDo_(q, user) {
     auditOne_(user.nm, "MM standard", si.c, "standard", sold, snew, why);
     log_(user.nm, "MM standard changed", "", "", si.nm + ": " + snew);
     return { ok: true, msg: "Standard saved for " + si.nm + "." };
+  }
+  if (q.a === "mmVeh") {                                // 27.2: export vehicles loaded on a day (any MM user); a correction needs a reason
+    var vd = String(q.d || ""); if (!L.isISO(vd) || vd > t) return { ok: false, error: "Choose the date (today or before)." };
+    var vn = mmNum_(q.n); if (!(vn >= 0 && vn <= 1000 && Math.floor(vn) === vn)) return { ok: false, error: "Type the number of export vehicles (a whole number)." };
+    var vnt = String(q.nt || "").replace(/\s+/g, " ").trim().slice(0, 120), vold = mmVeh_()[vd];
+    if (vold && vold.n === vn && vold.nt === vnt) return { ok: true, msg: "Nothing changed." };
+    if (vold && !why) return { ok: false, error: vd + " already has " + vold.n + " vehicle(s). Give the reason for the correction." };
+    sheet_("mm_veh").appendRow([vd, vn, vnt, user.nm, now_()]);
+    auditOne_(user.nm, "MM export vehicles", vd, "vehicles", vold ? String(vold.n) : "", String(vn), why);
+    log_(user.nm, vold ? "MM export vehicles corrected" : "MM export vehicles recorded", "", "", vd + ": " + vn + (vnt ? " (" + vnt + ")" : "") + (why ? " · " + why : ""));
+    return { ok: true, msg: "Export vehicles saved for " + vd + "." };
   }
   if (q.a === "mmStdOff") {
     if (!head) return { ok: false, error: "Only the MM head or the admin can set standards." };

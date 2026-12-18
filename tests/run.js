@@ -845,6 +845,20 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("27.2 MM: switched off stays (never deleted), a change keeps its line", j3.stds.length === 2 && !j3.stds.filter(x => x.b === "BEEF_PCS")[0].on && j3.stds.filter(x => x.b === "DAY")[0].f === 5);
   ok("27.2 MM: each standard change is in the Audit", sM.sheets.Audit.data.filter(r2 => r2[2] === "MM standard").length >= 3);
   ok("27.2 MM: day rows from the server carry carcasses and beef kg", Object.keys(j3.heads || {}).every(k => j3.heads[k].length === 6));
+  // export vehicles
+  const DV = L.mmDrivers(H, "2026-12-10", "2026-12-11", { "2026-12-10": { n: 2 }, "2026-12-11": { n: 1 }, "2026-12-01": { n: 9 } });
+  ok("27.2 MM: recorded export vehicles count in the period only", DV.VEH === 3 && DV.VEHD === 2, DV);
+  ok("27.2 MM: with no vehicle entry in the period the vehicle standard stays out of the target", L.mmDrivers(H, "2026-12-10", "2026-12-11", {}).VEH === undefined);
+  const rv = L.mmBook(items, [{ d: "2026-12-10", ty: "ISS", c: "50100015", q: 10, st: "approved" }], [], "2026-12-10", "2026-12-11", DV, stds).rows[0];
+  ok("27.2 MM: with vehicles recorded the polysheet target adds 0.6 a vehicle", Math.abs(rv.target - 10.75) < 1e-9 && !(rv.tmiss || []).length, rv);
+  const v1 = cM({ a: "mmVeh", d: "2026-12-10", n: "2" });
+  ok("27.2 MM: an MM user records export vehicles for a day", v1.ok && v1.veh && v1.veh["2026-12-10"].n === 2, v1.error);
+  ok("27.2 MM: a future date or a part vehicle is refused", !cM({ a: "mmVeh", d: "2026-12-12", n: 1 }).ok && !cM({ a: "mmVeh", d: "2026-12-09", n: "1.5" }).ok);
+  ok("27.2 MM: correcting a recorded day needs a reason", /reason/i.test(cM({ a: "mmVeh", d: "2026-12-10", n: 3 }).error || ""));
+  const v2 = cM({ a: "mmVeh", d: "2026-12-10", n: 3, why: "One more loaded late" });
+  ok("27.2 MM: the correction counts and the first entry is kept", v2.ok && v2.veh["2026-12-10"].n === 3 && sM.sheets.mm_veh.data.length === 3, v2.error);
+  ok("27.2 MM: vehicle entries are in the Audit", sM.sheets.Audit.data.filter(r2 => r2[2] === "MM export vehicles").length === 2);
+  ok("27.2 MM: the app passes recorded vehicles into the standards", /L\.mmDrivers\([^;]*MM\.j\.veh/.test(html) && /mmCall\("mmVeh"/.test(html));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

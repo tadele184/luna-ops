@@ -2215,12 +2215,13 @@ var L = (function () {
     Object.keys(x.pk || {}).forEach(function (k) { var p = k.split("|")[1]; if (mmBeefCarcass(p)) r[5] = r1(r[5] + (+x.pk[k] || 0)); });
     return r;
   }
-  // totals of each basis over d1..d2 from the server's day rows {date: mmDayRow}. Export vehicles are not recorded in the app yet.
-  function mmDrivers(H, d1, d2) {
+  // totals of each basis over d1..d2 from the server's day rows {date: mmDayRow}; V = export vehicles {date: {n}} (27.2), VEH stays unknown without it.
+  function mmDrivers(H, d1, d2, V) {
     var o = { DAY: range(d1, d2).length, SHG: 0, CAT: 0, SHG_PCS: 0, BEEF_PCS: 0, VEAL_PCS: 0, ALL_PCS: 0, BEEF_T: 0 }, kg = 0;
     Object.keys(H || {}).forEach(function (d) { if (d < d1 || d > d2) return; var r = H[d] || [];
       o.SHG += +r[0] || 0; o.CAT += +r[1] || 0; o.SHG_PCS += +r[2] || 0; o.BEEF_PCS += +r[3] || 0; o.VEAL_PCS += +r[4] || 0; kg += +r[5] || 0; });
     o.ALL_PCS = o.SHG_PCS + o.BEEF_PCS + o.VEAL_PCS; o.BEEF_T = r2(kg / 1000);
+    if (V) { var vn = 0, vd = 0; Object.keys(V).forEach(function (d) { if (d < d1 || d > d2) return; vn += +(V[d] && V[d].n) || 0; vd++; }); o.VEHD = vd; if (vd) o.VEH = vn; }   // no entry in the period: still unknown
     return o;
   }
   function mmBook(items, moves, prices, d1, d2, heads, stds) {
@@ -6596,7 +6597,7 @@ var XL = (function () {
       MM.j = j; return j;
     }, function (e) { busy(false); throw e; });
   }
-  function mmHeadsIn(d1, d2) { return L.mmDrivers((MM.j && MM.j.heads) || {}, d1, d2); }     // 27.2: days, heads, carcasses and beef tons in the period
+  function mmHeadsIn(d1, d2) { return L.mmDrivers((MM.j && MM.j.heads) || {}, d1, d2, (MM.j && MM.j.veh) || {}); }     // 27.2: days, heads, carcasses and beef tons in the period
   function mmBk(d1, d2) { var j = MM.j; return L.mmBook(j.items, j.moves, j.prices, d1 || MM.d1, d2 || MM.d2, mmHeadsIn(d1 || MM.d1, d2 || MM.d2), j.stds || []); }
   function mmQ(x, u) { return fmt(x, Math.abs(x - Math.round(x)) > 1e-9 ? 2 : 0) + (u ? " " + esc(u) : ""); }
   function mmMoney(v, cu) { return v === null || v === undefined ? '<span class="pill amber">no price</span>' : fmt(v, 2) + (cu ? " " + esc(cu) : ""); }
@@ -6715,7 +6716,7 @@ var XL = (function () {
     h += vr.length ? '<div class="card tscroll"><table class="rt"><tr><th>Item</th><th>Used</th><th>Target</th><th>Variance</th><th>Basis</th></tr>' + vr.map(function (o) {
       var pc = o.target ? o.varQ / o.target : null;
       return "<tr><td>" + esc(o.nm) + "</td><td>" + mmQ(o.net, o.u) + "</td><td>" + mmQ(o.target, o.u) + '</td><td><span class="pill ' + (pc === null ? "" : pc > 0.1 ? "red" : pc > 0 ? "amber" : "green") + '">' + (o.varQ > 0 ? "+" : "") + mmQ(o.varQ) + (pc === null ? "" : " (" + (pc > 0 ? "+" : "") + Math.round(pc * 100) + "%)") + "</span></td><td><small>" + esc(o.tsrc) + "</small></td></tr>";
-    }).join("") + "</table>" + (vm.length ? '<div class="note">Not in the target yet, because the app does not record it: ' + esc(vm.map(function (o) { return o.nm + " (" + o.tmiss.join(", ") + ")"; }).join("; ")) + ".</div>" : "") + "</div>" : '<div class="card"><div class="note">No standards or budgets are set yet. ' + (head ? "Set them in Standards (a quantity a day, a carcass or a ton) or per item in Items (a budget a month)." : "The MM head sets them in Standards.") + "</div></div>";
+    }).join("") + "</table>" + (vm.length ? '<div class="note">Not in the target yet, because nothing is recorded for it in the period (export vehicles are recorded in Standards): ' + esc(vm.map(function (o) { return o.nm + " (" + o.tmiss.join(", ") + ")"; }).join("; ")) + ".</div>" : "") + "</div>" : '<div class="card"><div class="note">No standards or budgets are set yet. ' + (head ? "Set them in Standards (a quantity a day, a carcass or a ton) or per item in Items (a budget a month)." : "The MM head sets them in Standards.") + "</div></div>";
     // cost of materials and the effect of price changes
     var pe = bk.rows.filter(function (o) { return o.pEff !== null && o.pEff !== 0; });
     if (pe.length) h += '<div class="sect">Effect of price changes on this period</div><div class="card tscroll"><table class="rt"><tr><th>Item</th><th>Price before</th><th>Price now</th><th>Net issued</th><th>Effect</th></tr>' + pe.map(function (o) {
@@ -6850,8 +6851,8 @@ var XL = (function () {
     var j = MM.j, head = mmCanHead(), per = mmPeriod(), bk = mmBk(), byC = {}, rowOf = {};
     j.items.forEach(function (i) { byC[i.c] = i; }); bk.rows.forEach(function (o) { rowOf[o.c] = o; });
     var D = mmHeadsIn(MM.d1, MM.d2), lines = (j.stds || []).filter(function (x) { return x.on && byC[x.c]; });
-    var h = per.html + (head ? '<button class="btn" id="mmNewS">Add a standard</button>' : "");
-    h += '<div class="card"><div class="note">' + esc(mmPeriodLabel()) + ": " + D.DAY + " day(s), " + fmt(D.SHG_PCS, 0) + " goat & sheep, " + fmt(D.BEEF_PCS, 0) + " beef and " + fmt(D.VEAL_PCS, 0) + " veal carcasses, " + fmt(D.BEEF_T, 2) + " tons of beef carcass (from Production). Export vehicles are not recorded in the app yet.</div></div>";
+    var h = per.html + (head ? '<button class="btn" id="mmNewS">Add a standard</button> ' : "") + '<button class="btn" id="mmVehB">Record export vehicles</button>';
+    h += '<div class="card"><div class="note">' + esc(mmPeriodLabel()) + ": " + D.DAY + " day(s), " + fmt(D.SHG_PCS, 0) + " goat & sheep, " + fmt(D.BEEF_PCS, 0) + " beef and " + fmt(D.VEAL_PCS, 0) + " veal carcasses, " + fmt(D.BEEF_T, 2) + " tons of beef carcass (from Production), " + fmt(D.VEH || 0, 0) + " export vehicle(s) recorded on " + (D.VEHD || 0) + " day(s)." + mmVehList() + "</div></div>";
     var cats = {}; lines.forEach(function (x) { var k = byC[x.c].cat || "Other"; (cats[k] = cats[k] || []).push(x); });
     var ks = Object.keys(cats).sort();
     if (!ks.length) h += '<div class="card"><div class="empty">No standards yet.' + (head ? " Add one for each way an item is used, for example polysheet a beef carcass and polysheet a day." : " The MM head adds them.") + "</div></div>";
@@ -6875,12 +6876,26 @@ var XL = (function () {
     h += '<div class="note">Used is the net issued from the store in the period (issues less returns), for the item as a whole; the variance compares it with all the item\'s lines together. Prices come from Prices.</div>';
     $("mmb").innerHTML = h; per.bind($("mmb"));
     if ($("mmNewS")) $("mmNewS").onclick = function () { mmStdForm({}); };
+    $("mmVehB").onclick = function () { mmVehForm({}); };
+    onChip($("mmb"), "mmve", function (d) { var x = (j.veh || {})[d] || {}; mmVehForm({ d: d, n: x.n, nt: x.nt, old: 1 }); });
     onChip($("mmb"), "mmse", function (id) { var x = j.stds.filter(function (y) { return y.id === id; })[0]; mmStdForm({ id: x.id, c: x.c, b: x.b, f: x.f, nt: x.nt }); });
     onChip($("mmb"), "mmso", function (id) {
       var x = j.stds.filter(function (y) { return y.id === id; })[0], i = byC[x.c] || { nm: x.c };
       ask("Switch off this standard", '<div class="note">' + esc(i.nm + ": " + x.f + " " + x.u + " " + (L.MM_BASE[x.b] || x.b)) + ". It stops counting in the target. Nothing is deleted.</div>" + fld("Reason", "why", ""), "Switch off").then(function (v) {
         if (v) mmCall("mmStdOff", { id: id, why: v.why }).then(mmDraw, function (e) { alertMsg(errText(e)); });
       });
+    });
+  }
+  // 27.2: export vehicles a day, for standards per vehicle (polysheet). The latest entry for a date counts.
+  function mmVehList() {
+    var V = MM.j.veh || {}, ds = Object.keys(V).filter(function (d) { return d >= MM.d1 && d <= MM.d2; }).sort().reverse().slice(0, 14);
+    return ds.length ? "<br>" + ds.map(function (d) { return '<button class="chip sm" data-mmve="' + esc(d) + '">' + esc(d.slice(5)) + ": " + fmt(V[d].n, 0) + "</button>"; }).join(" ") : "";
+  }
+  function mmVehForm(v) {
+    ask(v.old ? "Correct export vehicles" : "Record export vehicles", fld("Date", "d", v.d || X.t, 'type="date"') + fld("Export vehicles loaded that day", "n", v.n, 'inputmode="numeric"') +
+      fld("Note (optional)", "nt", v.nt) + '<div class="note">If the date already has a number, give the reason for the correction.</div>' + fld("Reason (for a correction)", "why", ""), "Save").then(function (r) {
+      if (!r) return;
+      mmCall("mmVeh", r).then(mmDraw, function (e) { alertMsg(errText(e)).then(function () { mmVehForm(r); }); });
     });
   }
   function mmStdForm(v) {
