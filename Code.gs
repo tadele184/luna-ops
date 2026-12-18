@@ -1454,7 +1454,29 @@ var L = (function () {
   // The book for a period d1..d2. items: [{c, nm, cat, u, min, bm (budget a month), sb (standard basis SHG|CAT), sq (standard
   // per head), on}], moves, prices, heads: {SHG, CAT} slaughtered in the period (for the standards). Per item:
   // open + received + returned - issued + adjusted - written off = closing (the same identity for the totals).
-  function mmBook(items, moves, prices, d1, d2, heads) {
+  // 27.2: usage standards per basis (packing, hygiene & sanitation). An item can have several lines, each a factor per basis
+  // (wrapping and hanging, per vehicle and per day). The target for a period is the sum of factor x basis over the period.
+  var MM_BASES = [["DAY", "a day"], ["SHG_PCS", "a goat & sheep carcass"], ["BEEF_PCS", "a beef carcass"], ["VEAL_PCS", "a veal carcass"], ["ALL_PCS", "a carcass (all species)"],
+    ["BEEF_T", "a ton of beef carcass"], ["VEH", "an export vehicle"], ["SHG", "a goat & sheep head slaughtered"], ["CAT", "a cattle head slaughtered"]];
+  var MM_BASE = {}; MM_BASES.forEach(function (b) { MM_BASE[b[0]] = b[1]; });
+  // beef carcass products (cuts such as ribs or osso buco are made from these and are not counted again); veal is kept apart
+  function mmBeefCarcass(p) { return PGROUP[p] === "CAT" && p !== "VEAL" && (p === "SBFC" || p === "CAT" || /CAR/.test(p)); }
+  // one day of the MD book (mdDay) to [goat & sheep heads, cattle heads, goat & sheep carcasses, beef carcasses, veal carcasses, beef carcass kg]
+  function mmDayRow(x) {
+    var r = [x.hd.SHG || 0, x.hd.CAT || 0, 0, 0, 0, 0];
+    Object.keys(x.pp || {}).forEach(function (k) { var p = k.split("|")[1], n = +x.pp[k] || 0; if (p === "VEAL") r[4] += n; else if (PGROUP[p] === "SHG") r[2] += n; else if (mmBeefCarcass(p)) r[3] += n; });
+    Object.keys(x.pk || {}).forEach(function (k) { var p = k.split("|")[1]; if (mmBeefCarcass(p)) r[5] = r1(r[5] + (+x.pk[k] || 0)); });
+    return r;
+  }
+  // totals of each basis over d1..d2 from the server's day rows {date: mmDayRow}. Export vehicles are not recorded in the app yet.
+  function mmDrivers(H, d1, d2) {
+    var o = { DAY: range(d1, d2).length, SHG: 0, CAT: 0, SHG_PCS: 0, BEEF_PCS: 0, VEAL_PCS: 0, ALL_PCS: 0, BEEF_T: 0 }, kg = 0;
+    Object.keys(H || {}).forEach(function (d) { if (d < d1 || d > d2) return; var r = H[d] || [];
+      o.SHG += +r[0] || 0; o.CAT += +r[1] || 0; o.SHG_PCS += +r[2] || 0; o.BEEF_PCS += +r[3] || 0; o.VEAL_PCS += +r[4] || 0; kg += +r[5] || 0; });
+    o.ALL_PCS = o.SHG_PCS + o.BEEF_PCS + o.VEAL_PCS; o.BEEF_T = r2(kg / 1000);
+    return o;
+  }
+  function mmBook(items, moves, prices, d1, d2, heads, stds) {
     var at = {}, rows = (items || []).map(function (it) {
       var o = { c: it.c, nm: it.nm, cat: it.cat || "", u: it.u || "", min: +it.min || 0, on: it.on !== false, open: 0, rcv: 0, ret: 0, iss: 0, adj: 0, wo: 0, close: 0,
         v: { rcv: 0, ret: 0, iss: 0, adj: 0, wo: 0 }, miss: 0, cur: {}, target: null, tsrc: "", varQ: null, pNow: null, pStart: null, pEff: null, vClose: null };
@@ -1485,7 +1507,14 @@ var L = (function () {
       var it = (items || []).filter(function (x) { return x.c === o.c; })[0] || {};
       o.close = r2(o.open + o.rcv + o.ret - o.iss + o.adj - o.wo);
       o.net = r2(o.iss - o.ret);
-      if (it.sb && +it.sq > 0 && heads && heads[it.sb] !== undefined) { o.target = r2(+it.sq * (+heads[it.sb] || 0)); o.tsrc = "standard " + it.sq + " " + o.u + " a head (" + (it.sb === "CAT" ? "cattle" : "goat & sheep") + ")"; }
+      var sl = (stds || []).filter(function (x) { return x.c === o.c && x.on !== false && +x.f > 0 && MM_BASE[x.b]; });
+      if (sl.length && heads) {
+        var tt = 0, parts = [], miss = [];
+        sl.forEach(function (x) { var v = heads[x.b]; if (v === undefined || v === null) { miss.push(MM_BASE[x.b]); return; } tt += +x.f * v; parts.push(r2(+x.f * 10000) / 10000 + " " + (x.u || o.u) + " " + MM_BASE[x.b]); });
+        if (parts.length) { o.target = r2(tt); o.tsrc = "standard " + parts.join(" + "); }
+        if (miss.length) o.tmiss = miss;
+      }
+      else if (it.sb && +it.sq > 0 && heads && heads[it.sb] !== undefined) { o.target = r2(+it.sq * (+heads[it.sb] || 0)); o.tsrc = "standard " + it.sq + " " + o.u + " a head (" + (it.sb === "CAT" ? "cattle" : "goat & sheep") + ")"; }
       else { var b = budget(it); if (b !== null) { o.target = b; o.tsrc = "budget " + it.bm + " " + o.u + " a month"; } }
       if (o.target !== null) o.varQ = r2(o.net - o.target);
       var pn = mmPrice(prices, o.c, d2), ps = mmPrice(prices, o.c, addDays(d1, -1));
@@ -1584,7 +1613,7 @@ var L = (function () {
     return { cur: cur, per: a.per || "", fh: fh, lines: lines, tot: tot, miss: miss.filter(function (m, i) { return miss.indexOf(m) === i; }), f: f };
   }
   return {
-    MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
+    MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
@@ -1615,7 +1644,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "27.1";
+var VERSION = "27.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1643,10 +1672,11 @@ var HEAD = {
   // 27.0: material management (do not edit by hand: the app keeps the history and the audit)
   mm_items: ["code", "name", "category", "unit", "minimum", "reorder_qty", "budget_per_month", "standard_basis", "standard_per_head", "lot_tracked", "expiry_tracked", "department", "active", "notes", "created_at", "created_by", "updated_at", "updated_by"],
   mm_prices: ["id", "item_code", "supplier", "currency", "unit", "price", "effective_date", "entered_by", "entered_at", "status", "note"],
+  mm_std: ["id", "item_code", "basis", "factor", "unit", "note", "active", "updated_at", "updated_by"],
   mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
   mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2775,18 +2805,25 @@ function mmReqs_() {
       rs: String(r[10] || ""), st: String(r[11] || "pending"), db: String(r[12] || ""), da: at_(r[13]), nt: String(r[14] || ""), rf: String(r[15] || ""), byu: String(r[16] || ""), row: i + 2 };
   });
 }
+// 27.2: usage standards (packing, hygiene & sanitation). An item can have several lines, each a factor per basis (L.MM_BASES).
+function mmStds_() {
+  return sheet_("mm_std").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r) {
+    return { id: String(r[0]), c: String(r[1]).trim(), b: String(r[2] || "").trim(), f: Number(r[3]) || 0, u: String(r[4] || ""), nt: String(r[5] || ""), on: String(r[6] || "Y").toUpperCase() !== "N", uat: at_(r[7]), uby: String(r[8] || "") };
+  });
+}
 function mmData_(user) {
-  var c = mmCfg_(), out = { ok: true, items: mmItems_(), prices: mmPrices_(), moves: mmMoves_(), reqs: mmReqs_(), cfg: { depts: c.depts, cats: c.cats, units: c.units, cur: c.cur },
+  var c = mmCfg_(), out = { ok: true, items: mmItems_(), prices: mmPrices_(), moves: mmMoves_(), reqs: mmReqs_(), stds: mmStds_(), cfg: { depts: c.depts, cats: c.cats, units: c.units, cur: c.cur },
     me: { u: user.u, nm: user.nm, head: !!user.mmHead, admin: !!user.admin }, heads: mmHeads_() };
   if (user.admin) out.mail = { cfg: c.mail, last: c.last, users: users_().filter(function (u) { return u.active && u.mm; }).map(function (u) { return { u: u.u, nm: u.nm, email: u.email }; }) };
   out.moves.forEach(function (m) { delete m.row; }); out.reqs.forEach(function (r) { delete r.row; });
   return out;
 }
-// Heads slaughtered per day and species (for the standards per head), the last 400 days.
+// Heads slaughtered and carcasses produced per day (for the usage standards), the last 400 days.
 function mmHeads_() {
   try {
     var map = loadData_(), get = getter_(map), t = today_(), out = {};
-    L.mdDays(L.addDays(t, -400), t, get).forEach(function (x) { if (x.hd.SHG || x.hd.CAT) out[x.d] = [x.hd.SHG, x.hd.CAT]; });
+    // 27.2: [goat & sheep heads, cattle heads, goat & sheep carcasses, beef carcasses, veal carcasses, beef carcass kg]
+    L.mdDays(L.addDays(t, -400), t, get).forEach(function (x) { var r = L.mmDayRow(x); if (r.some(function (v) { return v; })) out[x.d] = r; });
     return out;
   } catch (e) { return {}; }
 }
@@ -2898,6 +2935,39 @@ function mmDo_(q, user) {
     ps.appendRow(["P" + Date.now(), pi.c, su, cu, pi.u, pp, ef, user.nm, now_(), "active", String(q.nt || "").slice(0, 200)]);
     log_(user.nm, "MM price saved", "", "", pi.nm + ": " + pp + " " + cu + " a " + pi.u + " from " + ef + " (" + su + ")");
     return { ok: true, msg: "Price saved for " + pi.nm + "." };
+  }
+  if (q.a === "mmStd") {                                // 27.2: add or change a usage standard line (the MM head or the admin)
+    if (!head) return { ok: false, error: "Only the MM head or the admin can set standards." };
+    var si = byC[String(q.c || "")]; if (!si) return { ok: false, error: "Item not found." };
+    var sb2 = String(q.b || ""); if (!L.MM_BASE[sb2]) return { ok: false, error: "Choose what the standard is per." };
+    var sf = mmNum_(q.f); if (!(sf > 0)) return { ok: false, error: "Type the standard (above 0)." };
+    var snt = String(q.nt || "").replace(/\s+/g, " ").trim().slice(0, 80), ss = sheet_("mm_std"), all = mmStds_();
+    var scur = q.id ? all.filter(function (x) { return x.id === String(q.id); })[0] : null;
+    if (q.id && !scur) return { ok: false, error: "Standard not found." };
+    var sdup = all.filter(function (x) { return x.on && x.c === si.c && x.b === sb2 && normName_(x.nt) === normName_(snt) && (!scur || x.id !== scur.id); })[0];
+    if (sdup) return { ok: false, error: si.nm + " already has a standard " + L.MM_BASE[sb2] + (snt ? " (" + snt + ")" : "") + ". Change that line instead." };
+    var sdesc = function (f, u, b, nt) { return f + " " + u + " " + (L.MM_BASE[b] || b) + (nt ? " (" + nt + ")" : ""); }, snew = sdesc(sf, si.u, sb2, snt);
+    if (!scur) {
+      ss.appendRow(["S" + Date.now(), si.c, sb2, sf, si.u, snt, "Y", now_(), user.nm]);
+      auditOne_(user.nm, "MM standard", si.c, "standard", "", snew, why);
+      log_(user.nm, "MM standard added", "", "", si.nm + ": " + snew);
+      return { ok: true, msg: "Standard added for " + si.nm + "." };
+    }
+    var sold = sdesc(scur.f, scur.u, scur.b, scur.nt) + (scur.on ? "" : " (off)");
+    if (sold === snew) return { ok: true, msg: "Nothing changed." };
+    ss.getRange(mmRowId_(ss, scur.id), 3, 1, 7).setValues([[sb2, sf, si.u, snt, "Y", now_(), user.nm]]);
+    auditOne_(user.nm, "MM standard", si.c, "standard", sold, snew, why);
+    log_(user.nm, "MM standard changed", "", "", si.nm + ": " + snew);
+    return { ok: true, msg: "Standard saved for " + si.nm + "." };
+  }
+  if (q.a === "mmStdOff") {
+    if (!head) return { ok: false, error: "Only the MM head or the admin can set standards." };
+    if (!why) return { ok: false, error: "Give the reason." };
+    var ss2 = sheet_("mm_std"), sl2 = mmStds_().filter(function (x) { return x.id === String(q.id); })[0]; if (!sl2) return { ok: false, error: "Standard not found." };
+    ss2.getRange(mmRowId_(ss2, sl2.id), 7, 1, 3).setValues([["N", now_(), user.nm]]);
+    auditOne_(user.nm, "MM standard", sl2.c, "active", "Y", "N", why);
+    log_(user.nm, "MM standard switched off", "", "", sl2.c + " " + sl2.f + " " + sl2.u + " " + (L.MM_BASE[sl2.b] || sl2.b) + " · " + why);
+    return { ok: true, msg: "Standard switched off." };
   }
   if (q.a === "mmPriceOff") {
     if (!head) return { ok: false, error: "Only the MM head or the admin can change prices." };
