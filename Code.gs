@@ -1635,9 +1635,9 @@ var L = (function () {
   function finEff(rows) { var o = {}; (rows || []).forEach(function (r) { o[r.w + "|" + r.n] = +r.a || 0; }); return o; }
   // One week (or a set of weeks) of costs, laid out like the Cost Summary: elements, groups, variable and fixed, capex apart.
   function finWeek(eff, items, weeks) {
-    var byN = {}, el = {}, it = {}, sum = { mfg: 0, per: 0, op: 0, vr: 0, fx: 0, cx: 0, moV: 0, moF: 0, n: 0 };
+    var byN = {}, el = {}, vf = {}, it = {}, sum = { mfg: 0, per: 0, op: 0, vr: 0, fx: 0, cx: 0, moV: 0, moF: 0, n: 0 };
     (items || []).forEach(function (i) { byN[i.n] = i; });
-    FIN_EL.forEach(function (e) { el[e[0]] = 0; });
+    FIN_EL.forEach(function (e) { el[e[0]] = 0; vf[e[0]] = [0, 0]; });
     weeks.forEach(function (w) {
       Object.keys(eff).forEach(function (k) {
         if (k.split("|")[0] !== w) return;
@@ -1648,15 +1648,15 @@ var L = (function () {
         it[n] = (it[n] || 0) + a;
         if (g === "Capital expenditure") { sum.cx += a; return; }
         if (g === "Manufacturing cost") sum.mfg += a; else sum.per += a;
-        if (b === "Fixed") sum.fx += a; else sum.vr += a;
+        if (b === "Fixed") { sum.fx += a; vf[e][1] += a; } else { sum.vr += a; vf[e][0] += a; }
         if (e === "Manufacturing overhead") { if (b === "Fixed") sum.moF += a; else sum.moV += a; }
       });
     });
     sum.op = sum.mfg + sum.per;
     Object.keys(sum).forEach(function (k) { sum[k] = rnd(sum[k], 2); });
-    Object.keys(el).forEach(function (k) { el[k] = rnd(el[k], 2); });
+    Object.keys(el).forEach(function (k) { el[k] = rnd(el[k], 2); vf[k] = [rnd(vf[k][0], 2), rnd(vf[k][1], 2)]; });
     var list = Object.keys(it).map(function (n) { var i = byN[n] || {}; return { n: n, nm: i.nm || ("Item " + n), el: i.el || "", b: i.b || "", a: rnd(it[n], 2) }; }).sort(function (a, b) { return b.a - a.a; });
-    return { el: el, sum: sum, items: list };
+    return { el: el, vf: vf, sum: sum, items: list };
   }
   // This week, the week before and the company year to date, for the week that starts on s.
   function finReport(rows, items, s) {
@@ -1774,7 +1774,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "30.0";
+var VERSION = "31.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2910,8 +2910,9 @@ function ctx_(user, map) {
 // latest row for a week and item (or week, customer and product) counts, and every change of a saved figure is in Audit.
 var FIN_HEAD_ROLE_ = /financ.*(head|manager|director)|\bcfo\b/i;
 function fsAccess_(user) {
-  var v = !!(user.admin || user.fin || user.sales || canBrief_(user));
-  return { v: v, cost: !!(user.admin || user.fin || canBrief_(user)), fe: !!(user.admin || user.fin), fh: !!(user.admin || user.finHead), se: !!(user.admin || user.sales) };
+  // 31.0: finance and sales are separate departments. cost: sees finance; sv: sees Modjo local sales.
+  var cost = !!(user.admin || user.fin || canBrief_(user)), sv = !!(user.admin || user.sales || canBrief_(user));
+  return { v: cost || sv, cost: cost, sv: sv, fe: !!(user.admin || user.fin), fh: !!(user.admin || user.finHead), se: !!(user.admin || user.sales) };
 }
 function fsTxt_(v, n) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n || 80); }
 function fsKey_(v) { return fsTxt_(v).toLowerCase(); }
@@ -2947,9 +2948,11 @@ function fsLines_() {
   });
 }
 function fsData_(user) {
-  var a = fsAccess_(user), t = today_(), out = { ok: true, t: t, cw: L.cwOf(t).s, me: { u: user.u, nm: user.nm, admin: !!user.admin, cost: a.cost, fe: a.fe, fh: a.fh, se: a.se },
-    cust: fsCust_(), prod: fsProd_(), prices: fsPrices_(), lines: fsLines_() };
-  out.cust.forEach(function (x) { delete x.row; }); out.prod.forEach(function (x) { delete x.row; });
+  var a = fsAccess_(user), t = today_(), out = { ok: true, t: t, cw: L.cwOf(t).s, me: { u: user.u, nm: user.nm, admin: !!user.admin, cost: a.cost, sv: a.sv, fe: a.fe, fh: a.fh, se: a.se } };
+  if (a.sv) {
+    out.cust = fsCust_(); out.prod = fsProd_(); out.prices = fsPrices_(); out.lines = fsLines_();
+    out.cust.forEach(function (x) { delete x.row; }); out.prod.forEach(function (x) { delete x.row; });
+  }
   if (a.cost) { out.items = fsItems_(); out.items.forEach(function (x) { delete x.row; }); out.cost = fsCost_(); }
   return out;
 }
@@ -3072,7 +3075,7 @@ function fsBrief_(d, cost) {
     var w = L.cwOf(d); var s = w.e <= d ? w.s : L.addDays(w.s, -7);
     var S = L.salesReport(fsLines_(), fsCust_(), fsProd_(), s), F = cost ? L.finReport(fsCost_(), fsItems_(), s) : null;
     var lite = function (R, f) { return R ? { has: R.has, hasPrev: R.hasPrev, cur: f(R.cur), prev: f(R.prev), ytd: f(R.ytd), trend: R.trend } : null; };
-    return { w: s, label: L.cwLabel(s), ins: L.fsInsight(S, F),
+    return { w: s, label: L.cwLabel(s), insS: L.fsInsight(S, null), insF: F ? L.fsInsight(null, F) : [],
       s: lite(S, function (x) { return { t: x.t, loc: x.loc, svc: x.svc, top: x.byC.slice(0, 5).map(function (c) { return [c.nm, c.t, c.ty]; }), n: x.n }; }),
       f: lite(F, function (x) { return { sum: x.sum, el: x.el, top: x.items.slice(0, 5).map(function (i) { return [i.nm, i.a]; }) }; }) };
   } catch (e) { return null; }
@@ -3080,22 +3083,27 @@ function fsBrief_(d, cost) {
 // The finance and sales part of the weekly briefing email.
 function fsMailPart_(d, cost, k) {
   var B = fsBrief_(d, cost); if (!B) return "";
-  var S = B.s, F = B.f, rows = "", chg = function (a, b) { return b ? k.chg((a - b) / b) : ""; };
-  if (S && (S.has || S.hasPrev)) {
-    rows += k.td(["<b>Modjo sales</b>", "<b>" + k.n(S.cur.t) + "</b>", k.n(S.prev.t), chg(S.cur.t, S.prev.t), k.n(S.ytd.t)], true) +
-      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Local customers", k.n(S.cur.loc), k.n(S.prev.loc), chg(S.cur.loc, S.prev.loc), k.n(S.ytd.loc)]) +
-      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Service slaughter", k.n(S.cur.svc), k.n(S.prev.svc), chg(S.cur.svc, S.prev.svc), k.n(S.ytd.svc)]);
-  }
+  var S = B.s, F = B.f, out = "", chg = function (a, b) { return b ? k.chg((a - b) / b) : ""; };
+  var ul = function (arr) { var x = arr.map(function (f) { return '<li style="font:13px/1.45 Arial;margin:3px 0">' + k.e(f[1]) + "</li>"; }).join(""); return x ? '<ul style="margin:8px 0 0;padding-left:18px">' + x + "</ul>" : ""; };
+  var head = k.th(["ETB", "This week", "Week before", "Change", "Year to date"]);
+  // 31.0: finance and Modjo local sales are separate departments, so each has its own section
   if (F && (F.has || F.hasPrev)) {
     var c = F.cur.sum, p = F.prev.sum, y = F.ytd.sum;
-    rows += k.td(["<b>Operating cost</b>", "<b>" + k.n(c.op) + "</b>", k.n(p.op), chg(c.op, p.op), k.n(y.op)], true) +
+    out += k.bar("Finance", k.e(B.label)) + k.tbl(head +
+      k.td(["<b>Total operating cost</b>", "<b>" + k.n(c.op) + "</b>", k.n(p.op), chg(c.op, p.op), k.n(y.op)], true) +
       k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Manufacturing cost", k.n(c.mfg), k.n(p.mfg), chg(c.mfg, p.mfg), k.n(y.mfg)]) +
       k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Period cost", k.n(c.per), k.n(p.per), chg(c.per, p.per), k.n(y.per)]) +
-      k.td(["Capital expenditure", k.n(c.cx), k.n(p.cx), chg(c.cx, p.cx), k.n(y.cx)]);
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Variable", k.n(c.vr), k.n(p.vr), chg(c.vr, p.vr), k.n(y.vr)]) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Fixed", k.n(c.fx), k.n(p.fx), chg(c.fx, p.fx), k.n(y.fx)]) +
+      k.td(["Capital expenditure", k.n(c.cx), k.n(p.cx), chg(c.cx, p.cx), k.n(y.cx)])) + ul(B.insF);
   }
-  if (!rows) return "";
-  var ins = B.ins.map(function (f) { return '<li style="font:13px/1.45 Arial;margin:3px 0">' + k.e(f[1]) + "</li>"; }).join("");
-  return k.bar("Finance and Modjo sales", k.e(B.label)) + k.tbl(k.th(["ETB", "This week", "Week before", "Change", "Year to date"]) + rows) + (ins ? '<ul style="margin:8px 0 0;padding-left:18px">' + ins + "</ul>" : "");
+  if (S && (S.has || S.hasPrev)) {
+    out += k.bar("Modjo local sales", k.e(B.label)) + k.tbl(head +
+      k.td(["<b>Modjo sales</b>", "<b>" + k.n(S.cur.t) + "</b>", k.n(S.prev.t), chg(S.cur.t, S.prev.t), k.n(S.ytd.t)], true) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Local customers", k.n(S.cur.loc), k.n(S.prev.loc), chg(S.cur.loc, S.prev.loc), k.n(S.ytd.loc)]) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Service slaughter", k.n(S.cur.svc), k.n(S.prev.svc), chg(S.cur.svc, S.prev.svc), k.n(S.ytd.svc)])) + ul(B.insS);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- 27.0: material management (MM)

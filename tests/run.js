@@ -920,5 +920,29 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("30.0 masters: the admin archives a customer and its past sales stay", k3.ok && k3.cust[0].on === false && sF.sheets.sales_lines.data.length === 3);
   ok("30.0 app: Finance & sales tab, entry, masters, Excel and the weekly briefing panel", /function fsTab\(\)/.test(html) && /fsSave\("fsCost"/.test(html) && /fsSave\("fsSales"/.test(html) && /fsSave\("fsPrice"/.test(html) && /SUBTOTAL\(109,/.test(html) && /function mdFsPanel/.test(html) && /fsMailPart_\(/.test(gs) && /un: v\.u/.test(html) && /q\.un, 12/.test(gs));
 }
+// 31.0: finance and Modjo local sales are separate departments; cost entry and the cost summary follow the cost register
+{
+  const items = [{ n: "1", nm: "Mat A", el: "Direct material", b: "Variable" }, { n: "2", nm: "Wages", el: "Direct labour", b: "Fixed" }, { n: "3", nm: "Power", el: "Manufacturing overhead", b: "Variable" },
+    { n: "4", nm: "Rent", el: "Manufacturing overhead", b: "Fixed" }, { n: "5", nm: "Truck", el: "Capital expenditure", b: "-" }];
+  const W = "2026-12-04", F = L.finReport([{ w: W, n: "1", a: 1000 }, { w: W, n: "2", a: 200 }, { w: W, n: "3", a: 50 }, { w: W, n: "4", a: 30 }, { w: W, n: "5", a: 500 }], items, W);
+  ok("31.0 cost summary: variable and fixed per cost element, as in the register", F.cur.vf["Manufacturing overhead"].join() === "50,30" && F.cur.vf["Direct labour"].join() === "0,200" && F.cur.vf["Direct material"].join() === "1000,0" && F.cur.vf["Capital expenditure"].join() === "0,0", F.cur.vf);
+  ok("31.0 cost summary: the element splits add up to the operating cost", Object.keys(F.cur.vf).reduce((t, k) => t + F.cur.vf[k][0] + F.cur.vf[k][1], 0) === F.cur.sum.op && F.cur.sum.op === 1280);
+  const sF = { sheets: {}, now: "2026-12-11T09:00:00Z" }; makeEnv(CODE, sF).setup(); sF.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  sF.sheets.Users.data.push(["fin1", "Fin Head", "Finance Head", "1234", "finance", "no", "no", "Y", ""], ["sal1", "Sales One", "Modjo Local Sales", "1234", "sales", "no", "no", "Y", ""]);
+  const cF = (o, u) => JSON.parse(makeEnv(CODE, sF).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const xf = cF({ a: "ctx" }, "fin1").ctx.fs, xs = cF({ a: "ctx" }, "sal1").ctx.fs, xa = cF({ a: "ctx" }, "tadele").ctx.fs;
+  ok("31.0 access: finance sees finance only, sales sees sales only, the admin sees both", xf.cost && !xf.sv && xs.sv && !xs.cost && xa.cost && xa.sv, [xf, xs, xa]);
+  const df = cF({ a: "fsData" }, "fin1"), ds = cF({ a: "fsData" }, "sal1");
+  ok("31.0 access: finance gets no sales data and sales gets no cost data", df.items && df.lines === undefined && df.cust === undefined && ds.lines && ds.items === undefined && ds.cost === undefined, [Object.keys(df), Object.keys(ds)]);
+  cF({ a: "fsItem", nm: "Mat A", el: "Direct material", b: "Variable" }, "fin1");
+  const a1 = cF({ a: "fsCost", w: W, lines: [{ n: "1", a: 500 }] }, "fin1"), a2 = cF({ a: "fsCost", w: W, lines: [{ n: "1", a: "" }], why: "Line removed" }, "fin1");
+  ok("31.0 cost entry: a removed line clears the saved amount, with the reason", a1.ok && a2.ok && !L.finEff(a2.cost)[W + "|1"], a2.error);
+  const gsx = makeEnv(CODE, sF), k = { e: x => String(x), n: x => String(x), chg: x => String(x), td: a => "<tr>" + a.join("|") + "</tr>", th: a => a.join("|"), tbl: x => "<table>" + x + "</table>", bar: (a, b) => "[" + a + "]" };
+  cF({ a: "fsCost", w: W, lines: [{ n: "1", a: 700 }], why: "Back again" }, "fin1");
+  const m1 = typeof gsx.fsMailPart_ === "function" ? gsx.fsMailPart_("2026-12-11", true, k) : "";
+  ok("31.0 briefing email: finance has its own section, and no sales and cost mixing", /\[Finance\]/.test(m1) && !/Sales less operating cost/.test(m1) && !/Finance and Modjo sales/.test(m1), m1.slice(0, 300));
+  ok("31.0 app: separate Finance and Sales tabs, each with its own report and Excel", /fin: fsTab, sales: fsTab/.test(html) && /function finExcel\(\)/.test(html) && /function salesExcel\(\)/.test(html) && /function finReportView\(\)/.test(html) && !/Sales less operating cost/.test(html));
+  ok("31.0 app: cost entry is a list of lines with the cost item picked and the amount typed", /data-fci=/.test(html) && /data-fca=/.test(html) && /Add a line/.test(html));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

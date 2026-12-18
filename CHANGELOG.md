@@ -1,5 +1,11 @@
 # Changelog
 
+## 31.0
+- Finance and Modjo local sales are now separate departments: separate tabs, reports, Excel files, email sections and access.
+- Cost entry works like the Finance Cost Register: pick a cost item, type the amount, and the element, behaviour and group fill in.
+- The Finance report follows the Cost Summary sheet: operating cost, variable and fixed shares, capital spending, and cost by element with variable, fixed, share, previous week and year to date.
+- The Cost items list matches the register; unused items were removed.
+
 ## 30.0
 - Finance & sales: weekly cost entry by cost item (Finance Head) and weekly Modjo local sales entry by customer and product (Modjo Local Sales), with customers, products and selling prices kept by Modjo Local Sales and Admin.
 - Company weeks run Friday to Thursday. Operating cost = manufacturing + period cost; capital spending is kept apart.
