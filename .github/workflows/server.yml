@@ -1,0 +1,63 @@
+# Updates the LUNA server (Google Apps Script) by itself whenever a newer Code.gs is uploaded to GitHub.
+# The server address stays the same, so no phone or computer needs any change.
+# It runs the tests first; if a test fails, the server is not touched.
+# It does nothing until the two secrets LUNA_SCRIPT_ID and CLASPRC_JSON are added (see docs/SERVER-AUTO-UPDATE.md).
+# By hand: Actions tab > "Update the server" > Run workflow (tick "Only check" to test without changing anything).
+name: Update the server
+
+on:
+  push:
+    branches: [main]
+    paths: ["Code.gs", "appsscript.json"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only check (change nothing)"
+        type: boolean
+        default: false
+      force:
+        description: "Update even if the server already has this version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luna-server-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run the tests first
+        run: node tests/run.js
+
+      - name: Check that auto-update is switched on
+        id: on
+        env:
+          HAS_ID: ${{ secrets.LUNA_SCRIPT_ID != '' }}
+          HAS_LOGIN: ${{ secrets.CLASPRC_JSON != '' }}
+        run: |
+          if [ "$HAS_ID" = "true" ] && [ "$HAS_LOGIN" = "true" ]; then
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Automatic server updates are off: add the LUNA_SCRIPT_ID and CLASPRC_JSON secrets to switch them on." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Put the new code on the server
+        if: steps.on.outputs.go == 'yes'
+        env:
+          LUNA_SCRIPT_ID: ${{ secrets.LUNA_SCRIPT_ID }}
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          LUNA_DEPLOYMENT_ID: ${{ vars.LUNA_DEPLOYMENT_ID }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: node .github/scripts/deploy-server.js
