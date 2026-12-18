@@ -1,5 +1,11 @@
 # Changelog
 
+## 29.0: a calm product-page look, a guilloche security background, short reports (18 Dec 2026)
+
+- Look only, nothing that works changes. The 28.1 dashboard layout is replaced: a light grey page with white tiles and no shadows, large semibold headlines in the device's own font, one accent colour (LUNA blue), translucent top bars and a floating tab bar. Dark mode is true black with dark grey tiles.
+- An original guilloche (security-print) pattern, made for LUNA as transparent PNGs, sits faintly behind the page header and the report headers. The old L-mark watermark is off in the LUNA look. The files are cached for offline use.
+- Reports are shorter: the Managing Director briefing opens with the key figures per species and "What this means"; the full briefing is one tap away. The daily report and the material report do the same with "Show the full tables". Printing opens everything, and the Excel, share text and emails stay complete.
+
 ## 28.1: a dashboard layout in the style of meat industry ERP systems (18 Dec 2026)
 
 - Look only, nothing that works changes. The Today page opens on a light page header with the greeting, the name and a live date line.
