@@ -7151,7 +7151,7 @@ var XL = (function () {
       "<div><span>Total operating cost</span><b>" + fsM(c.op) + "</b><small>ETB · " + (F.hasPrev ? fsPct(c.op, p.op) + " on the week before" : "No previous week data") + "</small></div>" +
       "<div><span>Variable cost</span><b>" + fsM(c.vr) + "</b><small>ETB · " + pc(c.vr) + "</small></div>" +
       "<div><span>Fixed cost</span><b>" + fsM(c.fx) + "</b><small>ETB · " + pc(c.fx) + "</small></div>" +
-      "<div><span>Capital expenditure</span><b>" + fsM(c.cx) + "</b><small>ETB · " + (F.hasPrev ? fsPct(c.cx, p.cx) + " on the week before" : "No previous week data") + "</small></div>" +
+      "<div><span>Capital expenditure</span><b>" + fsM(c.cx) + "</b><small>ETB · " + (!F.hasPrev ? "No previous week data" : (p.cx ? fsPct(c.cx, p.cx) + " on the week before" : "None the week before")) + "</small></div>" +
       '</div><div class="h">What this means</div><ul>' + L.fsInsight(null, F).map(function (x) { return '<li class="' + (x[0] === "g" ? "" : x[0]) + '">' + esc(x[1]) + "</li>"; }).join("") + "</ul></div>";
     // cost by element, as in the register: variable, fixed, this week, share, previous week, year to date
     var sh = function (v) { return c.op ? (v / c.op * 100).toFixed(1) + "%" : ""; };
