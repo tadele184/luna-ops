@@ -1613,7 +1613,136 @@ var L = (function () {
     tot.part = lines.some(function (l) { return l.fv === null; });      // a total that leaves out a missing line is marked partial
     return { cur: cur, per: a.per || "", fh: fh, lines: lines, tot: tot, miss: miss.filter(function (m, i) { return miss.indexOf(m) === i; }), f: f };
   }
+  // ---------------------------------------------------------------- 30.0: company weeks, finance costs and Modjo local sales
+  // A company week runs Friday to Thursday. Week 1 of year Y starts 7 days before the Friday on or before 1 January of Y,
+  // so 2026 has 53 weeks (Week 1 = 19 to 25 Dec 2025, Week 53 = 18 to 24 Dec 2026) and Week 1 of 2027 starts 25 Dec 2026.
+  var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function cwFirst(y) { var j = y + "-01-01", wd = new Date(j + "T00:00:00Z").getUTCDay(); return addDays(j, -((wd + 2) % 7) - 7); }
+  function cwOf(d) {
+    var y = +d.slice(0, 4) + 1; while (cwFirst(y) > d) y--;
+    var f = cwFirst(y), n = Math.floor(diff(d, f) / 7) + 1, s = addDays(f, 7 * (n - 1));
+    return { y: y, n: n, s: s, e: addDays(s, 6) };
+  }
+  function cwDM(d) { return d.slice(8, 10) + " " + MONS[+d.slice(5, 7) - 1]; }
+  function cwLabel(s) { var w = cwOf(s); return "Week " + w.n + " (" + cwDM(w.s) + " - " + cwDM(w.e) + " " + w.e.slice(0, 4) + ")"; }
+  function cwYearStart(s) { return cwFirst(cwOf(s).y); }
+  function cwList(s, k) { var out = []; for (var i = k - 1; i >= 0; i--) out.push(addDays(cwOf(s).s, -7 * i)); return out; }   // the k weeks up to s, oldest first
+  var FIN_EL = [["Direct material", "Manufacturing cost"], ["Direct labour", "Manufacturing cost"], ["Manufacturing overhead", "Manufacturing cost"],
+    ["Selling & distribution", "Period cost"], ["Administration", "Period cost"], ["Finance cost", "Period cost"], ["Capital expenditure", "Capital expenditure"]];
+  var FIN_GROUP = {}; FIN_EL.forEach(function (e) { FIN_GROUP[e[0]] = e[1]; });
+  function finGroup(el) { return FIN_GROUP[el] || ""; }
+  // The effective amount of each item in each week: the latest row for a week and item counts. rows: [{w, n, a}]
+  function finEff(rows) { var o = {}; (rows || []).forEach(function (r) { o[r.w + "|" + r.n] = +r.a || 0; }); return o; }
+  // One week (or a set of weeks) of costs, laid out like the Cost Summary: elements, groups, variable and fixed, capex apart.
+  function finWeek(eff, items, weeks) {
+    var byN = {}, el = {}, it = {}, sum = { mfg: 0, per: 0, op: 0, vr: 0, fx: 0, cx: 0, moV: 0, moF: 0, n: 0 };
+    (items || []).forEach(function (i) { byN[i.n] = i; });
+    FIN_EL.forEach(function (e) { el[e[0]] = 0; });
+    weeks.forEach(function (w) {
+      Object.keys(eff).forEach(function (k) {
+        if (k.split("|")[0] !== w) return;
+        var n = k.split("|")[1], a = eff[k], i = byN[n]; if (!a) return;
+        var e = i ? i.el : "", g = finGroup(e), b = i ? i.b : "";
+        if (!g) return;
+        el[e] = (el[e] || 0) + a; sum.n++;
+        it[n] = (it[n] || 0) + a;
+        if (g === "Capital expenditure") { sum.cx += a; return; }
+        if (g === "Manufacturing cost") sum.mfg += a; else sum.per += a;
+        if (b === "Fixed") sum.fx += a; else sum.vr += a;
+        if (e === "Manufacturing overhead") { if (b === "Fixed") sum.moF += a; else sum.moV += a; }
+      });
+    });
+    sum.op = sum.mfg + sum.per;
+    Object.keys(sum).forEach(function (k) { sum[k] = rnd(sum[k], 2); });
+    Object.keys(el).forEach(function (k) { el[k] = rnd(el[k], 2); });
+    var list = Object.keys(it).map(function (n) { var i = byN[n] || {}; return { n: n, nm: i.nm || ("Item " + n), el: i.el || "", b: i.b || "", a: rnd(it[n], 2) }; }).sort(function (a, b) { return b.a - a.a; });
+    return { el: el, sum: sum, items: list };
+  }
+  // This week, the week before and the company year to date, for the week that starts on s.
+  function finReport(rows, items, s) {
+    var eff = finEff(rows), w = cwOf(s).s, p = addDays(w, -7), y0 = cwYearStart(w), ytd = [];
+    for (var x = y0; x <= w; x = addDays(x, 7)) ytd.push(x);
+    var trend = cwList(w, 8).map(function (x) { return [x, finWeek(eff, items, [x]).sum.op]; });
+    var entered = function (x) { return Object.keys(eff).some(function (k) { return k.split("|")[0] === x; }); };
+    return { w: w, cur: finWeek(eff, items, [w]), prev: finWeek(eff, items, [p]), ytd: finWeek(eff, items, ytd), trend: trend, has: entered(w), hasPrev: entered(p), weeks: ytd.length };
+  }
+  // Modjo local sales. lines: [{w, c, p, q, pr}]; the latest line for a week, customer and product counts.
+  function salesEff(lines) {
+    var o = {};
+    (lines || []).forEach(function (l) {
+      var q = +l.q || 0, pr = l.pr === "" || l.pr === null || l.pr === undefined ? null : +l.pr, k = l.w + "|" + l.c + "|" + l.p;
+      if (!q && !pr) { delete o[k]; return; }
+      o[k] = { w: l.w, c: l.c, p: l.p, q: q, pr: pr, t: pr === null ? 0 : rnd(q * pr, 4) };
+    });
+    return o;
+  }
+  // The price of a product for a customer in a week: the latest price set from that week or earlier. prices: [{c, p, pr, f, on}]
+  function salesPrice(prices, c, p, w) {
+    var best = null;
+    (prices || []).forEach(function (x) { if (x.c === c && x.p === p && x.f <= w && (!best || x.f >= best.f)) best = x; });
+    return best;
+  }
+  // The products a customer buys in a week (a price row that is on), in the order they were first listed.
+  function salesProds(prices, c, w) {
+    var seen = [];
+    (prices || []).forEach(function (x) { if (x.c === c && seen.indexOf(x.p) < 0) seen.push(x.p); });
+    return seen.filter(function (p) { var b = salesPrice(prices, c, p, w); return b && b.on; });
+  }
+  function salesWeek(eff, cust, prod, weeks) {
+    var C = {}, P = {}, out = { t: 0, loc: 0, svc: 0, n: 0, q0: [] }, byC = {}, byP = {};
+    (cust || []).forEach(function (c) { C[c.id] = c; }); (prod || []).forEach(function (p) { P[p.id] = p; });
+    Object.keys(eff).forEach(function (k) {
+      var l = eff[k]; if (weeks.indexOf(l.w) < 0) return;
+      var c = C[l.c] || { id: l.c, nm: l.c, ty: "local" }, p = P[l.p] || { id: l.p, nm: l.p, u: "" };
+      out.n++; out.t += l.t; if (c.ty === "service") out.svc += l.t; else out.loc += l.t;
+      if (l.q && l.pr === null) out.q0.push([c.nm, p.nm, l.w]);
+      var bc = byC[c.id] = byC[c.id] || { id: c.id, nm: c.nm, ty: c.ty || "local", t: 0, n: 0 }; bc.t += l.t; bc.n++;
+      var bp = byP[p.id] = byP[p.id] || { id: p.id, nm: p.nm, u: p.u || "", q: 0, t: 0 }; bp.q += l.q; bp.t += l.t;
+    });
+    ["t", "loc", "svc"].forEach(function (k) { out[k] = rnd(out[k], 2); });
+    out.byC = Object.keys(byC).map(function (k) { byC[k].t = rnd(byC[k].t, 2); return byC[k]; }).sort(function (a, b) { return b.t - a.t; });
+    out.byP = Object.keys(byP).map(function (k) { byP[k].t = rnd(byP[k].t, 2); byP[k].q = rnd(byP[k].q, 2); return byP[k]; }).sort(function (a, b) { return b.t - a.t; });
+    return out;
+  }
+  function salesReport(lines, cust, prod, s) {
+    var eff = salesEff(lines), w = cwOf(s).s, p = addDays(w, -7), y0 = cwYearStart(w), ytd = [];
+    for (var x = y0; x <= w; x = addDays(x, 7)) ytd.push(x);
+    var trend = cwList(w, 8).map(function (x) { return [x, salesWeek(eff, cust, prod, [x]).t]; });
+    var entered = function (x) { return Object.keys(eff).some(function (k) { return eff[k].w === x; }); };
+    return { w: w, cur: salesWeek(eff, cust, prod, [w]), prev: salesWeek(eff, cust, prod, [p]), ytd: salesWeek(eff, cust, prod, ytd), trend: trend, has: entered(w), hasPrev: entered(p), weeks: ytd.length };
+  }
+  function pctCh(a, b) { return b ? (a - b) / b : null; }
+  // The few findings that matter, most important first: [level, text], level "r" (act), "a" (watch), "g" (good), "i" (info)
+  function fsInsight(S, F) {
+    var out = [], f0 = function (x) { return Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); }, pc = function (x) { return Math.round(Math.abs(x) * 100) + "%"; };
+    if (S) {
+      if (!S.has) out.push(["a", "No Modjo sales are entered for this week yet."]);
+      else {
+        var ch = pctCh(S.cur.t, S.prev.t);
+        if (ch !== null) out.push([ch < -0.1 ? "r" : ch > 0.1 ? "g" : "i", "Modjo sales were " + f0(S.cur.t) + " ETB, " + (ch >= 0 ? "up " : "down ") + pc(ch) + " on the week before (" + f0(S.prev.t) + ")."]);
+        else out.push(["i", "Modjo sales were " + f0(S.cur.t) + " ETB. The week before has no sales entered to compare."]);
+        var top = S.cur.byC[0];
+        if (top && S.cur.t) { var sh = top.t / S.cur.t; out.push([sh > 0.6 ? "a" : "i", top.nm + " bought " + pc(sh) + " of the week's sales" + (sh > 0.6 ? ", so the week depends on one customer." : ".")]); }
+        if (S.cur.svc) out.push(["i", "Service slaughter brought " + f0(S.cur.svc) + " ETB, " + pc(S.cur.svc / S.cur.t) + " of the week."]);
+        if (S.cur.q0.length) out.push(["r", S.cur.q0.length + " sales line" + (S.cur.q0.length > 1 ? "s have" : " has") + " a quantity but no price, so " + (S.cur.q0.length > 1 ? "they count" : "it counts") + " as zero: " + S.cur.q0.slice(0, 3).map(function (x) { return x[1] + " (" + x[0] + ")"; }).join(", ") + "."]);
+      }
+    }
+    if (F) {
+      if (!F.has) out.push(["a", "No costs are entered for this week yet."]);
+      else {
+        var c = F.cur.sum, cp = pctCh(c.op, F.prev.sum.op);
+        out.push([cp !== null && cp > 0.15 ? "r" : cp !== null && cp > 0.05 ? "a" : "i", "Operating cost was " + f0(c.op) + " ETB" + (cp !== null ? ", " + (cp >= 0 ? "up " : "down ") + pc(cp) + " on the week before." : ".")]);
+        var big = F.cur.items.filter(function (i) { return finGroup(i.el) !== "Capital expenditure"; })[0];
+        if (big && c.op) out.push(["i", "The largest cost was " + big.nm + " at " + f0(big.a) + " ETB, " + pc(big.a / c.op) + " of operating cost."]);
+        if (c.op) out.push(["i", "Manufacturing cost was " + pc(c.mfg / c.op) + " of operating cost, and " + pc(c.vr / c.op) + " of operating cost is variable."]);
+        if (c.cx) out.push(["i", "Capital spending of " + f0(c.cx) + " ETB is kept out of operating cost."]);
+      }
+    }
+    return out;
+  }
   return {
+    cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
+    salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
@@ -1645,7 +1774,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "29.0";
+var VERSION = "30.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1675,10 +1804,16 @@ var HEAD = {
   mm_prices: ["id", "item_code", "supplier", "currency", "unit", "price", "effective_date", "entered_by", "entered_at", "status", "note"],
   mm_std: ["id", "item_code", "basis", "factor", "unit", "note", "active", "updated_at", "updated_by"],
   mm_veh: ["date", "vehicles", "note", "entered_by", "entered_at"],
+  fin_items: ["no", "cost_item", "cost_element", "behaviour", "active", "updated_at", "updated_by"],
+  fin_cost: ["week_start", "week", "item_no", "cost_item", "amount_etb", "note", "entered_by", "entered_at"],
+  sales_cust: ["id", "customer", "type", "active", "updated_at", "updated_by"],
+  sales_prod: ["id", "product", "unit", "active", "updated_at", "updated_by"],
+  sales_price: ["customer_id", "customer", "product_id", "product", "price_etb", "from_week_start", "active", "updated_at", "updated_by"],
+  sales_lines: ["week_start", "week", "customer_id", "customer", "product_id", "product", "qty", "price_etb", "total_etb", "entered_by", "entered_at"],
   mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
   mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { fin_items: 4, fin_cost: 4, sales_cust: 4, sales_prod: 4, sales_price: 4, sales_lines: 6, Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2378,6 +2513,7 @@ function doPost(e) {
     if (/^call/.test(q.a)) return json_(call_(q, user));
     if (/^master/.test(q.a)) return json_(master_(q, user));
     if (/^mm[A-Z]/.test(q.a)) return json_(mm_(q, user));
+    if (/^fs[A-Z]/.test(q.a)) return json_(fs_(q, user));
     if (/^srv[A-Z]/.test(q.a)) return json_(srv_(q, user));
     if (/^admin/.test(q.a)) return json_(user.admin ? admin_(q, user) : { ok: false, error: "Only the admin can do this." });
     return json_({ ok: false, error: "Unknown request." });
@@ -2417,6 +2553,8 @@ function users_() {
     out.push({ u: u, nm: String(v[i][1] || u), r: String(v[i][2] || ""), pin: String(v[i][3] == null ? "" : v[i][3]).trim(),
       k: forms_(v[i][4], admin), xl: admin || yes_(v[i][5]), admin: admin, active: yes_(v[i][7]), row: i + 1,
       email: String(v[i][8] || "").trim(), mgr: admin || /manager/i.test(String(v[i][2] || "")),
+      fin: admin || /\bfin(ance)?\b/i.test(String(v[i][4] || "")), finHead: admin || (/\bfin(ance)?\b/i.test(String(v[i][4] || "")) && FIN_HEAD_ROLE_.test(String(v[i][2] || ""))),
+      sales: admin || /\bsales\b/i.test(String(v[i][4] || "")),
       mm: admin || /\b(mm|materials?)\b/i.test(String(v[i][4] || "")), mmHead: admin || (/\b(mm|materials?)\b/i.test(String(v[i][4] || "")) && MM_HEAD_ROLE_.test(String(v[i][2] || ""))) });
   }
   return out;
@@ -2759,10 +2897,205 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, mm: !!user.mm, mmHead: !!user.mmHead, k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, mm: !!user.mm, mmHead: !!user.mmHead, fs: fsAccess_(user), k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
+}
+
+// ---------------------------------------------------------------- 30.0: finance costs and Modjo local sales (company weeks, Friday to Thursday)
+// Who: the admin; anybody whose Forms cell in Users says "finance" (cost entry) or "sales" (Modjo local sales); the people on
+// the briefing list read both. The finance head (a role that reads like "Finance Head") and the admin keep the cost items;
+// sales users and the admin keep the customers, products and selling prices. Nothing is deleted: every save adds a row, the
+// latest row for a week and item (or week, customer and product) counts, and every change of a saved figure is in Audit.
+var FIN_HEAD_ROLE_ = /financ.*(head|manager|director)|\bcfo\b/i;
+function fsAccess_(user) {
+  var v = !!(user.admin || user.fin || user.sales || canBrief_(user));
+  return { v: v, cost: !!(user.admin || user.fin || canBrief_(user)), fe: !!(user.admin || user.fin), fh: !!(user.admin || user.finHead), se: !!(user.admin || user.sales) };
+}
+function fsTxt_(v, n) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n || 80); }
+function fsKey_(v) { return fsTxt_(v).toLowerCase(); }
+function fsWeek_(v) { var d = iso_(v); return L.isISO(d) ? L.cwOf(d).s : ""; }
+function fsItems_() {
+  return sheet_("fin_items").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim() && String(r[1]).trim(); }).map(function (r, i) {
+    return { n: String(r[0]).trim(), nm: fsTxt_(r[1]), el: fsTxt_(r[2]), b: fsTxt_(r[3]) || "-", on: String(r[4] || "Y").toUpperCase() !== "N", row: i + 2 };
+  });
+}
+function fsCost_() {
+  return sheet_("fin_cost").getDataRange().getValues().slice(1).filter(function (r) { return fsWeek_(r[0]) && String(r[2]).trim(); }).map(function (r) {
+    return { w: fsWeek_(r[0]), n: String(r[2]).trim(), a: Number(r[4]) || 0, nt: String(r[5] || ""), by: String(r[6] || ""), at: at_(r[7]) };
+  });
+}
+function fsCust_() {
+  return sheet_("sales_cust").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r, i) {
+    return { id: String(r[0]).trim(), nm: fsTxt_(r[1]), ty: /serv/i.test(String(r[2])) ? "service" : "local", on: String(r[3] || "Y").toUpperCase() !== "N", row: i + 2 };
+  });
+}
+function fsProd_() {
+  return sheet_("sales_prod").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim(); }).map(function (r, i) {
+    return { id: String(r[0]).trim(), nm: fsTxt_(r[1]), u: fsTxt_(r[2], 12) || "kg", on: String(r[3] || "Y").toUpperCase() !== "N", row: i + 2 };
+  });
+}
+function fsPrices_() {
+  return sheet_("sales_price").getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim() && String(r[2]).trim() && fsWeek_(r[5]); }).map(function (r) {
+    return { c: String(r[0]).trim(), p: String(r[2]).trim(), pr: r[4] === "" || r[4] === null ? "" : Number(r[4]) || 0, f: fsWeek_(r[5]), on: String(r[6] || "Y").toUpperCase() !== "N", at: at_(r[7]), by: String(r[8] || "") };
+  });
+}
+function fsLines_() {
+  return sheet_("sales_lines").getDataRange().getValues().slice(1).filter(function (r) { return fsWeek_(r[0]) && String(r[2]).trim() && String(r[4]).trim(); }).map(function (r) {
+    return { w: fsWeek_(r[0]), c: String(r[2]).trim(), p: String(r[4]).trim(), q: Number(r[6]) || 0, pr: r[7] === "" || r[7] === null ? "" : Number(r[7]) || 0, by: String(r[9] || ""), at: at_(r[10]) };
+  });
+}
+function fsData_(user) {
+  var a = fsAccess_(user), t = today_(), out = { ok: true, t: t, cw: L.cwOf(t).s, me: { u: user.u, nm: user.nm, admin: !!user.admin, cost: a.cost, fe: a.fe, fh: a.fh, se: a.se },
+    cust: fsCust_(), prod: fsProd_(), prices: fsPrices_(), lines: fsLines_() };
+  out.cust.forEach(function (x) { delete x.row; }); out.prod.forEach(function (x) { delete x.row; });
+  if (a.cost) { out.items = fsItems_(); out.items.forEach(function (x) { delete x.row; }); out.cost = fsCost_(); }
+  return out;
+}
+function fs_(q, user) {
+  var a = fsAccess_(user);
+  if (!a.v) return { ok: false, error: "Finance and sales are not open for you. Ask the admin." };
+  if (q.a === "fsData") return fsData_(user);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var r = fsDo_(q, user, a);
+    if (r && r.ok === false) { log_(user.nm, "Finance & sales blocked", "", "", r.error); return r; }
+    var d = fsData_(user); if (r && r.msg) d.msg = r.msg; return d;
+  } finally { lock.releaseLock(); }
+}
+function fsDo_(q, user, a) {
+  var t = today_(), cw = L.cwOf(t).s, why = fsTxt_(q.why, 300), at = now_();
+  var wkOk = function (w) { return w && w <= cw && w >= "2020-01-01"; };
+  if (q.a === "fsCost") {                                   // a week of costs (finance)
+    if (!a.fe) return { ok: false, error: "Only finance or the admin can enter costs." };
+    var w = fsWeek_(q.w); if (!wkOk(w)) return { ok: false, error: "Choose a week up to this week." };
+    var items = fsItems_(), byN = {}; items.forEach(function (i) { byN[i.n] = i; });
+    var eff = L.finEff(fsCost_()), add = [], changed = 0, bad = "";
+    (Array.isArray(q.lines) ? q.lines : []).forEach(function (l) {
+      var n = String(l.n || "").trim(), v = l.a === "" || l.a === null || l.a === undefined ? 0 : Number(String(l.a).replace(/,/g, ""));
+      if (!byN[n]) { bad = bad || "A cost item is not in the list. Reload and try again."; return; }
+      if (!isFinite(v) || v < 0 || v > 1e11) { bad = bad || "Check the amount for " + byN[n].nm + "."; return; }
+      v = Math.round(v * 100) / 100;
+      var old = eff[w + "|" + n] || 0; if (Math.abs(old - v) < 0.005) return;
+      if (old) changed++;
+      add.push([w, L.cwLabel(w), n, byN[n].nm, v, fsTxt_(l.nt, 120), user.nm, at, old]);
+    });
+    if (bad) return { ok: false, error: bad };
+    if (!add.length) return { ok: true, msg: "Nothing changed." };
+    if (changed && why.length < 3) return { ok: false, error: "You changed " + changed + " saved amount" + (changed > 1 ? "s" : "") + ". Give the reason in a few words.", confirm: true };
+    var sh = sheet_("fin_cost"); sh.getRange(sh.getLastRow() + 1, 1, add.length, 8).setValues(add.map(function (x) { return x.slice(0, 8); }));
+    add.forEach(function (x) { if (x[8]) auditOne_(user.nm, "Finance cost", x[2], x[3] + " · " + x[1], x[8], x[4], why); });
+    log_(user.nm, "Finance costs saved", "", w, add.length + " line" + (add.length > 1 ? "s" : "") + " for " + L.cwLabel(w));
+    return { ok: true, msg: "Saved " + add.length + " cost line" + (add.length > 1 ? "s" : "") + " for " + L.cwLabel(w) + "." };
+  }
+  if (q.a === "fsItem") {                                   // add or change a cost item (finance head or admin)
+    if (!a.fh) return { ok: false, error: "Only the finance head or the admin can change the cost items." };
+    var it = fsItems_(), nm = fsTxt_(q.nm), el = fsTxt_(q.el), b = /^fix/i.test(q.b) ? "Fixed" : /^var/i.test(q.b) ? "Variable" : "-";
+    if (!nm) return { ok: false, error: "Give the cost item a name." };
+    if (!L.finGroup(el)) return { ok: false, error: "Choose the cost element." };
+    if (el === "Capital expenditure") b = "-"; else if (b === "-") return { ok: false, error: "Choose variable or fixed." };
+    var same = it.filter(function (i) { return fsKey_(i.nm) === fsKey_(nm) && i.n !== String(q.n || ""); })[0];
+    if (same) return { ok: false, error: "There is already a cost item called " + same.nm + "." };
+    var on = q.on === false || q.on === "N" ? "N" : "Y", ish = sheet_("fin_items");
+    if (q.n) {
+      var cur = it.filter(function (i) { return i.n === String(q.n); })[0]; if (!cur) return { ok: false, error: "Cost item not found." };
+      [["cost_item", cur.nm, nm], ["cost_element", cur.el, el], ["behaviour", cur.b, b], ["active", cur.on ? "Y" : "N", on]].forEach(function (f) { if (String(f[1]) !== String(f[2])) auditOne_(user.nm, "Cost item", cur.n, f[0], f[1], f[2], why); });
+      ish.getRange(cur.row, 2, 1, 6).setValues([[nm, el, b, on, at, user.nm]]);
+      return { ok: true, msg: on === "N" ? nm + " is archived. Its past amounts stay in the reports." : "Saved " + nm + "." };
+    }
+    var next = it.reduce(function (m, i) { return Math.max(m, Number(i.n) || 0); }, 0) + 1;
+    ish.appendRow([String(next), nm, el, b, "Y", at, user.nm]);
+    auditOne_(user.nm, "Cost item", next, "added", "", nm + " · " + el + " · " + b, why);
+    return { ok: true, msg: "Added " + nm + "." };
+  }
+  if (!a.se) return { ok: false, error: "Only Modjo sales or the admin can change sales." };
+  var cust = fsCust_(), prod = fsProd_(), C = {}, P = {}; cust.forEach(function (c) { C[c.id] = c; }); prod.forEach(function (p) { P[p.id] = p; });
+  if (q.a === "fsCust" || q.a === "fsProd") {               // add or change a customer or a product
+    var isC = q.a === "fsCust", list = isC ? cust : prod, nm2 = fsTxt_(q.nm, 60), sh2 = sheet_(isC ? "sales_cust" : "sales_prod");
+    var third = isC ? (/serv/i.test(String(q.ty)) ? "service" : "local") : fsTxt_(q.un, 12) || "kg", on2 = q.on === false || q.on === "N" ? "N" : "Y";
+    if (!nm2) return { ok: false, error: "Give the " + (isC ? "customer" : "product") + " a name." };
+    var dup = list.filter(function (x) { return fsKey_(x.nm) === fsKey_(nm2) && x.id !== String(q.id || ""); })[0];
+    if (dup) return { ok: false, error: "There is already a " + (isC ? "customer" : "product") + " called " + dup.nm + "." };
+    if (q.id) {
+      var o = list.filter(function (x) { return x.id === String(q.id); })[0]; if (!o) return { ok: false, error: (isC ? "Customer" : "Product") + " not found." };
+      [["name", o.nm, nm2], [isC ? "type" : "unit", isC ? o.ty : o.u, third], ["active", o.on ? "Y" : "N", on2]].forEach(function (f) { if (String(f[1]) !== String(f[2])) auditOne_(user.nm, isC ? "Sales customer" : "Sales product", o.id, f[0], f[1], f[2], why); });
+      sh2.getRange(o.row, 2, 1, 5).setValues([[nm2, third, on2, at, user.nm]]);
+      return { ok: true, msg: on2 === "N" ? nm2 + " is archived. Past sales stay in the reports." : "Saved " + nm2 + "." };
+    }
+    var nx = list.reduce(function (m, x) { return Math.max(m, Number(String(x.id).replace(/\D/g, "")) || 0); }, 0) + 1, id = (isC ? "C" : "P") + ("00" + nx).slice(-3);
+    sh2.appendRow([id, nm2, third, "Y", at, user.nm]);
+    auditOne_(user.nm, isC ? "Sales customer" : "Sales product", id, "added", "", nm2 + " · " + third, why);
+    return { ok: true, msg: "Added " + nm2 + "." };
+  }
+  if (q.a === "fsPrice") {                                  // a customer's product and its selling price from a week on
+    var c = C[String(q.c)], p = P[String(q.p)], f = fsWeek_(q.f || cw);
+    if (!c || !p) return { ok: false, error: "Choose the customer and the product." };
+    if (!f || f > L.addDays(cw, 7 * 8)) return { ok: false, error: "Choose the week the price starts." };
+    var pr = q.pr === "" || q.pr === null || q.pr === undefined ? "" : Number(String(q.pr).replace(/,/g, ""));
+    if (pr !== "" && (!isFinite(pr) || pr < 0 || pr > 1e7)) return { ok: false, error: "Check the price." };
+    if (pr !== "") pr = Math.round(pr * 10000) / 10000;
+    var on3 = q.on === false || q.on === "N" ? "N" : "Y", prev = L.salesPrice(fsPrices_(), c.id, p.id, f);
+    sheet_("sales_price").appendRow([c.id, c.nm, p.id, p.nm, pr, f, on3, at, user.nm]);
+    auditOne_(user.nm, "Selling price", c.id + "/" + p.id, c.nm + " · " + p.nm + " from " + L.cwLabel(f), prev ? (prev.on ? prev.pr : "removed") : "", on3 === "N" ? "removed" : pr, why);
+    return { ok: true, msg: on3 === "N" ? p.nm + " is off " + c.nm + "'s list from " + L.cwLabel(f) + "." : p.nm + " for " + c.nm + ": " + (pr === "" ? "price typed at entry" : pr + " ETB") + " from " + L.cwLabel(f) + "." };
+  }
+  if (q.a === "fsSales") {                                  // a week of Modjo sales
+    var w2 = fsWeek_(q.w); if (!wkOk(w2)) return { ok: false, error: "Choose a week up to this week." };
+    var eff2 = L.salesEff(fsLines_()), add2 = [], ch2 = 0, bad2 = "";
+    (Array.isArray(q.lines) ? q.lines : []).forEach(function (l) {
+      var cc = C[String(l.c)], pp = P[String(l.p)];
+      if (!cc || !pp) { bad2 = bad2 || "A customer or product is not in the list. Reload and try again."; return; }
+      var qv = l.q === "" || l.q === null || l.q === undefined ? 0 : Number(String(l.q).replace(/,/g, "")), pv = l.pr === "" || l.pr === null || l.pr === undefined ? "" : Number(String(l.pr).replace(/,/g, ""));
+      if (!isFinite(qv) || qv < 0 || qv > 1e7) { bad2 = bad2 || "Check the quantity of " + pp.nm + " for " + cc.nm + "."; return; }
+      if (pv !== "" && (!isFinite(pv) || pv < 0 || pv > 1e7)) { bad2 = bad2 || "Check the price of " + pp.nm + " for " + cc.nm + "."; return; }
+      qv = Math.round(qv * 1000) / 1000; if (pv !== "") pv = Math.round(pv * 10000) / 10000;
+      var old = eff2[w2 + "|" + cc.id + "|" + pp.id];
+      if (!qv && (!old || !old.q)) return;                 // an empty line that was never saved
+      if (old && Math.abs(old.q - qv) < 0.0005 && String(old.pr === null ? "" : old.pr) === String(pv)) return;
+      if (old) ch2++;
+      add2.push([w2, L.cwLabel(w2), cc.id, cc.nm, pp.id, pp.nm, qv, qv ? pv : "", pv === "" ? 0 : Math.round(qv * pv * 100) / 100, user.nm, at, old ? old.q + " × " + (old.pr === null ? "no price" : old.pr) : ""]);
+    });
+    if (bad2) return { ok: false, error: bad2 };
+    if (!add2.length) return { ok: true, msg: "Nothing changed." };
+    if (ch2 && why.length < 3) return { ok: false, error: "You changed " + ch2 + " saved line" + (ch2 > 1 ? "s" : "") + ". Give the reason in a few words.", confirm: true };
+    var sh3 = sheet_("sales_lines"); sh3.getRange(sh3.getLastRow() + 1, 1, add2.length, 11).setValues(add2.map(function (x) { return x.slice(0, 11); }));
+    add2.forEach(function (x) { if (x[11]) auditOne_(user.nm, "Modjo sales", x[2] + "/" + x[4], x[3] + " · " + x[5] + " · " + x[1], x[11], x[6] + " × " + (x[7] === "" ? "no price" : x[7]), why); });
+    log_(user.nm, "Modjo sales saved", "", w2, add2.length + " line" + (add2.length > 1 ? "s" : "") + " for " + L.cwLabel(w2));
+    return { ok: true, msg: "Saved " + add2.length + " sales line" + (add2.length > 1 ? "s" : "") + " for " + L.cwLabel(w2) + "." };
+  }
+  return { ok: false, error: "Unknown request." };
+}
+// The last full company week that ends on or before d, with the week before and the year to date (for the weekly briefing).
+function fsBrief_(d, cost) {
+  try {
+    var w = L.cwOf(d); var s = w.e <= d ? w.s : L.addDays(w.s, -7);
+    var S = L.salesReport(fsLines_(), fsCust_(), fsProd_(), s), F = cost ? L.finReport(fsCost_(), fsItems_(), s) : null;
+    var lite = function (R, f) { return R ? { has: R.has, hasPrev: R.hasPrev, cur: f(R.cur), prev: f(R.prev), ytd: f(R.ytd), trend: R.trend } : null; };
+    return { w: s, label: L.cwLabel(s), ins: L.fsInsight(S, F),
+      s: lite(S, function (x) { return { t: x.t, loc: x.loc, svc: x.svc, top: x.byC.slice(0, 5).map(function (c) { return [c.nm, c.t, c.ty]; }), n: x.n }; }),
+      f: lite(F, function (x) { return { sum: x.sum, el: x.el, top: x.items.slice(0, 5).map(function (i) { return [i.nm, i.a]; }) }; }) };
+  } catch (e) { return null; }
+}
+// The finance and sales part of the weekly briefing email.
+function fsMailPart_(d, cost, k) {
+  var B = fsBrief_(d, cost); if (!B) return "";
+  var S = B.s, F = B.f, rows = "", chg = function (a, b) { return b ? k.chg((a - b) / b) : ""; };
+  if (S && (S.has || S.hasPrev)) {
+    rows += k.td(["<b>Modjo sales</b>", "<b>" + k.n(S.cur.t) + "</b>", k.n(S.prev.t), chg(S.cur.t, S.prev.t), k.n(S.ytd.t)], true) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Local customers", k.n(S.cur.loc), k.n(S.prev.loc), chg(S.cur.loc, S.prev.loc), k.n(S.ytd.loc)]) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Service slaughter", k.n(S.cur.svc), k.n(S.prev.svc), chg(S.cur.svc, S.prev.svc), k.n(S.ytd.svc)]);
+  }
+  if (F && (F.has || F.hasPrev)) {
+    var c = F.cur.sum, p = F.prev.sum, y = F.ytd.sum;
+    rows += k.td(["<b>Operating cost</b>", "<b>" + k.n(c.op) + "</b>", k.n(p.op), chg(c.op, p.op), k.n(y.op)], true) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Manufacturing cost", k.n(c.mfg), k.n(p.mfg), chg(c.mfg, p.mfg), k.n(y.mfg)]) +
+      k.td(["&nbsp;&nbsp;&nbsp;&nbsp;Period cost", k.n(c.per), k.n(p.per), chg(c.per, p.per), k.n(y.per)]) +
+      k.td(["Capital expenditure", k.n(c.cx), k.n(p.cx), chg(c.cx, p.cx), k.n(y.cx)]);
+  }
+  if (!rows) return "";
+  var ins = B.ins.map(function (f) { return '<li style="font:13px/1.45 Arial;margin:3px 0">' + k.e(f[1]) + "</li>"; }).join("");
+  return k.bar("Finance and Modjo sales", k.e(B.label)) + k.tbl(k.th(["ETB", "This week", "Week before", "Change", "Year to date"]) + rows) + (ins ? '<ul style="margin:8px 0 0;padding-left:18px">' + ins + "</ul>" : "");
 }
 
 // ---------------------------------------------------------------- 27.0: material management (MM)
@@ -3410,7 +3743,7 @@ function brief_(q, user) {
   var dq = dq_(map, Math.max(7, L.diff(t, d1) + 1));
   var req = sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).length;
   log_(user.nm, w ? "Weekly briefing" : "Daily briefing", "", d, "");
-  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, mnotes: mnotes_(p1, d), at: now_() };
+  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, mnotes: mnotes_(p1, d), fs: w ? fsBrief_(d, true) : null, at: now_() };
 }
 
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity
@@ -3889,6 +4222,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Yield and performance", "") + h3) +
     bar("Service slaughter economics", "forecast against actual") + hSrv +
     bar("Financials", "at the saved prices, ETB") + h4 +
+    (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     bar("Key findings", "") + findT +
     '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div>";
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };

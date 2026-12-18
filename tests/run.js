@@ -169,7 +169,7 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
   ok("UI: the bottom bar has at most 5 items", (nav.match(/"(today|forms|reports|train|more)"/g) || []).length <= 5, nav);
   ok("UI: every old tab is still reachable (Team, Stock, Admin under More)", /IN_MORE = \{ team: 1, stock: 1, admin: 1 \}/.test(app) && /function moreTab/.test(app));
   ok("UI 28.0: LUNA is the default look, a phone on the old default moves to it once", /THEME = store\("theme"\) \|\| \{ look: "luna"/.test(app) && /THEME\.look === "clean" && !store\("theme28"\)/.test(app));
-  ok("UI 29.0: calm product-page look, look only: no 28.1 sidebar, floating tab bar, guilloche behind the header and report heads, cached offline", !/28\.1: an ERP dashboard layout/.test(html) && /body\.luna \.tabbar \{ left: 50%/.test(html) && /body\.luna \.hero-hd \{ background: url\("guilloche-band\.png"\)/.test(html) && /guilloche-rosette\.png/.test(html) && /classList\.toggle\("luna", THEME\.look === "luna"\)/.test(app) && /html\.luna, body\.luna \{ background-image: none !important/.test(html) && /"guilloche-band\.png"/.test(fs.readFileSync(__dirname + "/../sw.js", "utf8")) && ["guilloche-band.png", "guilloche-band-dark.png", "guilloche-rosette.png"].every(f => fs.existsSync(__dirname + "/../" + f)));
+  ok("UI 30.0: calm product-page look with Apple system colours, no guilloche anywhere, floating tab bar", !/28\.1: an ERP dashboard layout/.test(html) && /body\.luna \.tabbar \{ left: 50%/.test(html) && !/guilloche[-a-z]*\.png/.test(html) && !/guilloche/.test(fs.readFileSync(__dirname + "/../sw.js", "utf8")) && /body\.luna \.hero-hd \{ background: transparent/.test(html) && /--eb:#0066CC/.test(html) && /classList\.toggle\("luna", THEME\.look === "luna"\)/.test(app) && ["guilloche-band.png", "guilloche-band-dark.png", "guilloche-rosette.png"].every(f => !fs.existsSync(__dirname + "/../" + f)));
   ok("UI 29.0: reports lead with key figures and what they mean, full tables stay one tap away and open for printing", /function repInsight\(days, get\)/.test(app) && /Show the full briefing/.test(app) && /Show the full tables/.test(app) && /addEventListener\("beforeprint", openAllMore\)/.test(app) && /openAllMore\(\); window\.print\(\)/.test(app));
   ok("UI 28.0: the LUNA look builds on the Clean rules and is in the theme menu", /classList\.toggle\("clean", THEME\.look === "clean" \|\| THEME\.look === "luna"\)/.test(app) && /"luna\|light"/.test(app) && /body\.luna \{ --surface/.test(html));
   {
@@ -177,7 +177,7 @@ ok("admin sees training", (call({ a: "admin" }).training["Dr. Robel"] || {}).off
     const cr = (f, b, a) => { let F = hx(f); const B = hx(b); if (a !== undefined) F = F.map((v, i) => v * a + B[i] * (1 - a)); const x = lum(F), y = lum(B); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const pairs = [["0B1F3A", "FFFFFF"], ["0B1F3A", "F5F7FA"], ["0B1F3A", "F5F7FA", 0.72], ["FFFFFF", "0076A8"], ["0076A8", "FFFFFF"], ["C62A21", "FFFFFF"], ["21803A", "FFFFFF"], ["9A5B00", "FFFFFF"], ["0076A8", "EEF6FA"],
       ["EAF0F7", "111C2C"], ["EAF0F7", "0A1220", 0.72], ["0A1220", "5DB7DE"], ["FF8A80", "111C2C"], ["74CF83", "111C2C"], ["F5B54A", "111C2C"], ["0076A8", "F5F7FA"], ["5DB7DE", "0A1220"], ["52627A", "FFFFFF"],
-      ["1D1D1F", "F5F5F7"], ["6A6A6F", "FFFFFF"], ["6A6A6F", "F5F5F7"], ["0071A4", "FFFFFF"], ["0071A4", "F5F5F7"], ["FFFFFF", "0071A4"], ["F5F5F7", "1C1C1E"], ["A1A1A6", "1C1C1E"], ["A1A1A6", "000000"], ["5DB7DE", "1C1C1E"], ["000000", "5DB7DE"], ["A1A1A6", "2C2C2E"]];
+      ["1D1D1F", "F5F5F7"], ["6E6E73", "FFFFFF"], ["6E6E73", "F5F5F7"], ["0066CC", "FFFFFF"], ["0066CC", "F5F5F7"], ["FFFFFF", "0066CC"], ["1E7B34", "FFFFFF"], ["C93400", "FFFFFF"], ["D70015", "FFFFFF"], ["F5F5F7", "1C1C1E"], ["A1A1A6", "1C1C1E"], ["A1A1A6", "000000"], ["2997FF", "1C1C1E"], ["2997FF", "000000"], ["30D158", "1C1C1E"], ["FF9F0A", "1C1C1E"], ["FF453A", "1C1C1E"], ["A1A1A6", "2C2C2E"]];
     const low = pairs.filter(p => cr(p[0], p[1], p[2]) < 4.5);
     ok("UI 28.0: every LUNA text colour passes 4.5:1 on its background (light and dark)", !low.length, low.map(p => p.join("/") + " " + cr(p[0], p[1], p[2]).toFixed(2)));
   }
@@ -871,6 +871,54 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("27.2 MM: the correction counts and the first entry is kept", v2.ok && v2.veh["2026-12-10"].n === 3 && sM.sheets.mm_veh.data.length === 3, v2.error);
   ok("27.2 MM: vehicle entries are in the Audit", sM.sheets.Audit.data.filter(r2 => r2[2] === "MM export vehicles").length === 2);
   ok("27.2 MM: the app passes recorded vehicles into the standards", /L\.mmDrivers\([^;]*MM\.j\.veh/.test(html) && /mmCall\("mmVeh"/.test(html));
+}
+
+// 30.0: finance (weekly costs) and Modjo local sales (weekly), with made-up figures only
+{
+  ok("30.0 weeks: a company week runs Friday to Thursday", L.cwOf("2026-12-10").s === "2026-12-04" && L.cwOf("2026-12-10").e === "2026-12-10" && L.cwLabel("2026-12-04") === "Week 51 (04 Dec - 10 Dec 2026)", L.cwOf("2026-12-10"));
+  ok("30.0 weeks: 2026 has 53 weeks and week 1 of 2027 starts on 25 Dec 2026", L.cwOf("2026-12-24").n === 53 && L.cwLabel("2026-12-25") === "Week 1 (25 Dec - 31 Dec 2026)" && L.cwOf("2025-12-12").n === 52, [L.cwOf("2026-12-24"), L.cwLabel("2026-12-25")]);
+  const items = [{ n: "1", nm: "Mat A", el: "Direct material", b: "Variable" }, { n: "2", nm: "Wages", el: "Direct labour", b: "Fixed" }, { n: "3", nm: "Power", el: "Manufacturing overhead", b: "Variable" },
+    { n: "4", nm: "Rent", el: "Manufacturing overhead", b: "Fixed" }, { n: "5", nm: "Fuel", el: "Selling & distribution", b: "Variable" }, { n: "6", nm: "Office", el: "Administration", b: "Fixed" }, { n: "7", nm: "Truck", el: "Capital expenditure", b: "-" }];
+  const W = "2026-12-04", P0 = "2026-11-27";
+  const cost = [{ w: W, n: "1", a: 1000 }, { w: W, n: "2", a: 200 }, { w: W, n: "3", a: 50 }, { w: W, n: "4", a: 30 }, { w: W, n: "5", a: 70 }, { w: W, n: "6", a: 150 }, { w: W, n: "7", a: 500 }, { w: P0, n: "1", a: 800 }, { w: W, n: "1", a: 1100 }];
+  const F = L.finReport(cost, items, W), s = F.cur.sum;
+  ok("30.0 finance: operating cost = manufacturing + period, capital kept apart, latest entry wins", s.mfg === 1380 && s.per === 220 && s.op === 1600 && s.cx === 500 && s.vr === 1220 && s.fx === 380 && s.moV === 50 && s.moF === 30, s);
+  ok("30.0 finance: week before and year to date", F.prev.sum.op === 800 && F.ytd.sum.op === 2400 && F.hasPrev && F.has, [F.prev.sum, F.ytd.sum]);
+  ok("30.0 finance: the largest item named is never capital", /largest cost was Mat A/.test(L.fsInsight(null, F).map(x => x[1]).join(" ")));
+  const cust = [{ id: "C001", nm: "Hotel A", ty: "local" }, { id: "C002", nm: "Trader B", ty: "service" }], prod = [{ id: "P001", nm: "Mutton", u: "kg" }, { id: "P002", nm: "Head", u: "pcs" }];
+  const lines = [{ w: W, c: "C001", p: "P001", q: 10, pr: 100 }, { w: W, c: "C001", p: "P002", q: 3, pr: "" }, { w: W, c: "C002", p: "P002", q: 4, pr: 50 }, { w: P0, c: "C001", p: "P001", q: 5, pr: 100 },
+    { w: W, c: "C001", p: "P001", q: 12, pr: 100 }, { w: P0, c: "C002", p: "P002", q: 0, pr: "" }];
+  const S = L.salesReport(lines, cust, prod, W);
+  ok("30.0 sales: week total from qty x price, latest line wins, local and service apart", S.cur.t === 1400 && S.cur.loc === 1200 && S.cur.svc === 200 && S.prev.t === 500 && S.ytd.t === 1900, [S.cur, S.prev.t]);
+  ok("30.0 sales: a quantity with no price is flagged, never priced", S.cur.q0.length === 1 && S.cur.q0[0][1] === "Head" && /no price/.test(L.fsInsight(S, null).map(x => x[1]).join(" ")));
+  const prices = [{ c: "C001", p: "P001", pr: 90, f: "2026-11-20", on: true }, { c: "C001", p: "P001", pr: 100, f: W, on: true }, { c: "C001", p: "P002", pr: "", f: W, on: true }, { c: "C001", p: "P002", pr: 5, f: "2026-12-11", on: false }];
+  ok("30.0 prices: the price in force is the latest from week on or before the week", L.salesPrice(prices, "C001", "P001", P0).pr === 90 && L.salesPrice(prices, "C001", "P001", W).pr === 100 && L.salesProds(prices, "C001", W).join() === "P001,P002" && L.salesProds(prices, "C001", "2026-12-11").join() === "P001");
+  // the server
+  const sF = { sheets: {}, now: "2026-12-11T09:00:00Z" }; makeEnv(CODE, sF).setup(); sF.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  sF.sheets.Users.data.push(["fin1", "Fin Head", "Finance Head", "1234", "finance", "no", "no", "Y", ""], ["fin2", "Fin Clerk", "Accountant", "1234", "finance", "no", "no", "Y", ""], ["sal1", "Sales One", "Modjo Local Sales", "1234", "sales", "no", "no", "Y", ""]);
+  const cF = (o, u) => JSON.parse(makeEnv(CODE, sF).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const cx1 = cF({ a: "ctx" }, "sal1").ctx, cx2 = cF({ a: "ctx" }, "wada").ctx;
+  ok("30.0 access: sales staff can enter sales but see no costs; an ordinary user sees nothing", cx1.fs.se && !cx1.fs.cost && !cx1.fs.fe && cx2.fs && !cx2.fs.v, [cx1.fs, cx2.fs]);
+  ok("30.0 access: only the finance head or the admin changes cost items", cF({ a: "fsItem", nm: "Mat A", el: "Direct material", b: "Variable" }, "fin2").ok === false && cF({ a: "fsItem", nm: "Mat A", el: "Direct material", b: "Variable" }, "fin1").ok);
+  ok("30.0 cost items: capital has no behaviour, others need one, no duplicates", cF({ a: "fsItem", nm: "Truck", el: "Capital expenditure", b: "Fixed" }, "fin1").items.filter(i => i.nm === "Truck")[0].b === "-" && !cF({ a: "fsItem", nm: "Wages", el: "Direct labour", b: "-" }, "fin1").ok && !cF({ a: "fsItem", nm: "mat a", el: "Direct labour", b: "Fixed" }, "fin1").ok);
+  ok("30.0 access: sales staff can't enter costs, and see no cost data", !cF({ a: "fsCost", w: W, lines: [{ n: "1", a: 5 }] }, "sal1").ok && cF({ a: "fsData" }, "sal1").items === undefined);
+  const c1 = cF({ a: "fsCost", w: W, lines: [{ n: "1", a: "1,000" }, { n: "2", a: "" }] }, "fin2");
+  ok("30.0 costs: a week saves, empty boxes save nothing", c1.ok && c1.cost.length === 1 && c1.cost[0].a === 1000 && c1.cost[0].w === W, c1.error || c1.cost);
+  const c2 = cF({ a: "fsCost", w: W, lines: [{ n: "1", a: 1200 }] }, "fin2");
+  ok("30.0 costs: changing a saved amount asks for the reason", !c2.ok && c2.confirm, c2);
+  const c3 = cF({ a: "fsCost", w: W, lines: [{ n: "1", a: 1200 }], why: "Invoice corrected" }, "fin2");
+  ok("30.0 costs: with a reason the change counts, the first entry stays, and it is audited", c3.ok && L.finEff(c3.cost)[W + "|1"] === 1200 && sF.sheets.fin_cost.data.length === 3 && sF.sheets.Audit.data.some(r => r[2] === "Finance cost"), c3.error);
+  ok("30.0 costs: a future week is refused", !cF({ a: "fsCost", w: "2026-12-18", lines: [{ n: "1", a: 1 }] }, "fin2").ok);
+  const k1 = cF({ a: "fsCust", nm: "Hotel A", ty: "local" }, "sal1"), k2 = cF({ a: "fsProd", nm: "Mutton", un: "kg" }, "sal1");
+  ok("30.0 masters: sales staff add customers and products with their own ids; finance can't", k1.ok && k1.cust[0].id === "C001" && k2.ok && k2.prod[0].id === "P001" && !cF({ a: "fsCust", nm: "X" }, "fin2").ok && !cF({ a: "fsCust", nm: "hotel a" }, "sal1").ok);
+  const pr1 = cF({ a: "fsPrice", c: "C001", p: "P001", pr: "1,010", f: W }, "sal1");
+  ok("30.0 prices: a price from a week on is saved and audited", pr1.ok && L.salesPrice(pr1.prices, "C001", "P001", W).pr === 1010 && sF.sheets.Audit.data.some(r => r[2] === "Selling price"), pr1.error);
+  const s1 = cF({ a: "fsSales", w: W, lines: [{ c: "C001", p: "P001", q: "12.5", pr: 1010 }] }, "sal1");
+  ok("30.0 sales: a week of sales saves with its total", s1.ok && sF.sheets.sales_lines.data[1][8] === 12625 && L.salesReport(s1.lines, s1.cust, s1.prod, W).cur.t === 12625, s1.error || sF.sheets.sales_lines.data[1]);
+  ok("30.0 sales: changing a saved line asks for the reason, then counts", !cF({ a: "fsSales", w: W, lines: [{ c: "C001", p: "P001", q: 0, pr: "" }] }, "sal1").ok && L.salesReport(cF({ a: "fsSales", w: W, lines: [{ c: "C001", p: "P001", q: 0, pr: "" }], why: "Entered twice" }, "sal1").lines, [], [], W).cur.t === 0);
+  const k3 = cF({ a: "fsCust", id: "C001", nm: "Hotel A", ty: "local", on: false }, "tadele");
+  ok("30.0 masters: the admin archives a customer and its past sales stay", k3.ok && k3.cust[0].on === false && sF.sheets.sales_lines.data.length === 3);
+  ok("30.0 app: Finance & sales tab, entry, masters, Excel and the weekly briefing panel", /function fsTab\(\)/.test(html) && /fsSave\("fsCost"/.test(html) && /fsSave\("fsSales"/.test(html) && /fsSave\("fsPrice"/.test(html) && /SUBTOTAL\(109,/.test(html) && /function mdFsPanel/.test(html) && /fsMailPart_\(/.test(gs) && /un: v\.u/.test(html) && /q\.un, 12/.test(gs));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

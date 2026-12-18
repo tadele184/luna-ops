@@ -1,5 +1,12 @@
 # Changelog
 
+## 30.0
+- Finance & sales: weekly cost entry by cost item (Finance Head) and weekly Modjo local sales entry by customer and product (Modjo Local Sales), with customers, products and selling prices kept by Modjo Local Sales and Admin.
+- Company weeks run Friday to Thursday. Operating cost = manufacturing + period cost; capital spending is kept apart.
+- Weekly report: key figures, a short "What this means" list, 8-week trend and full tables one tap away. Excel export with Summary, sales and cost sheets, live totals that follow filters.
+- The weekly Managing Director briefing adds the last full company week of finance and Modjo sales.
+- Look: the guilloche pattern is removed; Apple system colours and system fonts throughout.
+
 ## 29.0: a calm product-page look, a guilloche security background, short reports (18 Dec 2026)
 
 - Look only, nothing that works changes. The 28.1 dashboard layout is replaced: a light grey page with white tiles and no shadows, large semibold headlines in the device's own font, one accent colour (LUNA blue), translucent top bars and a floating tab bar. Dark mode is true black with dark grey tiles.
