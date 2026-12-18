@@ -31,7 +31,13 @@ const verNum = v => { const p = String(v || "0").split("."); return (+p[0] || 0)
 function creds() {
   const raw = env("CLASPRC_JSON");
   if (!raw) fail("The CLASPRC_JSON secret is missing.", "Add it in GitHub: Settings > Secrets and variables > Actions.");
-  let j; try { j = JSON.parse(raw); } catch (e) { fail("The CLASPRC_JSON secret is not valid JSON.", "Copy the whole ~/.clasprc.json file again, from the first { to the last }."); }
+  let j; try { j = JSON.parse(raw); } catch (e) {
+    // Say what it looks like (never the value itself), so the fix is clear.
+    const looks = /^[\w-]{30,80}$/.test(raw) ? "It looks like the Script ID, not the clasp sign-in." :
+      raw[0] !== "{" ? "It does not start with {." : raw.slice(-1) !== "}" ? "It does not end with }, so part of it is missing." : "";
+    fail("The CLASPRC_JSON secret is not the clasp sign-in file (" + raw.length + " characters). " + looks,
+      "In Terminal run: cat ~/.clasprc.json | pbcopy  then paste it as the new value of CLASPRC_JSON (GitHub > Settings > Secrets > Actions > CLASPRC_JSON > Update).");
+  }
   let c = j.tokens && (j.tokens.default || Object.values(j.tokens).find(Boolean));            // clasp 3
   if (!c && j.token && j.oauth2ClientSettings) c = Object.assign({}, j.token, { client_id: j.oauth2ClientSettings.clientId, client_secret: j.oauth2ClientSettings.clientSecret }); // clasp 2
   if (!c || !c.refresh_token || !c.client_id) fail("CLASPRC_JSON has no usable sign-in.", "Run `npx @google/clasp login` again and copy the new ~/.clasprc.json.");
