@@ -814,5 +814,37 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("26 erase: the liver inspection goes with the post mortem, the remarks stay", !rdoc("liv", D) && !rdoc("pm", D) && !!rdoc("rm", D));
 }
 
+
+// 27.2: usage standards per basis in material management (packing, hygiene & sanitation)
+{
+  const H = { "2026-12-10": [10, 2, 10, 1, 1, 250], "2026-12-11": [20, 0, 18, 0, 2, 0], "2026-11-30": [99, 9, 99, 9, 9, 999] };
+  const D2 = L.mmDrivers(H, "2026-12-10", "2026-12-11");
+  ok("27.2 MM: bases over the period (days, carcasses, beef tons)", D2.DAY === 2 && D2.SHG_PCS === 28 && D2.BEEF_PCS === 1 && D2.VEAL_PCS === 3 && D2.ALL_PCS === 32 && D2.BEEF_T === 0.25 && D2.VEH === undefined, D2);
+  ok("27.2 MM: old two-number day rows still give heads", L.mmDrivers({ "2026-12-10": [5, 1] }, "2026-12-10", "2026-12-10").SHG === 5 && L.mmDrivers({ "2026-12-10": [5, 1] }, "2026-12-10", "2026-12-10").SHG_PCS === 0);
+  const items = [{ c: "50100015", nm: "Polly Sheet", u: "kg" }, { c: "X", nm: "Other", u: "pcs", bm: 30 }];
+  const stds = [{ c: "50100015", b: "DAY", f: 4, nt: "Worker safety" }, { c: "50100015", b: "BEEF_PCS", f: 0.65 }, { c: "50100015", b: "BEEF_T", f: 1.2 }, { c: "50100015", b: "VEH", f: 0.6 }, { c: "50100015", b: "DAY", f: 9, on: false }];
+  const bk = L.mmBook(items, [{ d: "2026-12-10", ty: "ISS", c: "50100015", q: 10, st: "approved" }], [], "2026-12-10", "2026-12-11", D2, stds), r = bk.rows[0];
+  ok("27.2 MM: target adds every line (4 a day x 2 + 0.65 x 1 beef + 1.2 x 0.25 t), switched-off lines left out", r.target === 8.95 && r.varQ === 1.05 && /a day/.test(r.tsrc) && /beef carcass/.test(r.tsrc), r);
+  ok("27.2 MM: export vehicles are named as not recorded", (r.tmiss || []).join() === "an export vehicle", r.tmiss);
+  ok("27.2 MM: an item without standard lines keeps its monthly budget", bk.rows[1].target !== null && /budget/.test(bk.rows[1].tsrc));
+  const sM = { sheets: {}, now: "2026-12-11T09:00:00Z" }; makeEnv(CODE, sM).setup(); sM.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  const cM = (o, u) => JSON.parse(makeEnv(CODE, sM).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const ad = cM({ a: "mmItem", nm: "Polly Sheet", un: "kg", cat: "Packing" });
+  ok("27.2 MM: the unit is not taken from the user name (the app sends u as the user on every call)", /b\.un = r\.u/.test(html) && /String\(q\.un/.test(gs));
+  const pc = (cM({ a: "mmData" }).items || []).filter(i => i.nm === "Polly Sheet")[0] || {};
+  const s1 = cM({ a: "mmStd", c: pc.c, b: "BEEF_PCS", f: "0.65", nt: "Beef packaging" });
+  ok("27.2 MM: the admin adds a standard line", ad.ok && s1.ok, [ad.error, s1.error]);
+  ok("27.2 MM: the same item, basis and use twice is refused", /already has a standard/.test(cM({ a: "mmStd", c: pc.c, b: "BEEF_PCS", f: 1, nt: "beef packaging" }).error || ""));
+  ok("27.2 MM: a second line for another basis is fine", cM({ a: "mmStd", c: pc.c, b: "DAY", f: 4, nt: "Worker safety" }).ok);
+  ok("27.2 MM: an unknown basis or a zero standard is refused", !cM({ a: "mmStd", c: pc.c, b: "WEEK", f: 1 }).ok && !cM({ a: "mmStd", c: pc.c, b: "DAY", f: 0, nt: "x" }).ok);
+  const j2 = cM({ a: "mmData" }), ln = (j2.stds || []).filter(x => x.b === "BEEF_PCS")[0];
+  ok("27.2 MM: the app gets the standards with the item's unit", j2.stds && j2.stds.length === 2 && ln.u === "kg" && ln.f === 0.65 && ln.on, j2.stds);
+  ok("27.2 MM: switching off needs a reason", /reason/i.test(cM({ a: "mmStdOff", id: ln.id }).error || ""));
+  cM({ a: "mmStdOff", id: ln.id, why: "Test" }); cM({ a: "mmStd", id: (j2.stds || []).filter(x => x.b === "DAY")[0].id, c: pc.c, b: "DAY", f: 5, nt: "Worker safety", why: "New standard" });
+  const j3 = cM({ a: "mmData" });
+  ok("27.2 MM: switched off stays (never deleted), a change keeps its line", j3.stds.length === 2 && !j3.stds.filter(x => x.b === "BEEF_PCS")[0].on && j3.stds.filter(x => x.b === "DAY")[0].f === 5);
+  ok("27.2 MM: each standard change is in the Audit", sM.sheets.Audit.data.filter(r2 => r2[2] === "MM standard").length >= 3);
+  ok("27.2 MM: day rows from the server carry carcasses and beef kg", Object.keys(j3.heads || {}).every(k => j3.heads[k].length === 6));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

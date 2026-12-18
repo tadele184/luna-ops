@@ -6901,7 +6901,8 @@ var XL = (function () {
       fld("Budget a month (optional)", "bm", v.bm, 'inputmode="decimal"') + sel("Standard per head slaughtered (optional)", "sb", [["", "No standard"], ["SHG", "per goat & sheep head"], ["CAT", "per cattle head"]], v.sb || "") + fld("Standard quantity a head", "sq", v.sq, 'inputmode="decimal"') +
       mmListOr("Main department (optional)", "dp", c.depts, v.dp) + cb("Track by lot or batch", "lot", v.lot) + cb("Track expiry dates", "exp", v.exp) + fld("Notes (optional)", "nt", v.nt) + (v.c ? fld("Reason for the change", "why", "") : ""), v.c ? "Save changes" : "Add item").then(function (r) {
       if (!r) return; r.c = v.c || "";
-      mmCall("mmItem", r).then(mmDraw, function (e) { alertMsg(errText(e)).then(function () { mmItemForm(r); }); });
+      var b = {}; Object.keys(r).forEach(function (k) { b[k] = r[k]; }); b.un = r.u; delete b.u;     // 27.2: "u" is the user name on every call, so the unit goes as "un"
+      mmCall("mmItem", b).then(mmDraw, function (e) { alertMsg(errText(e)).then(function () { mmItemForm(r); }); });
     });
   }
   function mmArchive(c, on, force, why0) {

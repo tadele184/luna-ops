@@ -2874,7 +2874,7 @@ function mmDo_(q, user) {
     var nm = String(q.nm || "").replace(/\s+/g, " ").trim(), code = String(q.c || "").trim().toUpperCase(), cur0 = code ? byC[code] : null;
     if (code && !cur0) return { ok: false, error: "Item not found." };
     if (nm.length < 2 || nm.length > 60) return { ok: false, error: "Type the item name (2 to 60 letters)." };
-    var u = String(q.u || "").trim(); if (!u) return { ok: false, error: "Choose the unit." };
+    var u = String(q.un || "").trim(); if (!u) return { ok: false, error: "Choose the unit." };     // 27.2: was q.u, which the app fills with the user name
     if (cur0 && cur0.u !== u && mmMoves_().some(function (m) { return m.c === code; })) return { ok: false, error: "The unit cannot change once the item has movements. Archive it and add a new item." };
     var num = function (v, lab) { if (v === "" || v === null || v === undefined) return ""; var x = mmNum_(v); if (!(x >= 0)) throw new Error(lab); return x; };
     var vals;
