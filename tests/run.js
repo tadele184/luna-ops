@@ -338,9 +338,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   s3.sheets.Settings.data.forEach(r => { if (r[0] === "setupv") r[1] = "21.0"; });
   ["Users"].forEach(n => Object.setPrototypeOf(s3.sheets[n], Object.getPrototypeOf(st.sheets[n])));
   Object.keys(s3.sheets).forEach(n => Object.setPrototypeOf(s3.sheets[n], Object.getPrototypeOf(st.sheets[n])));
+  s3.triggers = ["dailyDigest", "serverAutoUpdate"];
   const c3 = JSON.parse(makeEnv(CODE, s3).doPost({ postData: { contents: JSON.stringify({ a: "ctx", u: "tadele", pin: "1234" }) } }).s);
   ok("online: first request after new code runs the migrations", c3.ok && s3.sheets.Settings.data.some(r => r[0] === "setupv" && r[1] === sv) && s3.sheets.Log.data.some(r => /Updated to/.test(r[2])), s3.sheets.Settings.data.filter(r => r[0] === "setupv"));
-  ok("online: the hourly self-update trigger is created", (s3.triggers || []).indexOf("serverAutoUpdate") >= 0, s3.triggers);
+  ok("32 online: the old hourly self-update trigger is removed (GitHub puts each release on the server)", (s3.triggers || []).indexOf("serverAutoUpdate") < 0 && (s3.triggers || []).indexOf("dailyDigest") >= 0, s3.triggers);
   // the server takes the newest Code.gs from GitHub and moves the SAME deployment to it
   const calls = [], newCode = gs.replace(/^var VERSION = "[^"]+"/m, 'var VERSION = "99.0"');
   const resp = (c, t) => ({ getResponseCode: () => c, getContentText: () => typeof t === "string" ? t : JSON.stringify(t) });
@@ -943,6 +944,27 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("31.0 briefing email: finance has its own section, and no sales and cost mixing", /\[Finance\]/.test(m1) && !/Sales less operating cost/.test(m1) && !/Finance and Modjo sales/.test(m1), m1.slice(0, 300));
   ok("31.0 app: separate Finance and Sales tabs, each with its own report and Excel", /fin: fsTab, sales: fsTab/.test(html) && /function finExcel\(\)/.test(html) && /function salesExcel\(\)/.test(html) && /function finReportView\(\)/.test(html) && !/Sales less operating cost/.test(html));
   ok("31.0 app: cost entry is a list of lines with the cost item picked and the amount typed", /data-fci=/.test(html) && /data-fca=/.test(html) && /Add a line/.test(html));
+}
+// 32.0: Excel upload. Each line of a file goes through the same server checks as the phone, one answer per line.
+{
+  const sX = { sheets: {}, now: "2026-12-18T09:00:00Z" }; makeEnv(CODE, sX).setup(); sX.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
+  sX.sheets.Users.data.push(["fin1", "Fin Head", "Finance Head", "1234", "finance", "no", "no", "Y", ""], ["sal1", "Sales One", "Modjo Local Sales", "1234", "sales", "no", "no", "Y", ""]);
+  const cX = (o, u) => JSON.parse(makeEnv(CODE, sX).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  cX({ a: "mmCfg", depts: ["Production"], cats: ["PPE"], units: ["pcs"], cur: "ETB" });
+  const b1 = cX({ a: "mmBulk", file: "LUNA_items.xlsx", lines: [{ a: "mmItem", nm: "Gloves", un: "pcs", cat: "PPE" }, { a: "mmItem", nm: "", un: "pcs" }, { a: "mmItem", nm: "Masks", un: "pcs" }] });
+  ok("32 upload: materials save line by line, a bad line is refused with its reason and the rest are saved", b1.ok && b1.res.length === 3 && b1.res[0].ok && !b1.res[1].ok && /item name/.test(b1.res[1].error) && b1.res[2].ok && b1.items.length === 2 && b1.msg === "Saved 2 of 3 lines.", b1);
+  ok("32 upload: the upload is in the log with the file name", sX.sheets.Log.data.some(r => /Material management Excel upload/.test(r.join(" ")) && /2 of 3 line\(s\) saved from LUNA_items\.xlsx/.test(r.join(" "))));
+  const gl = b1.items.filter(i => i.nm === "Gloves")[0];
+  const b2 = cX({ a: "mmBulk", lines: [{ a: "mmMove", ty: "RCV", d: "2026-12-17", c: gl.c, rcv: 100, rej: 0, su: "Abebe", rf: "GRN-1" }, { a: "mmMove", ty: "ISS", d: "2026-12-18", c: gl.c, q: 40, dp: "Production", rf: "R1" }, { a: "mmMove", ty: "ISS", d: "2026-12-18", c: gl.c, q: 400, dp: "Production", rf: "R2" }] });
+  ok("32 upload: movements are checked in order against the stock", b2.res[0].ok && b2.res[1].ok && !b2.res[2].ok && b2.moves.length === 2, b2.res);
+  ok("32 upload: at most 300 lines in one call, and only material requests in a material upload", /At most 300/.test(cX({ a: "mmBulk", lines: Array.from({ length: 301 }, () => ({ a: "mmItem" })) }).error) && !cX({ a: "mmBulk", lines: [{ a: "mmCfg", depts: [] }] }).res[0].ok && !cX({ a: "mmBulk", lines: [] }).ok);
+  cX({ a: "fsItem", nm: "Power", el: "Manufacturing overhead", b: "Fixed" }, "fin1");
+  const W = "2026-12-11", f1 = cX({ a: "fsBulk", lines: [{ a: "fsCost", w: W, lines: [{ n: "1", a: 900 }] }] }, "fin1");
+  const f2 = cX({ a: "fsBulk", lines: [{ a: "fsCost", w: W, lines: [{ n: "1", a: 950 }] }] }, "fin1"), f3 = cX({ a: "fsBulk", why: "Bill corrected", lines: [{ a: "fsCost", w: W, lines: [{ n: "1", a: 950 }] }] }, "fin1");
+  ok("32 upload: a change to a saved cost needs the reason, which the upload passes to each line", f1.res[0].ok && !f2.res[0].ok && f3.res[0].ok && L.finEff(f3.cost)[W + "|1"] === 950, [f2.res, f3.res]);
+  ok("32 upload: roles stay as on the phone (sales cannot upload costs, finance cannot upload sales)", !cX({ a: "fsBulk", lines: [{ a: "fsCost", w: W, lines: [{ n: "1", a: 1 }] }] }, "sal1").res[0].ok && !cX({ a: "fsBulk", lines: [{ a: "fsCust", nm: "Hotel", ty: "local", on: true }] }, "fin1").res[0].ok);
+  ok("32 app: Excel upload with a template, drop or pick, row checks and a preview before saving", /function xuTemplate\(/.test(html) && /function xuCheck\(/.test(html) && /function xuPreview\(/.test(html) && /xu-drop/.test(html) && /Nothing is saved/.test(html));
+  ok("32 app: uploads for the daily forms, finance, Modjo sales and materials", ["fsCost", "fsItem", "fsSales", "fsPrice", "mmMove", "mmCount", "mmItem", "mmPrice"].every(id => html.indexOf('id: "' + id + '"') >= 0) && /var a = isC \? "fsCust" : "fsProd"/.test(html) && /XU_DAY = \["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"\]/.test(html));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

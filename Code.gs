@@ -1745,9 +1745,9 @@ var L = (function () {
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, MD_SP: MD_SP, mdPName: mdPName, mdProducts: mdProducts, mdCustomers: mdCustomers, mdOffal: mdOffal, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
@@ -1829,7 +1829,7 @@ var DEFAULT_USERS = [
 // ---------------------------------------------------------------- run once: Run > setup
 // ---------------------------------------------------------------- Online updates (Correction: "update online, no reinstall")
 // 1. After new code is in place, the first request runs the one-time migrations by itself (no "Run setup" needed).
-// 2. serverAutoUpdate (hourly trigger, or Admin > Server updates > Update now) takes the newest Code.gs from GitHub,
+// 2. serverAutoUpdate (Admin > Server updates > Update now) takes the newest Code.gs from GitHub,
 //    puts it into this Apps Script project and moves the SAME web-app deployment to it, so the app's server address
 //    never changes. Needs, once: the Apps Script API switched on (script.google.com/home/usersettings) and the
 //    appsscript.json of the repository pasted into the project's manifest (Project Settings > Show "appsscript.json").
@@ -1848,7 +1848,7 @@ function migrate_() {
   var tr = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   if (tr.indexOf("dailyDigest") < 0) ScriptApp.newTrigger("dailyDigest").timeBased().atHour(18).everyDays(1).inTimezone(TZ).create();
   if (tr.indexOf("remindTick") < 0) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
-  if (tr.indexOf("serverAutoUpdate") < 0) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
+  noAutoUpdate_();
   mdTriggers_();
   setSetting_("setupv", VERSION);
 }
@@ -1861,6 +1861,11 @@ function upgrade_() {
     finally { lock.releaseLock(); }
   }
   c.put("setupv", VERSION, 21600);
+}
+// 32.0: GitHub Actions now puts each release on this server (.github/workflows/server.yml). The old hourly
+// self-update trigger is removed; Update now in Admin still works by hand.
+function noAutoUpdate_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === "serverAutoUpdate") ScriptApp.deleteTrigger(t); });
 }
 function verNum_(v) { var p = String(v || "0").split("."); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
 function serverAutoUpdate() { return serverUpdate_(false); }
@@ -1939,7 +1944,7 @@ function setup() {
   sheet_("Reminders");
   var hasR = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "remindTick"; });
   if (!hasR) ScriptApp.newTrigger("remindTick").timeBased().everyHours(1).create();
-  if (!ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === "serverAutoUpdate"; })) ScriptApp.newTrigger("serverAutoUpdate").timeBased().everyHours(1).create();
+  noAutoUpdate_();
   mdTriggers_();
   var first = ss.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
@@ -2962,10 +2967,32 @@ function fs_(q, user) {
   if (q.a === "fsData") return fsData_(user);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    if (q.a === "fsBulk") return bulk_(q, user, ["fsCost", "fsSales", "fsItem", "fsCust", "fsProd", "fsPrice"], function (x, u) { return fsDo_(x, u, a); }, fsData_, "Finance & sales");
     var r = fsDo_(q, user, a);
     if (r && r.ok === false) { log_(user.nm, "Finance & sales blocked", "", "", r.error); return r; }
     var d = fsData_(user); if (r && r.msg) d.msg = r.msg; return d;
   } finally { lock.releaseLock(); }
+}
+// 32.0: the lines of an Excel upload in one call. Each line runs exactly as if it were sent alone (same checks, same audit
+// trail), in the order of the file, under the one lock the caller holds; the data goes back once at the end. A line that
+// is refused does not stop the others: the answer says, line by line, what was saved and what was not.
+function bulk_(q, user, allowed, run, data, area) {
+  var lines = Array.isArray(q.lines) ? q.lines : [];
+  if (!lines.length) return { ok: false, error: "The file has no lines to save." };
+  if (lines.length > 300) return { ok: false, error: "At most 300 lines in one upload. Split the file." };
+  var res = [], saved = 0;
+  lines.forEach(function (l) {
+    var x = {}; Object.keys(l || {}).forEach(function (k) { x[k] = l[k]; });
+    if (allowed.indexOf(x.a) < 0) { res.push({ ok: false, error: "Unknown request." }); return; }
+    if (!x.why && q.why) x.why = q.why;
+    var r; try { r = run(x, user) || { ok: false, error: "No answer." }; } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    if (r.ok === false) log_(user.nm, area + " upload line refused", "", "", r.error);
+    else saved++;
+    res.push(r.ok === false ? { ok: false, error: r.error } : { ok: true, msg: r.msg || "" });
+  });
+  log_(user.nm, area + " Excel upload", "", "", saved + " of " + lines.length + " line(s) saved" + (q.file ? " from " + String(q.file).slice(0, 80) : ""));
+  var d = data(user); d.res = res; d.msg = saved === lines.length ? "Saved all " + saved + " line" + (saved === 1 ? "" : "s") + "." : "Saved " + saved + " of " + lines.length + " lines.";
+  return d;
 }
 function fsDo_(q, user, a) {
   var t = today_(), cw = L.cwOf(t).s, why = fsTxt_(q.why, 300), at = now_();
@@ -3184,6 +3211,7 @@ function mm_(q, user) {
   if (q.a === "mmData") return mmData_(user);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    if (q.a === "mmBulk") return bulk_(q, user, ["mmMove", "mmCount", "mmItem", "mmPrice"], mmDo_, mmData_, "Material management");
     var r = mmDo_(q, user);
     if (r && r.ok === false) { log_(user.nm, "MM blocked", "", "", r.error); return r; }
     var d = mmData_(user); if (r && r.msg) d.msg = r.msg; return d;

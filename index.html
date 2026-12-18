@@ -1001,6 +1001,15 @@
 html, body { background-image: url("wm-light.png") !important; background-repeat: no-repeat !important; background-position: right -40px bottom -40px !important;
   background-size: min(58vmin, 460px) !important; background-attachment: fixed !important; }
 html.dark, body.dark { background-image: url("wm-dark.png") !important; }
+  /* 32.0: Excel upload */
+  .xu-steps { margin: 4px 0 12px 18px; padding: 0; font-size: 13.5px; line-height: 1.5; } .xu-steps li { margin: 3px 0; }
+  .xu-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 10px; padding: 22px 12px; border: 2px dashed var(--line); border-radius: 14px; background: var(--bg); text-align: center; cursor: pointer; }
+  .xu-drop span { font-size: 12.5px; color: var(--ink2); } .xu-drop .xu-ic { font-size: 30px; } .xu-drop.on { border-color: var(--blue); background: var(--blue-50); }
+  .xu-err { font-size: 13px; color: var(--red); background: var(--red-50); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; } .xu-err ul { margin: 6px 0 0 16px; padding: 0; } .xu-err li { margin: 3px 0; color: var(--ink); }
+  .xu-g { margin: 10px 0; } .xu-gt { font-weight: 800; font-size: 13.5px; padding: 6px 0; border-bottom: 2px solid var(--navy, #0b1f3a); } .xu-gt span { font-weight: 600; color: var(--ink2); font-size: 12px; margin-left: 6px; }
+  .xu-l { display: flex; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); line-height: 1.4; } .xu-l s { color: var(--ink3); }
+  .xu-m { flex: none; width: 20px; height: 20px; border-radius: 6px; text-align: center; font-weight: 800; line-height: 20px; }
+  .xu-l.add .xu-m { background: var(--green-50); color: var(--green); } .xu-l.chg .xu-m { background: var(--blue-50); color: var(--blue); } .xu-l.del .xu-m { background: var(--red-50); color: var(--red); }
 </style>
 </head>
 <body>
@@ -2759,9 +2768,9 @@ var L = (function () {
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
-    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
+    GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1,
     ITEMS: ITEMS, ITEM: ITEM, ITEM_ROWS: ITEM_ROWS, CUSTOMER_ROWS: CUSTOMER_ROWS, CUSTOMERS: CUSTOMERS, STAGES: STAGES, SEGMENTS: SEGMENTS, CHANNELS: CHANNELS,
-    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
+    STAGE: STAGE, KINDS: KINDS, YIELD: YIELD, PGROUP: PGROUP, REASONS: REASONS, PM_REASONS: PM_REASONS, ORGANS: ORGANS, gk: gk, gkName: gkName, approvedBy: approvedBy, heldBy: heldBy, slHeads: slHeads, cleanHeads: cleanHeads, rcvKey: rcvKey, rcvLotNo: rcvLotNo, rcvSeq: rcvSeq, cleanRcv: cleanRcv, rcvLots: rcvLots, recon: recon, MN_PRODUCTS: MN_PRODUCTS, MN_SPECIES: MN_SPECIES, mnProd: mnProd, mnoteClean: mnoteClean, mnoteCalc: mnoteCalc, mnoteText: mnoteText, mnFromMsgs: mnFromMsgs, rcText: rcText, rcOf: rcOf, GROUPS: GROUPS, PRODUCTS: PRODUCTS, PROD: PROD, LOCAL: LOCAL, EXPORT: EXPORT, QUALITY: QUALITY,
     items: items, segs: segs, cuName: cuName, chName: chName, sgName: sgName, sgShort: sgShort, grpName: grpName, label: label, remarks: remarks, key: key, isNew: isNew,
     isISO: isISO, inWin: inWin, addDays: addDays, diff: diff, dShort: dShort, dLong: dLong, dDM: dDM, range: range, win: win, defaultDate: defaultDate,
     n: n, n1: n1, nu: nu, r1: r1, txt: txt, clean: clean, heads: heads, available: available, availableCu: availableCu, byCu: byCu, amPassed: amPassed, plan: plan, hasAny: hasAny, lineName: lineName, alerts: alerts, mdGrp: mdGrp, mdDay: mdDay, mdDays: mdDays, mdSum: mdSum, mdBuckets: mdBuckets, mdBrief: mdBrief, MD_SP: MD_SP, mdPName: mdPName, mdProducts: mdProducts, mdCustomers: mdCustomers, mdOffal: mdOffal, PRICE_ROWS: function () { return PRICE_ROWS; }, priceList: priceList, priceMap: priceMap, mdFin: mdFin,
@@ -4322,10 +4331,10 @@ var XL = (function () {
   }
   function server() { return store("server") || (BUILT_IN_SERVER.indexOf("http") === 0 ? BUILT_IN_SERVER : ""); }
   var SESSION = store("session");
-  function api(a, body) {
+  function api(a, body, ms) {
     body = body || {}; body.a = a;
     if (SESSION && a !== "people") { body.u = SESSION.u; body.pin = SESSION.pin; }
-    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : 0;
+    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, ms || 30000) : 0;
     return fetch(server(), { method: "POST", body: JSON.stringify(body), redirect: "follow", signal: ctl ? ctl.signal : undefined })
       .then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error("net"); return r.json(); }, function (e) { clearTimeout(timer); throw e; })
       .then(function (j) { if (j && j.auth) { SESSION = null; store("session", null); } return j; });
@@ -4680,7 +4689,8 @@ var XL = (function () {
     rep: { no: 0, icon: "📋", name: "Report", sub: "" },
     train: { no: 0, icon: "🎓", name: "Training Center", sub: "" },
     style: { no: 0, icon: "📐", name: "Style guide", sub: "" },
-    cus: { no: 0, icon: "👥", name: "Customer", sub: "" }
+    cus: { no: 0, icon: "👥", name: "Customer", sub: "" },
+    xu: { no: 0, icon: "📥", name: "Excel upload", sub: "" }
   };
   function chips(lab, list, cur, attr, cls) {
     return '<div class="chips">' + (lab ? '<span class="lab">' + esc(lab) + "</span>" : "") + list.map(function (v) {
@@ -4737,6 +4747,7 @@ var XL = (function () {
     var segOn = $("sec").querySelector(".seg button.on");          // show the chosen date in the date strip
     if (segOn && segOn.parentNode.scrollWidth > segOn.parentNode.clientWidth) segOn.parentNode.scrollLeft = segOn.offsetLeft - segOn.parentNode.clientWidth / 2 + segOn.offsetWidth / 2;
     $("back").onclick = function () { haptic(); goHome(); };
+    if (XU_DAY.indexOf(kind) >= 0 && canAdd([kind]) && datesOf(kind).length) { $("fsAct").innerHTML = '<button class="fsbtn" id="xuGo" title="Excel upload">📥 Excel</button>'; $("xuGo").onclick = function () { haptic(); XU.t = kind; XU.g = ""; XU.from = ""; XU.res = null; xuDraw(); window.scrollTo(0, 0); }; }
     return $("sec");
   }
   function goHome() { if (history.state && history.state.f) history.back(); else show(TAB); }
@@ -7026,7 +7037,7 @@ var XL = (function () {
     var h = '<div class="sect">Work</div><div class="card list">' + row("team", "💬", "Team", "Voice notes, photos and videos", X.unread || "") + row("stock", "📦", "Carcass stock", "Inventory in the chiller") +
       (!X.su && (canAdd(["order", "prod"]) || canAdd(["offal"]) || canAdd(["pack"])) ? row("prods", "🏷️", "Products", "Reservation, Production, Offal Yield and Packing") : "") +
       (canMn() ? row("mnote", "🗒️", "Daily management note", "Dispatch summary and challenges") : "") + (canMd() ? row("mdd", "📊", "MD daily briefing", "Managing Director") + row("mdw", "📊", "MD weekly briefing", "Managing Director") + row("mdm", "📊", "MD monthly briefing", "Managing Director") + row("mdp", "🏷️", "Price list", "Prices the MD briefing uses") + (srvCan() ? row("srvf", "📈", "Service forecast", "Planned service heads, fees and by-products") : "") : "") + (canBrief() ? row("briefd", "📝", "Daily briefing", "Private: Tadele & Dr. Henok") + row("briefw", "🗓️", "Weekly briefing", "Private: Tadele & Dr. Henok") : "") +
-      (fsCanSee("fin") && !finTabbed() ? row("fin", "📒", "Finance", "Weekly costs and the cost summary") : "") + (fsCanSee("sales") && !salesTabbed() ? row("sales", "🛒", "Modjo local sales", "Weekly sales by customer and product") : "") + (X.su && X.mm ? row("mm", "🧰", "Material management", "Stock, movements, requests and prices") : "") + (X.su ? row("admin", "⚙️", "Admin", "Cut-off, reopen, users, data quality") : "") + (!X.su && canAdd(["lv", "am", "order", "prod", "stock"]) ? row("cus", "👥", "Service customers", "View and request changes") : "") + "</div>" +
+      (fsCanSee("fin") && !finTabbed() ? row("fin", "📒", "Finance", "Weekly costs and the cost summary") : "") + (fsCanSee("sales") && !salesTabbed() ? row("sales", "🛒", "Modjo local sales", "Weekly sales by customer and product") : "") + (X.su && X.mm ? row("mm", "🧰", "Material management", "Stock, movements, requests and prices") : "") + (xuCan() ? row("xu", "📥", "Excel upload", "Update forms and lists from an Excel file") : "") + (X.su ? row("admin", "⚙️", "Admin", "Cut-off, reopen, users, data quality") : "") + (!X.su && canAdd(["lv", "am", "order", "prod", "stock"]) ? row("cus", "👥", "Service customers", "View and request changes") : "") + "</div>" +
       '<div class="sect">This phone</div><div class="card list">' + row("theme", "🎨", "Theme", ({ luna: "LUNA", clean: "Clean", earth: "LUNA Earth", classic: "Classic" })[THEME.look] + " · " + ({ light: "light", dark: "dark", auto: "follows the phone" })[THEME.mode]) +
       row("style", "📐", "Style guide", "Colours, type, contrast") + row("me", "👤", X.nm, "PIN, diagnostics, log out") + "</div>";
     $("main").innerHTML = h;
@@ -7041,6 +7052,7 @@ var XL = (function () {
       if (v === "mdd" || v === "mdw" || v === "mdm") { MD.w = { mdd: "day", mdw: "week", mdm: "month" }[v]; MD.d = ""; MD.own = false; return openForm(mdScreen); }
       if (v === "briefd" || v === "briefw") { MD.w = v === "briefw" ? "week" : "day"; MD.d = ""; MD.own = true; return openForm(mdScreen); }
       if (v === "cus") return openForm(customersScreen);
+      if (v === "xu") return xuOpen("");
       if (v === "me") return $("av").onclick();
     });
   }
@@ -7108,11 +7120,12 @@ var XL = (function () {
   function fsDraw() {
     if (TAB !== FS.d) return;
     var V = fsViews(); if (!V.some(function (v) { return v[0] === FS.v; })) FS.v = "rep";
-    var h = '<div class="rtabs">' + V.map(function (v) { return '<button class="chip' + (FS.v === v[0] ? " on" : "") + '" data-fsv="' + v[0] + '">' + v[1] + "</button>"; }).join("") + "</div>";
+    var h = '<div class="rtabs">' + V.map(function (v) { return '<button class="chip' + (FS.v === v[0] ? " on" : "") + '" data-fsv="' + v[0] + '">' + v[1] + "</button>"; }).join("") + (xuTargets().some(function (T) { return T.grp === (FS.d === "fin" ? "Finance" : "Modjo local sales"); }) ? '<button class="chip" data-fsxu="1">📥 Excel upload</button>' : "") + "</div>";
     if (/^(rep|cost|sales)$/.test(FS.v)) h += fsWeekStrip();
     h += '<div id="fsb"></div>';
     $("main").innerHTML = h;
     onChip($("main"), "fsv", function (v) { FS.v = v; fsDraw(); });
+    onChip($("main"), "fsxu", function () { xuOpen("", FS.d === "fin" ? "Finance" : "Modjo local sales"); });
     onChip($("main"), "fsw", function (k) {
       if (k === "c") return ask("Choose a day in the week", fld("Day", "d", FS.w, 'type="date" max="' + FS.j.t + '"'), "Show").then(function (v) { if (v && L.isISO(v.d)) { FS.w = L.cwOf(v.d).s; fsDraw(); } });
       var n = L.addDays(FS.w, 7 * Number(k)); if (n > FS.j.cw) return; FS.w = n; fsDraw();
@@ -7499,6 +7512,868 @@ var XL = (function () {
       handFile(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
     }).catch(function (e) { busy(false); alertMsg(e && e.message === "lib" ? "Could not load the Excel tool. Check the internet and try again." : errText(e)); });
   }
+  // ================================================================ 32.0: Excel upload for each part of the app
+  // Download the template (it holds what is saved now), change or add lines in Excel, then drop or pick the file. Every
+  // row is checked with the same rules as the forms, you see what will change, and only then is anything saved. Lines
+  // left out of the file stay as saved. A line in the file replaces that line; 0 removes it. A file with a mistake
+  // saves nothing, so nothing is ever half saved from the phone side. The server checks everything again.
+  var XU = { t: "", res: null, busy: false };
+  var XU_ACCEPT = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  function xuTxt(v) {
+    if (v === null || v === undefined) return "";
+    if (v instanceof Date) return xuIso(v);
+    if (typeof v === "object") {
+      if (v.richText) return v.richText.map(function (x) { return x.text; }).join("").replace(/\s+/g, " ").trim();
+      if (v.result !== undefined) return xuTxt(v.result);
+      if (v.text !== undefined) return xuTxt(v.text);
+      return "";
+    }
+    return String(v).replace(/\s+/g, " ").trim();
+  }
+  function xuIso(d) { return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2); }
+  var XU_MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  // a date cell or a date typed as text (2026-12-18, 18/12/2026, 18-12-2026, 18 Dec 2026); "?" when it cannot be read
+  function xuDate(v) {
+    if (v && typeof v === "object" && !(v instanceof Date) && v.result !== undefined) v = v.result;
+    if (v instanceof Date) return isNaN(v) ? "?" : xuIso(v);
+    if (typeof v === "number") return v > 20000 && v < 80000 ? xuIso(new Date(Math.round((v - 25569) * 864e5))) : "?";
+    var s = xuTxt(v), m, p2 = function (x) { return ("0" + x).slice(-2); };
+    if (!s) return "";
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\b/))) return m[1] + "-" + p2(m[2]) + "-" + p2(m[3]);
+    if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/))) return m[3] + "-" + p2(m[2]) + "-" + p2(m[1]);
+    if ((m = s.match(/^(?:[A-Za-z]{3,9},?\s+)?(\d{1,2})[\s\-]+([A-Za-z]{3})[A-Za-z]*\.?[\s\-]+(\d{4})$/)) && XU_MON[m[2].toLowerCase()]) return m[3] + "-" + p2(XU_MON[m[2].toLowerCase()]) + "-" + p2(m[1]);
+    return "?";
+  }
+  function xuNum(v) {            // "" when empty, NaN when it is not a number
+    if (v && typeof v === "object" && !(v instanceof Date)) v = v.result !== undefined ? v.result : xuTxt(v);
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof v === "number") return isFinite(v) ? v : NaN;
+    var s = String(v).replace(/[,\s]/g, ""); if (s === "" || s === "-") return "";
+    var x = Number(s); return isFinite(x) ? x : NaN;
+  }
+  function xuKey(s) { return String(s || "").toLowerCase().replace(/\s+/g, " ").trim(); }
+  function xuYes(v) { var s = xuKey(xuTxt(v)); return s === "" ? "" : /^(y|yes|true|1|on|active)$/.test(s) ? true : /^(n|no|false|0|off|archived?)$/.test(s) ? false : null; }
+  // "Sick / fever 2; Lame / injured 1" -> [["Sick / fever", 2], ["Lame / injured", 1]]. One case with no number takes all.
+  function xuCases(s, total, list, what) {
+    s = xuTxt(s); if (!s) return { rc: [] };
+    var parts = s.split(/\s*;\s*/).filter(String), out = [], sum = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var m = parts[i].match(/^(.*?)\s*[:=x×]?\s*(\d+)$/), nm = m ? m[1].trim() : parts[i], n = m ? +m[2] : null;
+      if (n === null) { if (parts.length > 1 || total === null) return { err: what + " \"" + parts[i] + "\" needs its number, like \"" + list[0] + " 2\"." }; n = total; }
+      if (/^other\b/i.test(nm)) { if (!nm.replace(/^other\s*:?\s*/i, "")) return { err: "say what the other " + what + " is, like \"Other: swelling 1\"." }; }
+      else { var canon = list.filter(function (x) { return x.toLowerCase() === nm.toLowerCase() && x !== "Other"; })[0]; if (!canon) return { err: "unknown " + what + " \"" + nm + "\". Use: " + list.filter(function (x) { return x !== "Other"; }).join(", ") + ", or Other: ..." }; nm = canon; }
+      out.push([nm, n]); sum += n;
+    }
+    return { rc: out, sum: sum };
+  }
+  // ---------------------------------------------------------------- the daily forms
+  var XU_DAY = ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"];
+  function xuNoff() { return (X && X.off) || {}; }
+  function xuItemLab(it, kind) { return L.sgShort(it.sg) + " " + it.nm + (kind === "order" ? (it.u === "KG" ? " (kg)" : " (pieces)") : ""); }
+  function xuItems(kind) {         // the lines a form takes: [label, code]; Production lists each product once (pieces and kg go together)
+    var st = L.STAGE[kind], off = xuNoff();
+    return L.ITEMS.filter(function (it) { return it.st === st && it.on && !off[it.c] && !(kind === "prod" && it.pair); }).map(function (it) { return [xuItemLab(it, kind), it.c]; });
+  }
+  function xuCustomers() { var off = xuNoff(); return L.CUSTOMER_ROWS.filter(function (c) { return !off[c[0]]; }).map(function (c) { return [c[1], c[0]]; }); }
+  function xuFind(list, v) {       // by label or by code, letters in any case
+    var k = xuKey(xuTxt(v)); if (!k) return "";
+    for (var i = 0; i < list.length; i++) if (xuKey(list[i][0]) === k || xuKey(list[i][1]) === k) return list[i][1];
+    return null;
+  }
+  function xuChan(v) { var k = xuKey(xuTxt(v)); return !k ? "" : /^(fc|fresh ?corner)$/.test(k) ? "FC" : /^(kit|kitchen|fresh ?kitchen)$/.test(k) ? "KIT" : null; }
+  function xuChName(c) { return c === "FC" ? "Fresh Corner" : c === "KIT" ? "Kitchen" : ""; }
+  function xuOffals() { return L.OFFALS().filter(function (o) { return o.on; }).map(function (o, i, a) { var dup = a.some(function (b) { return b !== o && b.nm === o.nm; }); return [o.nm + (dup ? " (" + o.an + ")" : ""), o.c]; }); }
+  function xuPacks() { return L.PACKS().filter(function (p) { return p.on; }).map(function (p) { return [p.nm, p.c]; }); }
+  function xuPItems() { return L.PITEMS().filter(function (p) { return p.on; }).map(function (p) { return [p.nm + " (" + p.u + ")", p.i]; }); }
+  function xuProducts() { return L.PRODUCTS.map(function (p) { return [p.nm, p.k]; }); }
+  function xuOutLines() { return L.outKeys().map(function (k) { return [L.outLabel(k), k]; }).concat(X && X.su ? [["Opening stock", "open"]] : []); }
+  function xuDayCols(kind) {
+    var D = { h: "Date", w: 13, t: "d" }, IT = function (h) { return { h: h || "Item", k: "ic", w: 30, list: function () { return xuItems(kind).map(function (x) { return x[0]; }); } }; };
+    var CU = { h: "Customer", k: "cu", w: 18, list: function () { return xuCustomers().map(function (x) { return x[0]; }); }, note: "Only for service lines" };
+    var CH = { h: "Channel", k: "ch", w: 14, list: function () { return ["Fresh Corner", "Kitchen"]; }, note: "Only for Own lines" };
+    var I = function (h, k, n) { return { h: h, k: k, w: 12, t: "i", note: n }; }, N = function (h, k, n) { return { h: h, k: k, w: 12, t: "n", note: n }; }, S = function (h, k, w, n) { return { h: h, k: k, w: w || 30, t: "s", note: n }; };
+    D.k = "d";
+    return {
+      lv: [D, IT(), CU, I("Heads", "q")],
+      am: [D, IT(), CU, I("Approved", "q"), I("Held", "h"), S("Why held", "hn", 26), I("Rejected", "rj"), S("Rejection reasons", "rc", 34, "Like: Sick / fever 2; Lame / injured 1"), S("Observations", "ob", 30)],
+      order: [D, IT(), CH, CU, N("Quantity", "q", "Pieces or kg, as the item says")],
+      prod: [D, IT("Product"), CH, CU, I("Pieces", "pcs"), N("Kg", "kg")],
+      pm: [D, IT(), CU, I("Passed", "q"), I("Condemned whole", "cc"), I("Condemned partly", "pc"), N("Trimmed kg", "pk"), S("Causes", "rc", 34, "Like: Tuberculosis 1; Abscess 2"), S("Organs condemned", "og", 28, "Like: Liver 3; Lungs 1"), S("Hygiene note", "hy", 26)],
+      stock: [D, { h: "Product", k: "sp", w: 22, list: function () { return xuProducts().map(function (x) { return x[0]; }); } }, { h: "Line", k: "ln", w: 26, list: function () { return xuOutLines().map(function (x) { return x[0]; }); } }, I("Pieces", "pcs"), { h: "Kg", k: "kg", w: 12, t: "n", neg: true, note: "Only shrinkage can be below 0" }],
+      offal: [D, { h: "Product", k: "c", w: 28, list: function () { return xuOffals().map(function (x) { return x[0]; }); } }, I("Animals", "pcs"), N("Actual", "kg", "kg, or litres for bile"), N("Damage", "dmg"), S("Remarks", "rm", 28)],
+      pack: [D, { h: "Packing line", k: "c", w: 30, list: function () { return xuPacks().map(function (x) { return x[0]; }); } }, I("Animals", "n"), { h: "Packing item", k: "pi", w: 28, list: function () { return xuPItems().map(function (x) { return x[0]; }); } }, N("Quantity", "pq"), S("Remarks", "rm", 28)]
+    }[kind];
+  }
+  function xuCuName(c) { return c ? L.cuName(c) : ""; }
+  // what is saved now, as template rows (and empty lines for the usual date when nothing is saved yet)
+  function xuDayFill(kind) {
+    var rows = [], ds = datesOf(kind), d0 = okDate(kind, "");
+    ds.forEach(function (d) {
+      var sv = saved(kind, d) || [], lab = function (c) { var it = L.ITEM[c]; return it ? xuItemLab(it, kind) : c; };
+      if (kind === "stock") return L.normStock(sv).forEach(function (r) {
+        if (r.open && X.su) rows.push([d, L.prodName(r.sp), "Opening stock", r.open[0], r.open[1]]);
+        Object.keys(r.out).forEach(function (k) { rows.push([d, L.prodName(r.sp), L.outLabel(k), r.out[k][0], r.out[k][1]]); });
+      });
+      if (kind === "offal") return sv.forEach(function (r) { var o = xuOffals().filter(function (x) { return x[1] === r.c; })[0]; rows.push([d, o ? o[0] : r.c, r.pcs, r.kg, r.dmg, r.rm || ""]); });
+      if (kind === "pack") return sv.forEach(function (r) {
+        var p = xuPacks().filter(function (x) { return x[1] === r.c; })[0], pin = function (i) { var q = xuPItems().filter(function (x) { return x[1] === i; })[0]; return q ? q[0] : i; };
+        Object.keys(r.it || {}).forEach(function (i, n) { rows.push([d, p ? p[0] : r.c, r.n, pin(i), r.it[i], n ? "" : r.rm || ""]); });
+      });
+      if (kind === "prod") {
+        var by = xuProdLines(sv);
+        return Object.keys(by).forEach(function (k) { var x = by[k]; rows.push([d, lab(x.b), xuChName(x.ch), xuCuName(x.cu), x.pcs, x.kg]); });
+      }
+      sv.forEach(function (r) {
+        var c = [d, lab(r.ic)];
+        if (kind === "order") c.push(xuChName(r.ch));
+        c.push(xuCuName(r.cu));
+        if (kind === "lv" || kind === "order") c.push(r.q);
+        if (kind === "am") c.push(r.q, r.h || "", r.hn || "", r.rj || "", r.rj ? L.rcText(L.rcOf(r)) : "", r.ob || "");
+        if (kind === "pm") c.push(r.q, r.cc || "", r.pc || "", r.pk || "", L.rcText(r.rc || []), L.rcText(r.og || []), r.hy || "");
+        rows.push(c);
+      });
+    });
+    if (!rows.length && d0) {          // nothing saved: every line of the form once, empty, for the usual date
+      var cols = xuDayCols(kind).length;
+      var blank = function (a) { while (a.length < cols) a.push(""); return a; };
+      if (kind === "stock") xuProducts().forEach(function (p) { rows.push(blank([d0, p[0], "Fresh Corner"])); });
+      else if (kind === "offal") xuOffals().forEach(function (o) { rows.push(blank([d0, o[0]])); });
+      else if (kind === "pack") xuPacks().forEach(function (p) { var P = L.PACK()[p[1]]; (P ? P.items : []).forEach(function (i) { var q = xuPItems().filter(function (x) { return x[1] === i; })[0]; rows.push(blank([d0, p[0], "", q ? q[0] : i])); }); });
+      else xuItems(kind).forEach(function (x) { var it = L.ITEM[x[1]], r = [d0, x[0]]; if (kind === "order" || kind === "prod") r.push(it.ch ? "Fresh Corner" : ""); r.push(""); rows.push(blank(r)); });
+    }
+    return rows;
+  }
+  function xuProdLines(rows) {     // Production rows as one line per product, channel and customer: {b, ch, cu, pcs, kg}
+    var by = {};
+    (rows || []).forEach(function (r) { var it = L.ITEM[r.ic]; if (!it) return; var b = it.pair ? it.base : it.c, k = b + "|" + (r.ch || "") + "|" + (r.cu || ""); var x = by[k] = by[k] || { b: b, ch: r.ch || "", cu: r.cu || "", pcs: 0, kg: 0 }; if (it.u === "PCS") x.pcs += r.q; else x.kg = L.r2 ? L.r2(x.kg + r.q) : x.kg + r.q; });
+    return by;
+  }
+  // one line per row of the file, checked; then each date is the saved lines with the file's lines put over them
+  function xuDayPlan(kind, recs) {
+    var errs = [], open = datesOf(kind), items = xuItems(kind), cus = xuCustomers(), cols = xuDayCols(kind), byD = {};
+    var nums = cols.filter(function (c) { return c.t === "i" || c.t === "n"; });
+    recs.forEach(function (r) {
+      var v = r.v, n = r.n, E = function (m) { errs.push([n, m]); };
+      if (!nums.some(function (c) { return xuNum(v[c.k]) !== ""; }) && !(kind === "pack" && xuTxt(v.c) && xuNum(v.n) !== "")) return;     // no number: not a line
+      var bad = nums.filter(function (c) { var x = xuNum(v[c.k]); return x !== "" && (isNaN(x) || (x < 0 && !(kind === "stock" && c.k === "kg")) || (c.t === "i" && Math.floor(x) !== x)); })[0];
+      if (bad) return E(bad.h + " \"" + xuTxt(v[bad.k]) + "\" must be " + (bad.t === "i" ? "a whole number" : "a number") + " (0 or more).");
+      var d = xuDate(v.d);
+      if (!d) return E("Type the date.");
+      if (d === "?") return E("The date \"" + xuTxt(v.d) + "\" cannot be read. Type it like " + X.t + ".");
+      if (open.indexOf(d) < 0) return E(dlabel(d) + " is not open for " + L.KINDS[kind] + (open.length ? ". Open: " + open.map(dlabel).join(", ") + "." : "."));
+      var g = byD[d] = byD[d] || { lines: [], at: {} }, z = function (k) { var x = xuNum(v[k]); return x === "" ? 0 : x; }, key, line;
+      if (kind === "stock") {
+        var sp = xuFind(xuProducts(), v.sp), ln = xuFind(xuOutLines(), v.ln);
+        if (!sp) return E(sp === "" ? "Choose the product." : "Unknown product \"" + xuTxt(v.sp) + "\".");
+        if (!ln) return E(ln === "" ? "Choose the line (where it went)." : "Unknown line \"" + xuTxt(v.ln) + "\"" + (/open/i.test(xuTxt(v.ln)) ? ". Only the admin sets the opening stock." : "."));
+        key = sp + "|" + ln; line = { sp: sp, ln: ln, pcs: ln === "shr" ? 0 : z("pcs"), kg: z("kg") };
+      } else if (kind === "offal") {
+        var oc = xuFind(xuOffals(), v.c); if (!oc) return E(oc === "" ? "Choose the product." : "Unknown product \"" + xuTxt(v.c) + "\".");
+        key = oc; line = { c: oc, pcs: z("pcs"), kg: z("kg"), dmg: z("dmg"), rm: xuTxt(v.rm) };
+      } else if (kind === "pack") {
+        var pc = xuFind(xuPacks(), v.c); if (!pc) return E(pc === "" ? "Choose the packing line." : "Unknown packing line \"" + xuTxt(v.c) + "\".");
+        var pi = xuFind(xuPItems(), v.pi);
+        if (pi === null) return E("Unknown packing item \"" + xuTxt(v.pi) + "\".");
+        if (!pi && xuNum(v.pq) !== "") return E("Choose the packing item for the quantity " + xuTxt(v.pq) + ".");
+        key = pc + "|" + (pi || "-"); line = { c: pc, pi: pi, n: xuNum(v.n), pq: z("pq"), rm: xuTxt(v.rm) };
+      } else {
+        var ic = xuFind(items, v.ic);
+        if (!ic) return E(ic === "" ? "Choose the " + (kind === "prod" ? "product." : "item.") : "Unknown " + (kind === "prod" ? "product" : "item") + " \"" + xuTxt(v.ic) + "\".");
+        var it = L.ITEM[ic], who = xuItemLab(it, kind), ch = "", cu = "";
+        if (it.ch) { ch = xuChan(v.ch); if (!ch) return E(who + ": choose the channel, Fresh Corner or Kitchen."); }
+        if (it.cu) { cu = xuFind(cus, v.cu); if (!cu) return E(who + (cu === "" ? ": choose the service customer." : ": unknown customer \"" + xuTxt(v.cu) + "\".")); }
+        else if (xuTxt(v.cu)) return E(who + " is not a service line, so leave the customer empty.");
+        line = { ic: ic, ch: ch, cu: cu };
+        if (kind === "prod") { line = { b: ic, ch: ch, cu: cu, pcs: z("pcs"), kg: z("kg") }; }
+        else line.q = z("q");
+        if (kind === "am") {
+          line.h = z("h"); line.hn = xuTxt(v.hn); line.rj = z("rj"); line.ob = xuTxt(v.ob);
+          if (line.h && !line.hn) return E(who + ": say why the " + line.h + " held animal" + (line.h === 1 ? " is" : "s are") + " held.");
+          if (line.rj) {
+            var rc = xuCases(v.rc, line.rj, L.REASONS, "reason");
+            if (rc.err) return E(who + ": " + rc.err);
+            if (!rc.rc.length) return E(who + ": give the reasons for the " + line.rj + " rejected, like \"Sick / fever " + line.rj + "\".");
+            if (rc.sum !== line.rj) return E(who + ": the reasons add up to " + rc.sum + " but " + line.rj + " were rejected.");
+            line.rc = rc.rc; line.why = L.rcText(rc.rc);
+          } else if (xuTxt(v.rc)) return E(who + ": rejection reasons are given but Rejected is 0.");
+        }
+        if (kind === "pm") {
+          line.cc = z("cc"); line.pc = z("pc"); line.pk = z("pk"); line.hy = xuTxt(v.hy);
+          var cn = line.cc + line.pc, pr = xuCases(v.rc, cn, L.PM_REASONS, "cause"), og = xuCases(v.og, null, L.ORGANS, "organ");
+          if (pr.err) return E(who + ": " + pr.err);
+          if (og.err) return E(who + ": " + og.err);
+          if (cn && !pr.rc.length) return E(who + ": give the cause of each condemned carcass, like \"Tuberculosis " + cn + "\".");
+          if (cn && pr.sum !== cn) return E(who + ": the causes add up to " + pr.sum + " but " + cn + " carcasses were condemned.");
+          if (!cn && pr.rc.length) return E(who + ": causes are given but nothing is condemned.");
+          line.rc = pr.rc; line.og = og.rc;
+        }
+        key = kind === "prod" ? ic + "|" + ch + "|" + cu : L.key(line);
+      }
+      if (g.at[key]) return E("This line is already in row " + g.at[key] + ". Put it once.");
+      g.at[key] = n; line.row = n; g.lines.push(line);
+    });
+    var groups = [], ops = [], rowErr = errs.length;     // a day check after a row was refused would only repeat it
+    Object.keys(byD).sort().forEach(function (d) {
+      var g = byD[d], sv = saved(kind, d) || [], m = xuMerge(kind, sv, g.lines);
+      if (m.err) { errs.push([m.row || "", m.err]); return; }
+      var c = L.clean(kind, { d: d, rows: m.rows }, X.t, X.su, function (k, dd) { return saved(k, dd) || null; }, function (k, dd) { return datesOf(k).indexOf(dd) >= 0; });
+      var gr = { t: L.KINDS[kind] + " · " + dlabel(d), warn: c.warn || [], ch: c.err ? [] : xuDiff(xuDayView(kind, sv), xuDayView(kind, c.rows)) };
+      groups.push(gr);
+      if (c.err) { if (!rowErr) errs.push(["", dlabel(d) + ": " + c.err]); return; }
+      if (gr.ch.length) ops.push({ t: gr.t, run: function () { return xuSaveDay(kind, d, m.rows); } });
+    });
+    return { errs: errs, groups: groups, ops: ops };
+  }
+  function xuMerge(kind, sv, lines) {
+    var cp = function (o) { return JSON.parse(JSON.stringify(o)); }, map = {}, order = [], put = function (k, v) { if (!(k in map)) order.push(k); map[k] = v; };
+    var out = function () { return order.filter(function (k) { return map[k]; }).map(function (k) { return map[k]; }); };
+    if (kind === "stock") {
+      L.normStock(sv).forEach(function (r) { put(r.sp, cp(r)); });
+      lines.forEach(function (l) {
+        var r = map[l.sp]; if (!r) put(l.sp, r = { sp: l.sp, open: null, out: {} });
+        if (l.ln === "open") r.open = l.pcs || l.kg ? [l.pcs, l.kg] : null;
+        else if (!l.pcs && !l.kg) delete r.out[l.ln]; else r.out[l.ln] = [l.pcs, l.kg];
+      });
+      return { rows: out() };
+    }
+    if (kind === "offal") {
+      sv.forEach(function (r) { put(r.c, { c: r.c, pcs: r.pcs, kg: r.kg, dmg: r.dmg, rm: r.rm || "" }); });
+      lines.forEach(function (l) { if (!l.kg && !l.dmg) map[l.c] = null; else put(l.c, { c: l.c, pcs: l.pcs, kg: l.kg, dmg: l.dmg, rm: l.rm }); });
+      return { rows: out() };
+    }
+    if (kind === "pack") {
+      sv.forEach(function (r) { put(r.c, { c: r.c, n: r.n, it: cp(r.it || {}), rm: r.rm || "" }); });
+      var an = {};
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i], r = map[l.c];
+        if (l.n !== "") { if (an[l.c] && an[l.c][0] !== l.n) return { err: L.PACK()[l.c].nm + ": animals is " + an[l.c][0] + " in row " + an[l.c][1] + " but " + l.n + " here. Use one number.", row: l.row }; an[l.c] = [l.n, l.row]; }
+        if (!r) put(l.c, r = { c: l.c, n: 0, it: {}, rm: "" });
+        if (l.n !== "") r.n = l.n;
+        if (l.pi) { if (l.pq) r.it[l.pi] = l.pq; else delete r.it[l.pi]; }
+        if (l.rm) r.rm = l.rm;
+      }
+      order.forEach(function (k) { if (map[k] && !Object.keys(map[k].it).length) map[k] = null; });
+      return { rows: out() };
+    }
+    if (kind === "prod") {
+      var by = xuProdLines(sv); Object.keys(by).forEach(function (k) { put(k, by[k]); });
+      lines.forEach(function (l) { var k = l.b + "|" + l.ch + "|" + l.cu; if (!l.pcs && !l.kg) map[k] = null; else put(k, { b: l.b, ch: l.ch, cu: l.cu, pcs: l.pcs, kg: l.kg }); });
+      var rows = [];
+      out().forEach(function (x) { var u = L.units(x.b); if (x.pcs) rows.push({ ic: u[0], ch: x.ch, cu: x.cu, q: x.pcs }); if (x.kg) rows.push({ ic: u[1], ch: x.ch, cu: x.cu, q: x.kg }); });
+      return { rows: rows };
+    }
+    sv.forEach(function (r) { put(L.key(r), cp(r)); });
+    lines.forEach(function (l) {
+      var k = L.key(l), x = cp(l); delete x.row;
+      var none = !x.q && !x.rj && !x.h && !x.cc && !x.pc && !(x.og && x.og.length);
+      if (none) map[k] = null; else put(k, x);
+    });
+    return { rows: out() };
+  }
+  // each line as words, to show what changes: {key: [who, numbers]}
+  function xuDayView(kind, rows) {
+    var v = {}, f = function (x) { return fmt(x, Math.abs(x - Math.round(x)) > 1e-9 ? 2 : 0); };
+    var who = function (r) { var it = L.ITEM[r.ic || r.b]; return (it ? xuItemLab(it, kind) : r.ic) + (r.ch ? " · " + xuChName(r.ch) : "") + (r.cu ? " · " + L.cuName(r.cu) : ""); };
+    if (kind === "stock") { L.normStock(rows).forEach(function (r) { if (r.open) v[r.sp + "|open"] = [L.prodName(r.sp) + " · Opening stock", f(r.open[0]) + " pcs, " + f(r.open[1]) + " kg"]; Object.keys(r.out).forEach(function (k) { v[r.sp + "|" + k] = [L.prodName(r.sp) + " · " + L.outLabel(k), (k === "shr" ? "" : f(r.out[k][0]) + " pcs, ") + f(r.out[k][1]) + " kg"]; }); }); return v; }
+    if (kind === "offal") { (rows || []).forEach(function (r) { var o = L.OFFAL()[r.c]; v[r.c] = [o ? o.nm : r.c, f(r.pcs) + " animals, " + f(r.kg) + (r.dmg ? ", damage " + f(r.dmg) : "") + (r.rm ? " · " + r.rm : "")]; }); return v; }
+    if (kind === "pack") { (rows || []).forEach(function (r) { var p = L.PACK()[r.c]; Object.keys(r.it || {}).forEach(function (i) { var q = L.PITEM()[i]; v[r.c + "|" + i] = [(p ? p.nm : r.c) + " · " + (q ? q.nm : i), f(r.n) + " animals, " + f(r.it[i]) + " " + (q ? q.u : "")]; }); }); return v; }
+    if (kind === "prod") { var by = xuProdLines(rows); Object.keys(by).forEach(function (k) { var x = by[k]; v[k] = [who(x), f(x.pcs) + " pcs, " + f(x.kg) + " kg"]; }); return v; }
+    (rows || []).forEach(function (r) {
+      var t = kind === "am" ? f(r.q) + " approved" + (r.h ? ", " + f(r.h) + " held" : "") + (r.rj ? ", " + f(r.rj) + " rejected (" + L.rcText(L.rcOf(r)) + ")" : "")
+        : kind === "pm" ? f(r.q) + " passed" + (r.cc ? ", " + f(r.cc) + " condemned" : "") + (r.pc ? ", " + f(r.pc) + " partly (" + f(r.pk || 0) + " kg)" : "") + (r.rc && r.rc.length ? " · " + L.rcText(r.rc) : "") + (r.og && r.og.length ? " · organs " + L.rcText(r.og) : "")
+        : f(r.q) + (L.ITEM[r.ic] && L.ITEM[r.ic].u === "KG" ? " kg" : kind === "lv" ? " heads" : " pcs");
+      v[L.key(r)] = [who(r), t];
+    });
+    return v;
+  }
+  function xuDiff(a, b) {           // [mark, who, before, after]: + new, ~ changed, − removed
+    var out = [];
+    Object.keys(b).forEach(function (k) { if (!a[k]) out.push(["+", b[k][0], "", b[k][1]]); else if (a[k][1] !== b[k][1]) out.push(["~", b[k][0], a[k][1], b[k][1]]); });
+    Object.keys(a).forEach(function (k) { if (!b[k]) out.push(["−", a[k][0], a[k][1], ""]); });
+    return out;
+  }
+  function xuSaveDay(kind, d, rows) {
+    var obj = { k: kind, d: d, rows: rows, src: "excel" };
+    return api("save", obj).then(function again(j) {
+      if (j.needWhy) { busy(false); return askWhy(j.warn).then(function (why) { if (!why) return { ok: false, error: "Not saved: no reason given." }; obj.why = why; busy(true, "Saving…"); return api("save", obj).then(again); }); }
+      if (!j.ok) return { ok: false, error: j.error };
+      setCtx(j.ctx); return { ok: true, msg: j.replaced ? "Corrected" : "Saved" };
+    });
+  }
+  // ---------------------------------------------------------------- the screen: pick a part, get its template, drop the file
+  // A target is one thing that can be uploaded: {id, grp, icon, nm, sub, cols, fill(), plan(recs), ready(), readme, sheet}
+  function xuTargets() {
+    var out = [];
+    XU_DAY.forEach(function (k) {
+      if (!canAdd([k]) || !datesOf(k).length) return;
+      out.push({ id: k, grp: "Daily forms", icon: FORMS[k].icon, nm: FORMS[k].name, sub: "Open dates: " + datesOf(k).map(dlabel).join(", "),
+        cols: xuDayCols(k), fill: function () { return xuDayFill(k); }, plan: function (recs) { return Promise.resolve(xuDayPlan(k, recs)); },
+        readme: ["Dates: only the dates open for " + FORMS[k].name + " can be saved (" + datesOf(k).map(dlabel).join(", ") + ").",
+          "A date in the file is saved as one whole form, exactly as if you saved it on the phone, with the same checks and warnings."] });
+    });
+    return out.concat(typeof xuFsTargets === "function" ? xuFsTargets() : [], typeof xuMmTargets === "function" ? xuMmTargets() : []);
+  }
+  function xuCan() { return xuTargets().length > 0; }
+  function xuOpen(id, grp) { XU.t = id || ""; XU.g = grp || ""; XU.from = ""; XU.res = null; openForm(xuDraw); }
+  function xuDraw() {
+    var ts = xuTargets(), T = ts.filter(function (x) { return x.id === XU.t; })[0];
+    if (!T) return xuList(ts);
+    var h = '<div class="card"><div class="title">' + esc(T.icon + " " + T.nm) + "</div>" + (T.sub ? '<div class="note">' + esc(T.sub) + "</div>" : "") +
+      '<ol class="xu-steps"><li><b>Download the template.</b> It already holds what is saved now.</li><li><b>Change or add lines</b> in Excel. Lines you leave out stay as they are.</li><li><b>Drop the file here</b> (or tap to choose it). You see every change before anything is saved.</li></ol>' +
+      '<button class="btn ghost" id="xuTpl">⬇️ Download the template</button>' +
+      '<label class="xu-drop" id="xuDrop"><input type="file" id="xuFile" accept="' + XU_ACCEPT + '" hidden><span class="xu-ic">📥</span><b>Drop the Excel file here</b><span>or tap to choose it (.xlsx)</span></label></div>';
+    var R = XU.res;
+    if (R && R.id === T.id) h += xuPreview(R);
+    var el = screen("xu", h, T.nm, "Excel upload");
+    if (XU.from) $("back").onclick = function () { haptic(); XU.t = ""; XU.res = null; xuDraw(); window.scrollTo(0, 0); };
+    $("xuTpl").onclick = function () { xuTemplate(T); };
+    $("xuFile").onchange = function () { var f = this.files[0]; this.value = ""; if (f) xuCheck(T, f); };
+    var dz = $("xuDrop");
+    ["dragenter", "dragover"].forEach(function (e) { el.addEventListener(e, function (ev) { ev.preventDefault(); dz.classList.add("on"); }); });
+    ["dragleave", "drop"].forEach(function (e) { el.addEventListener(e, function (ev) { ev.preventDefault(); if (e === "dragleave" && ev.relatedTarget && el.contains(ev.relatedTarget)) return; dz.classList.remove("on"); }); });
+    el.addEventListener("drop", function (ev) { var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]; if (f) xuCheck(T, f); });
+    if ($("xuSave")) $("xuSave").onclick = function () { xuSave(T); };
+    if ($("xuAgain")) $("xuAgain").onclick = function () { $("xuFile").click(); };
+    if (R && R.id === T.id && R.scroll) { R.scroll = false; var pv = $("xuPv"); if (pv) setTimeout(function () { pv.scrollIntoView({ block: "start", behavior: "smooth" }); }, 50); }
+  }
+  function xuList(ts) {
+    if (XU.g) ts = ts.filter(function (T) { return T.grp === XU.g; });
+    var h = '<div class="card"><div class="note">Update a form or a list from an Excel file. Each part has its own template; it opens with what is saved now. You see every change before it is saved, and the same checks as the forms apply.</div></div>', g = "";
+    if (!ts.length) h += '<div class="card"><div class="empty">Nothing here can be updated by you from Excel. Ask the admin which forms you may fill.</div></div>';
+    ts.forEach(function (T) {
+      if (T.grp !== g) { if (g) h += "</div>"; g = T.grp; h += '<div class="sect">' + esc(g) + '</div><div class="card list">'; }
+      h += '<button class="task" data-xu="' + esc(T.id) + '"><span class="ti">' + T.icon + '</span><span class="tb"><b>' + esc(T.nm) + "</b><span>" + esc(T.sub || "") + "</span></span></button>";
+    });
+    if (g) h += "</div>";
+    var el = screen("xu", h, XU.g ? "Excel upload · " + XU.g : "");
+    onChip(el, "xu", function (id) { XU.t = id; XU.res = null; XU.from = "list"; xuDraw(); window.scrollTo(0, 0); });
+  }
+  // ---------------------------------------------------------------- the template, in the LUNA look
+  function xuFileName(T) { return "LUNA_" + T.nm.replace(/&/g, "and").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") + "_upload_" + X.t + ".xlsx"; }
+  function xuBook(T, rows) {         // the workbook itself (used by the app and by the tests)
+    var wb = new ExcelJS.Workbook(); wb.creator = "LUNA Ops"; wb.created = new Date();
+    var NAVY = "FF0B1F3A", cols = T.cols, nc = cols.length, logo = typeof LOGO === "string" && /^data:image\/png;base64,/.test(LOGO) ? wb.addImage({ base64: LOGO, extension: "png" }) : null;
+    var stripe = function (ws, n) { ["FFE6332A", "FFF39200", "FF3DAA35", "FF0076A8"].forEach(function (cl, q) { var n0 = Math.max(1, Math.ceil(n / 4)); for (var ci = q * n0 + 1; ci <= Math.min(n, (q + 1) * n0); ci++) ws.getRow(3).getCell(ci).fill = { type: "pattern", pattern: "solid", fgColor: { argb: cl } }; }); ws.getRow(3).height = 4; };
+    var made = "Made " + new Date().toISOString().slice(0, 16).replace("T", " ") + " by " + (X && X.nm || "LUNA Ops");
+    var ws = wb.addWorksheet(xuSheetName(T), { views: [{ state: "frozen", ySplit: 4, showGridLines: false }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+    ws.columns = cols.map(function (c) { return { width: c.w || 14 }; });
+    if (logo !== null) ws.addImage(logo, { tl: { col: Math.max(0.2, nc - 1.6), row: 0.1 }, ext: { width: 105, height: 25 } });
+    ws.getCell("A1").value = T.nm + " · Excel upload"; ws.getCell("A1").font = { bold: true, size: 15, color: { argb: NAVY } };
+    ws.getCell("A2").value = made + " · change or add lines, then drop this file in LUNA Ops, Excel upload"; ws.getCell("A2").font = { size: 10, color: { argb: "FF52627A" } };
+    stripe(ws, nc);
+    var hr = ws.getRow(4);
+    cols.forEach(function (c, i) {
+      var cell = hr.getCell(i + 1); cell.value = c.h + (c.info ? " (info)" : "");
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.info ? "FF52627A" : NAVY } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      if (c.note) cell.note = c.note;
+    });
+    hr.height = 30;
+    (rows || []).forEach(function (r, k) {
+      var row = ws.addRow(r.map(function (v, i) { return cols[i] && cols[i].t === "d" && typeof v === "string" && L.isISO(v) ? new Date(v + "T00:00:00Z") : v === "" ? null : v; }));
+      cols.forEach(function (c, i) {
+        var cell = row.getCell(i + 1);
+        cell.border = { bottom: { style: "hair", color: { argb: "FFD5DADF" } } };
+        if (k % 2) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F7FA" } };
+        if (c.info) cell.font = { italic: true, color: { argb: "FF52627A" } };
+      });
+    });
+    var last = 4 + (rows || []).length + 500;
+    cols.forEach(function (c, i) {
+      var colL = ws.getColumn(i + 1).letter, rng = colL + "5:" + colL + last;
+      if (c.t === "d") { for (var r = 5; r <= last; r++) { ws.getCell(colL + r).numFmt = "dd mmm yyyy"; ws.getCell(colL + r).alignment = { horizontal: "center" }; } }
+      else if (c.t === "n" || c.t === "i") { for (var r2 = 5; r2 <= last; r2++) ws.getCell(colL + r2).numFmt = c.t === "i" ? "#,##0" : "#,##0.##"; }
+      if (c.t === "i" || c.t === "n") ws.dataValidations.add(rng, { type: "decimal", operator: "greaterThanOrEqual", allowBlank: true, formulae: [c.neg ? -1e12 : 0], showErrorMessage: true, errorTitle: c.h, error: c.neg ? "Type a number." : "Type a number, 0 or more." });
+    });
+    // the choices of each list column, on a hidden sheet, as drop-downs
+    var ls = null, lc = 0;
+    cols.forEach(function (c, i) {
+      if (!c.list) return;
+      var vals = c.list(); if (!vals.length) return;
+      if (!ls) { ls = wb.addWorksheet("Lists"); ls.state = "hidden"; }
+      lc++; var L1 = ls.getColumn(lc).letter; ls.getCell(L1 + "1").value = c.h; vals.forEach(function (v, n) { ls.getCell(L1 + (n + 2)).value = v; }); ls.getColumn(lc).width = 30;
+      var colL = ws.getColumn(i + 1).letter;
+      ws.dataValidations.add(colL + "5:" + colL + last, { type: "list", allowBlank: true, formulae: ["Lists!$" + L1 + "$2:$" + L1 + "$" + (vals.length + 1)], showErrorMessage: !c.free, errorStyle: c.free ? "information" : "stop", errorTitle: c.h, error: "Choose from the list." });
+    });
+    if (rows && rows.length) ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: nc } };
+    // Read me
+    var rm = wb.addWorksheet("Read me", { views: [{ showGridLines: false }] });
+    rm.columns = [{ width: 26 }, { width: 100 }];
+    rm.getCell("A1").value = "How to use this file"; rm.getCell("A1").font = { bold: true, size: 15, color: { argb: NAVY } };
+    rm.getCell("A2").value = T.nm + " · " + made; rm.getCell("A2").font = { size: 10, color: { argb: "FF52627A" } };
+    stripe(rm, 2);
+    var tips = [["1. Change or add", "Use the sheet \"" + xuSheetName(T) + "\". Keep the column names in row 4. Choose names from the drop-down lists."],
+      ["2. Lines left out", "A line you delete from the file stays as it is saved now. To remove a saved line, put 0 in its numbers."],
+      ["3. Upload", "LUNA Ops, More, Excel upload, " + T.nm + ". Drop the file or tap to choose it. You see every change and every mistake with its row number before anything is saved."],
+      ["4. Mistakes", "A file with a mistake saves nothing. Fix the rows shown and upload the file again."],
+      ["5. Records", "Every saved change is in the audit trail with your name, the same as when you save on the phone."]];
+    (T.readme || []).forEach(function (t, n) { tips.push([n ? "" : "For this part", t]); });
+    tips.push(["", ""], ["Column", "What to put in it"]);
+    cols.forEach(function (c) { tips.push([c.h + (c.info ? " (info)" : ""), c.info ? "Only to help you. It is not read back." : (c.help || c.note || (c.t === "d" ? "A date, like " + X.t + "." : c.t === "i" ? "A whole number, 0 or more." : c.t === "n" ? "A number, 0 or more." : c.list ? "Choose from the list." : "Text."))]); });
+    tips.forEach(function (t, n) {
+      var r = rm.getRow(5 + n); r.getCell(1).value = t[0]; r.getCell(2).value = t[1];
+      r.getCell(1).font = { bold: true, color: { argb: NAVY } }; r.getCell(2).alignment = { wrapText: true, vertical: "top" }; r.getCell(1).alignment = { vertical: "top" };
+      if (t[0] === "Column") [1, 2].forEach(function (ci) { r.getCell(ci).font = { bold: true, color: { argb: "FFFFFFFF" } }; r.getCell(ci).fill = { type: "pattern", pattern: "solid", fgColor: { argb: NAVY } }; });
+    });
+    return wb;
+  }
+  function xuSheetName(T) { return (T.sheet || T.nm).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31); }
+  function xuTemplate(T) {
+    busy(true, "Making the template…");
+    loadExcelJS().then(function () { return T.ready ? T.ready() : null; }).then(function () {
+      return xuBook(T, T.fill()).xlsx.writeBuffer();
+    }).then(function (buf) {
+      busy(false);
+      return handFile(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), xuFileName(T));
+    }).catch(function (e) { busy(false); alertMsg(e && e.message === "lib" ? "The Excel tool did not load. Check the internet and try again." : "The template could not be made: " + errText(e)); });
+  }
+  // ---------------------------------------------------------------- reading the file
+  function xuHead(s) { return xuKey(xuTxt(s)).replace(/\s*\((info|kg|pcs)\)\s*$/, "").replace(/\s*\*$/, ""); }
+  // finds the sheet and the row with the column names: {ws, row, at: {key: column number}} or {err}
+  function xuFindHead(wb, cols) {
+    var best = null;
+    wb.worksheets.forEach(function (ws) {
+      if (ws.state === "hidden" || /^(lists|read me)$/i.test(ws.name)) return;
+      for (var r = 1; r <= Math.min(12, ws.rowCount); r++) {
+        var at = {}, n = 0, row = ws.getRow(r);
+        row.eachCell(function (cell, ci) { var h = xuHead(cell.value); cols.forEach(function (c) { if (!(c.k in at) && h === xuKey(c.h)) { at[c.k] = ci; n++; } }); });
+        if (n && (!best || n > best.n)) best = { ws: ws, row: r, at: at, n: n };
+      }
+    });
+    return best;
+  }
+  function xuRecs(T, wb) {
+    var cols = T.cols, hd = xuFindHead(wb, cols);
+    if (!hd || hd.n < Math.min(2, cols.length)) {
+      var other = xuTargets().filter(function (o) { if (o.id === T.id) return false; var x = xuFindHead(wb, o.cols); return x && x.n === o.cols.length; })[0];
+      return { err: other ? "This is the file for " + other.nm + ". Open " + other.nm + " in Excel upload to send it." : "The column names were not found. Download the template and fill it in." };
+    }
+    var miss = cols.filter(function (c) { return !c.info && !c.opt && !(c.k in hd.at); });
+    if (miss.length) return { err: "The file has no column " + miss.map(function (c) { return "\"" + c.h + "\""; }).join(", ") + ". Download a new template." };
+    var recs = [], ws = hd.ws;
+    if (ws.rowCount - hd.row > 3000) return { err: "The file has more than 3,000 lines. Split it into smaller files." };
+    for (var r = hd.row + 1; r <= ws.rowCount; r++) {
+      var row = ws.getRow(r), v = {}, any = false;
+      cols.forEach(function (c) { if (!(c.k in hd.at) || c.info) return; var x = row.getCell(hd.at[c.k]).value; if (x && typeof x === "object" && x.formula !== undefined && x.result === undefined) x = null; v[c.k] = x; if (xuTxt(x) !== "") any = true; });
+      if (any) recs.push({ n: r, v: v });
+    }
+    return { recs: recs, sheet: ws.name };
+  }
+  function xuCheck(T, file) {
+    if (!/\.xlsx$/i.test(file.name || "") && !/spreadsheetml/.test(file.type || "")) return alertMsg(/\.(xls|csv|ods)$/i.test(file.name || "") ? "Save the file as an Excel workbook (.xlsx) first, then upload it." : "That is not an Excel file (.xlsx).");
+    if (file.size > 8 * 1024 * 1024) return alertMsg("The file is too big (more than 8 MB).");
+    busy(true, "Reading " + (file.name || "the file") + "…");
+    var rd = function (f) { return f.arrayBuffer ? f.arrayBuffer() : new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsArrayBuffer(f); }); };
+    Promise.all([loadExcelJS(), T.ready ? T.ready() : null]).then(function () { return rd(file); }).then(function (buf) {
+      var wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function () { return wb; }, function () { throw new Error("The file cannot be opened. Save it again in Excel as .xlsx and try again."); });
+    }).then(function (wb) {
+      var x = xuRecs(T, wb);
+      if (x.err) return { errs: [["", x.err]], groups: [], ops: [] };
+      if (!x.recs.length) return { errs: [["", "The file has no lines with numbers to save."]], groups: [], ops: [] };
+      return T.plan(x.recs);
+    }).then(function (p) {
+      busy(false);
+      XU.res = { id: T.id, file: file.name || "file.xlsx", p: p, scroll: true };
+      xuDraw();
+    }).catch(function (e) { busy(false); alertMsg(e && e.message === "lib" ? "The Excel tool did not load. Check the internet and try again." : errText(e)); });
+  }
+  // ---------------------------------------------------------------- what will change, then save
+  function xuPreview(R) {
+    var p = R.p, nCh = p.groups.reduce(function (a, g) { return a + g.ch.length; }, 0), h = '<div class="card" id="xuPv"><div class="title">📄 ' + esc(R.file) + "</div>";
+    if (R.done) h += '<div class="note ' + (R.done.bad ? "" : "ok-t") + '">' + esc(R.done.msg) + "</div>" + (R.done.fails.length ? '<div class="warn">' + R.done.fails.map(esc).join("<br>") + "</div>" : "");
+    if (p.errs.length) {
+      h += '<div class="xu-err"><b>' + p.errs.length + " mistake" + (p.errs.length > 1 ? "s" : "") + " in the file. Nothing is saved.</b> Fix " + (p.errs.length > 1 ? "them" : "it") + " in Excel and upload the file again.<ul>" +
+        p.errs.slice(0, 80).map(function (e) { return "<li>" + (e[0] ? "<b>Row " + esc(e[0]) + ":</b> " : "") + esc(e[1]) + "</li>"; }).join("") + (p.errs.length > 80 ? "<li>… and " + (p.errs.length - 80) + " more</li>" : "") + "</ul></div>";
+    }
+    var warn = []; p.groups.forEach(function (g) { (g.warn || []).forEach(function (w) { warn.push(g.t + ": " + w); }); });
+    if (warn.length && !R.done) h += '<div class="warn">' + warn.slice(0, 30).map(esc).join("<br>") + (warn.length > 30 ? "<br>… and " + (warn.length - 30) + " more" : "") + "</div>";
+    if (!R.done) {
+      if (!nCh && !p.errs.length) h += '<div class="note ok-t">The file matches what is saved. Nothing to change.</div>';
+      var shown = 0;
+      p.groups.forEach(function (g) {
+        if (!g.ch.length) return;
+        h += '<div class="xu-g"><div class="xu-gt">' + esc(g.t) + " <span>" + g.ch.length + " change" + (g.ch.length > 1 ? "s" : "") + "</span></div>";
+        g.ch.forEach(function (c) {
+          if (shown++ > 300) return;
+          var cl = c[0] === "+" ? "add" : c[0] === "~" ? "chg" : "del";
+          h += '<div class="xu-l ' + cl + '"><span class="xu-m">' + esc(c[0]) + "</span><span><b>" + esc(c[1]) + "</b> " + (c[0] === "~" ? '<s>' + esc(c[2]) + "</s> → " + esc(c[3]) : c[0] === "+" ? esc(c[3]) : "<s>" + esc(c[2]) + "</s> removed") + "</span></div>";
+        });
+        h += "</div>";
+      });
+      if (shown > 301) h += '<div class="note">… and ' + (shown - 301) + " more changes.</div>";
+      if (!p.errs.length && p.ops.length) h += (p.whyNote ? '<div class="note">' + esc(p.whyNote) + "</div>" : "") + '<button class="btn" id="xuSave">✅ Save ' + nCh + " change" + (nCh > 1 ? "s" : "") + "</button>";
+    }
+    return h + '<button class="btn ghost" id="xuAgain">📥 Choose another file</button></div>';
+  }
+  function xuSave(T) {
+    var R = XU.res, ops = R.p.ops.slice(), done = [], fails = [];
+    var go = function () {
+      if (R.p.why && !R.why) return ask("Reason for the changes", '<div class="note" style="margin-bottom:8px">' + esc(R.p.why) + "</div>" + fld("Why (kept in the audit trail)", "why", "", 'maxlength="300"'), "Save").then(function (v) {
+        if (!v) return null; if ((v.why || "").length < 3) return alertMsg("Write the reason in a few words.").then(go); R.why = v.why; return go();
+      });
+      busy(true, "Saving…");
+      var i = 0;
+      var next = function () {
+        if (i >= ops.length) return null;
+        var o = ops[i++]; busy(true, "Saving " + i + " of " + ops.length + "…");
+        return Promise.resolve(o.run(R.why || "")).then(function (r) {
+          if (r && r.ok) done.push(o.t); else fails.push(o.t + ": " + (r && r.error || "not saved"));
+          (r && r.fails || []).forEach(function (f) { fails.push(f); });
+          return next();
+        }, function (e) { fails.push(o.t + ": " + errText(e)); ops.slice(i).forEach(function (x) { fails.push(x.t + ": not sent"); }); i = ops.length; });
+      };
+      return next().then(function () {
+        busy(false);
+        var bad = fails.length > 0;
+        R.done = { bad: bad, fails: fails, msg: bad ? "Saved " + done.length + " of " + ops.length + ". The rest below was not saved; download a new template to see what is saved now." : "✅ Saved. Everything in the file is now in LUNA Ops." };
+        try { navigator.vibrate && navigator.vibrate(bad ? [60, 40, 60] : [20, 40, 20]); } catch (e) {}
+        R.scroll = true; xuDraw();
+      });
+    };
+    confirmMsg("Save " + R.p.ops.length + " " + (R.p.ops.length > 1 ? "parts" : "part") + " from " + R.file + "? Every change goes in the audit trail with your name.").then(function (ok) { if (ok) return go(); }).catch(function (e) { busy(false); alertMsg(errText(e)); });
+  }
+  // ---------------------------------------------------------------- finance and Modjo local sales
+  // Lines go to the server in one call (fsBulk / mmBulk); each line there runs the same checks as the screen.
+  function xuBulkOps(a, list, title, keep) {
+    var ops = [], N = 40;
+    for (var i = 0; i < list.length; i += N) (function (part, n0) {
+      ops.push({ t: title + (list.length > N ? " (lines " + (n0 + 1) + " to " + (n0 + part.length) + ")" : ""), run: function (why) {
+        return api(a, { lines: part.map(function (x) { return x.l; }), why: why, file: XU.res && XU.res.file }, 240000).then(function (j) {
+          if (!j || j.ok === false) return { ok: false, error: (j && j.error) || "not saved" };
+          var res = j.res || [], fails = []; delete j.res; delete j.msg; keep(j);
+          res.forEach(function (r, k) { if (!r.ok) fails.push(part[k].t + ": " + r.error); });
+          return fails.length ? { ok: false, error: fails.length + " of " + part.length + " not saved", fails: fails } : { ok: true };
+        });
+      } });
+    })(list.slice(i, i + N), i);
+    return ops;
+  }
+  function xuWeek(v) { var d = xuDate(v); return d && d !== "?" ? L.cwOf(d).s : d; }
+  function xuWkErr(v, cw) {
+    var w = xuWeek(v);
+    if (!w) return [null, "Type the week (any day of it)."];
+    if (w === "?") return [null, "The week \"" + xuTxt(v) + "\" cannot be read. Type a day of the week, like " + X.t + "."];
+    if (w > cw) return [null, L.cwLabel(w) + " has not started yet."];
+    if (w < "2020-01-01") return [null, "Check the week."];
+    return [w];
+  }
+  function xuFsReady() { return FS.j ? Promise.resolve() : fsCall("fsData"); }
+  function xuFsKeep(j) { FS.j = j; }
+  function xuPlanOf(errs, gt, ch, list, a, warn) { return { errs: errs, groups: [{ t: gt, ch: ch, warn: warn || [] }], ops: errs.length || !list.length ? [] : xuBulkOps(a, list, gt, a === "fsBulk" ? xuFsKeep : xuMmKeep) }; }
+  function xuM(v, dp) { return v === null || v === undefined || v === "" ? "no price" : fmt(v, dp === undefined ? 2 : dp); }
+  function xuFsTargets() {
+    var f = (X && X.fs) || {}, out = [], G1 = "Finance", G2 = "Modjo local sales";
+    var itemsList = function () { return (FS.j.items || []).filter(function (i) { return i.on; }).map(function (i) { return [i.nm, i.n]; }); };
+    var custList = function (all) { return (FS.j.cust || []).filter(function (c) { return all || c.on; }).map(function (c) { return [c.nm, c.id]; }); };
+    var prodList = function (all) { return (FS.j.prod || []).filter(function (p) { return all || p.on; }).map(function (p) { return [p.nm, p.id]; }); };
+    var YN = function (h, k) { return { h: h, k: k, w: 10, list: function () { return ["Yes", "No"]; } }; };
+    if (f.fe) out.push({ id: "fsCost", grp: G1, icon: "📒", nm: "Weekly costs", sub: "Amounts by cost item for any week up to this week", ready: xuFsReady,
+      cols: [{ h: "Week", k: "w", t: "d", w: 13, help: "Any day of the week. A company week runs Friday to Thursday." }, { h: "No", k: "n", w: 7, opt: true, help: "The cost item number. Leave it as it is." },
+        { h: "Cost item", k: "nm", w: 34, list: function () { return itemsList().map(function (x) { return x[0]; }); } }, { h: "Element", k: "el", w: 26, info: true },
+        { h: "Amount ETB", k: "a", t: "n", w: 15 }, { h: "Note", k: "nt", w: 30, t: "s" }],
+      readme: ["Each row is one cost item in one week. The template holds the last completed week with every active cost item.", "Change an amount to correct it; you are asked for the reason once when saved amounts change. 0 clears a saved amount. An empty amount is not read."],
+      fill: function () {
+        var j = FS.j, w = L.addDays(j.cw, -7), eff = L.finEff(j.cost);
+        return (j.items || []).filter(function (i) { return i.on; }).map(function (i) { var a = eff[w + "|" + i.n]; return [w, i.n, i.nm, i.el, a === undefined ? "" : a, ""]; });
+      },
+      plan: function (recs) {
+        var j = FS.j, errs = [], at = {}, byN = {}, byNm = {}, wk = {}, eff = L.finEff(j.cost), ch = [], changed = 0;
+        (j.items || []).forEach(function (i) { byN[i.n] = i; byNm[xuKey(i.nm)] = i; });
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, a = xuNum(v.a);
+          if (a === "") return;
+          if (isNaN(a) || a < 0) return E("Amount \"" + xuTxt(v.a) + "\" must be a number, 0 or more.");
+          var w = xuWkErr(v.w, j.cw); if (!w[0]) return E(w[1]); w = w[0];
+          var n = xuTxt(v.n), it = n ? byN[n] : byNm[xuKey(xuTxt(v.nm))];
+          if (n && !it) return E("No cost item has the number " + n + ".");
+          if (!it) return E(xuTxt(v.nm) ? "Unknown cost item \"" + xuTxt(v.nm) + "\". Add it under Cost items first." : "Choose the cost item.");
+          if (n && xuTxt(v.nm) && xuKey(xuTxt(v.nm)) !== xuKey(it.nm)) return E("Number " + n + " is " + it.nm + ", not " + xuTxt(v.nm) + ". Keep the number and the name of one item together.");
+          var k = w + "|" + it.n; if (at[k]) return E(it.nm + " for " + L.cwLabel(w) + " is already in row " + at[k] + "."); at[k] = r.n;
+          a = Math.round(a * 100) / 100; var old = eff[k] || 0; if (Math.abs(old - a) < 0.005) return;
+          if (old) changed++;
+          ch.push([old ? "~" : "+", it.nm + " · " + L.cwLabel(w), old ? xuM(old) + " ETB" : "", xuM(a) + " ETB"]);
+          (wk[w] = wk[w] || []).push({ n: it.n, a: a, nt: xuTxt(v.nt) });
+        });
+        var list = Object.keys(wk).sort().map(function (w) { return { l: { a: "fsCost", w: w, lines: wk[w] }, t: L.cwLabel(w) }; });
+        var p = xuPlanOf(errs, "Weekly costs", ch, list, "fsBulk");
+        if (changed) p.why = "You changed " + changed + " saved amount" + (changed > 1 ? "s" : "") + ". Give the reason in a few words.";
+        return p;
+      } });
+    if (f.fh) out.push({ id: "fsItem", grp: G1, icon: "🗂️", nm: "Cost items", sub: "Add, rename, regroup or archive cost items", ready: xuFsReady,
+      cols: [{ h: "No", k: "n", w: 7, opt: true, help: "Leave empty for a new cost item. Keep it for an existing one." }, { h: "Cost item", k: "nm", w: 34, t: "s" },
+        { h: "Element", k: "el", w: 28, list: function () { return L.FIN_EL.map(function (e) { return e[0]; }); } }, { h: "Behaviour", k: "b", w: 12, list: function () { return ["Variable", "Fixed", "-"]; }, help: "Variable or Fixed. Capital expenditure has none (-)." }, YN("Active", "on")],
+      readme: ["Archived items (Active = No) keep their past amounts in the reports.", "Every change is kept in the audit trail."],
+      fill: function () { return (FS.j.items || []).map(function (i) { return [i.n, i.nm, i.el, i.b, i.on ? "Yes" : "No"]; }); },
+      plan: function (recs) {
+        var j = FS.j, errs = [], ch = [], list = [], byN = {}, seen = {};
+        (j.items || []).forEach(function (i) { byN[i.n] = i; });
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, n = xuTxt(v.n), nm = xuTxt(v.nm).slice(0, 80), cur = n ? byN[n] : null;
+          if (n && !cur) return E("No cost item has the number " + n + ". Leave No empty for a new item.");
+          if (!nm) return E("Type the cost item name.");
+          var el = L.FIN_EL.map(function (e) { return e[0]; }).filter(function (e) { return xuKey(e) === xuKey(xuTxt(v.el)); })[0];
+          if (!el) return E(nm + ": choose the element from the list.");
+          var b = /^fix/i.test(xuTxt(v.b)) ? "Fixed" : /^var/i.test(xuTxt(v.b)) ? "Variable" : "-";
+          if (el === "Capital expenditure") b = "-"; else if (b === "-") return E(nm + ": choose Variable or Fixed.");
+          var on = xuYes(v.on); if (on === null) return E(nm + ": Active must be Yes or No."); if (on === "") on = cur ? cur.on : true;
+          var key = xuKey(nm); if (seen[key]) return E(nm + " is already in row " + seen[key] + "."); seen[key] = r.n;
+          var dup = (j.items || []).filter(function (i) { return xuKey(i.nm) === key && i.n !== n; })[0]; if (dup) return E("There is already a cost item called " + dup.nm + (n ? "." : ". Use its number " + dup.n + " to change it."));
+          if (cur && cur.nm === nm && cur.el === el && cur.b === b && cur.on === on) return;
+          var desc = function (x) { return x.el + " · " + x.b + (x.on ? "" : " · archived"); };
+          ch.push(cur ? ["~", cur.nm + (cur.nm !== nm ? " → " + nm : ""), desc(cur), desc({ el: el, b: b, on: on })] : ["+", nm, "", desc({ el: el, b: b, on: on })]);
+          list.push({ l: { a: "fsItem", n: n, nm: nm, el: el, b: b, on: on }, t: nm });
+        });
+        return xuPlanOf(errs, "Cost items", ch, list, "fsBulk");
+      } });
+    if (!f.se) return out;
+    out.push({ id: "fsSales", grp: G2, icon: "🛒", nm: "Weekly sales", sub: "Quantity and price by customer and product", ready: xuFsReady,
+      cols: [{ h: "Week", k: "w", t: "d", w: 13, help: "Any day of the week. A company week runs Friday to Thursday." }, { h: "Customer", k: "c", w: 28, list: function () { return custList().map(function (x) { return x[0]; }); } },
+        { h: "Product", k: "p", w: 26, list: function () { return prodList().map(function (x) { return x[0]; }); } }, { h: "Quantity", k: "q", t: "n", w: 12 }, { h: "Price ETB", k: "pr", t: "n", w: 13, help: "Price a unit. Leave empty to use the price list." }],
+      readme: ["The template holds the latest week with sales, and every product on each customer's price list for that week.", "An empty price uses the customer's price list for that week. A line with no price is saved and flagged in the report, never estimated."],
+      fill: function () {
+        var j = FS.j, w = "", eff = L.salesEff(j.lines), rows = [], had = {};
+        (j.lines || []).forEach(function (l) { if (l.w <= j.cw && l.w > w) w = l.w; }); w = w || j.cw;
+        Object.keys(eff).forEach(function (k) { var x = eff[k]; if (x.w !== w) return; had[x.c + "|" + x.p] = 1; rows.push([w, fsCust(x.c).nm, fsProd(x.p).nm, x.q, x.pr === null ? "" : x.pr]); });
+        (j.cust || []).filter(function (c) { return c.on; }).forEach(function (c) { L.salesProds(j.prices, c.id, w).forEach(function (p) { if (had[c.id + "|" + p]) return; var pp = L.salesPrice(j.prices, c.id, p, w); rows.push([w, c.nm, fsProd(p).nm, "", pp && pp.pr !== "" ? pp.pr : ""]); }); });
+        return rows;
+      },
+      plan: function (recs) {
+        var j = FS.j, errs = [], ch = [], wk = {}, at = {}, eff = L.salesEff(j.lines), changed = 0, C = custList(true), P = prodList(true);
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, q = xuNum(v.q), pr = xuNum(v.pr);
+          if (q === "") return;
+          if (isNaN(q) || q < 0) return E("Quantity \"" + xuTxt(v.q) + "\" must be a number, 0 or more.");
+          if (isNaN(pr) || pr < 0) return E("Price \"" + xuTxt(v.pr) + "\" must be a number, 0 or more, or empty.");
+          var w = xuWkErr(v.w, j.cw); if (!w[0]) return E(w[1]); w = w[0];
+          var c = xuFind(C, v.c), p = xuFind(P, v.p);
+          if (!c) return E(c === "" ? "Choose the customer." : "Unknown customer \"" + xuTxt(v.c) + "\". Add it under Customers first.");
+          if (!p) return E(p === "" ? "Choose the product." : "Unknown product \"" + xuTxt(v.p) + "\". Add it under Products first.");
+          var k = w + "|" + c + "|" + p; if (at[k]) return E("This customer and product for " + L.cwLabel(w) + " are already in row " + at[k] + "."); at[k] = r.n;
+          if (pr === "") { var lp = L.salesPrice(j.prices, c, p, w); pr = lp && lp.on && lp.pr !== "" ? lp.pr : ""; }
+          q = Math.round(q * 1000) / 1000; if (pr !== "") pr = Math.round(pr * 10000) / 10000;
+          var old = eff[k];
+          if (!q && (!old || !old.q)) return;
+          if (old && Math.abs(old.q - q) < 0.0005 && String(old.pr === null ? "" : old.pr) === String(pr)) return;
+          if (old) changed++;
+          var who = fsCust(c).nm + " · " + fsProd(p).nm + " · " + L.cwLabel(w), d = function (qq, pp) { return xuQ(qq) + " × " + xuM(pp); };
+          ch.push(old ? (q ? ["~", who, d(old.q, old.pr), d(q, pr)] : ["−", who, d(old.q, old.pr), ""]) : ["+", who, "", d(q, pr)]);
+          (wk[w] = wk[w] || []).push({ c: c, p: p, q: q, pr: pr });
+        });
+        var list = Object.keys(wk).sort().map(function (w) { return { l: { a: "fsSales", w: w, lines: wk[w] }, t: L.cwLabel(w) }; });
+        var p0 = xuPlanOf(errs, "Weekly sales", ch, list, "fsBulk", ch.filter(function (c) { return /no price$/.test(c[3]); }).length ? ["Some lines have no price. They are saved and flagged in the report."] : []);
+        if (changed) p0.why = "You changed " + changed + " saved line" + (changed > 1 ? "s" : "") + ". Give the reason in a few words.";
+        return p0;
+      } });
+    var master = function (isC) {
+      var a = isC ? "fsCust" : "fsProd", nmH = isC ? "Customer" : "Product", list0 = function () { return isC ? FS.j.cust || [] : FS.j.prod || []; };
+      return { id: a, grp: G2, icon: isC ? "👥" : "🏷️", nm: isC ? "Customers" : "Products", sub: isC ? "Add or change customers, local or service" : "Add or change products and their unit", ready: xuFsReady,
+        cols: [{ h: "ID", k: "id", w: 8, opt: true, help: "Leave empty for a new " + nmH.toLowerCase() + ". Keep it for an existing one." }, { h: nmH, k: "nm", w: 32, t: "s" },
+          isC ? { h: "Type", k: "x", w: 12, list: function () { return ["Local", "Service"]; } } : { h: "Unit", k: "x", w: 10, t: "s", help: "Like kg, pcs or litre." }, YN("Active", "on")],
+        readme: ["Archived " + (isC ? "customers" : "products") + " (Active = No) keep their past sales in the reports."],
+        fill: function () { return list0().map(function (x) { return [x.id, x.nm, isC ? (x.ty === "service" ? "Service" : "Local") : x.u, x.on ? "Yes" : "No"]; }); },
+        plan: function (recs) {
+          var errs = [], ch = [], list = [], seen = {}, all0 = list0();
+          recs.forEach(function (r) {
+            var v = r.v, E = function (m) { errs.push([r.n, m]); }, id = xuTxt(v.id).toUpperCase(), nm = xuTxt(v.nm).slice(0, 60), cur = id ? all0.filter(function (x) { return x.id === id; })[0] : null;
+            if (id && !cur) return E("No " + nmH.toLowerCase() + " has the ID " + id + ". Leave ID empty for a new one.");
+            if (!nm) return E("Type the " + nmH.toLowerCase() + " name.");
+            var x3 = isC ? (/serv/i.test(xuTxt(v.x)) ? "service" : /loc/i.test(xuTxt(v.x)) || !xuTxt(v.x) ? "local" : null) : (xuTxt(v.x).slice(0, 12) || (cur ? cur.u : "kg"));
+            if (x3 === null) return E(nm + ": Type must be Local or Service.");
+            var on = xuYes(v.on); if (on === null) return E(nm + ": Active must be Yes or No."); if (on === "") on = cur ? cur.on : true;
+            var key = xuKey(nm); if (seen[key]) return E(nm + " is already in row " + seen[key] + "."); seen[key] = r.n;
+            var dup = all0.filter(function (x) { return xuKey(x.nm) === key && x.id !== id; })[0]; if (dup) return E("There is already a " + nmH.toLowerCase() + " called " + dup.nm + (id ? "." : ". Use its ID " + dup.id + " to change it."));
+            var o3 = cur ? (isC ? cur.ty : cur.u) : "";
+            if (cur && cur.nm === nm && o3 === x3 && cur.on === on) return;
+            var desc = function (t, o) { return t + (o ? "" : " · archived"); };
+            ch.push(cur ? ["~", cur.nm + (cur.nm !== nm ? " → " + nm : ""), desc(o3, cur.on), desc(x3, on)] : ["+", nm, "", desc(x3, on)]);
+            var l = { a: a, id: id, nm: nm, on: on }; l[isC ? "ty" : "un"] = x3; list.push({ l: l, t: nm });
+          });
+          return xuPlanOf(errs, isC ? "Customers" : "Products", ch, list, "fsBulk");
+        } };
+    };
+    out.push(master(true), master(false));
+    out.push({ id: "fsPrice", grp: G2, icon: "💲", nm: "Price lists", sub: "Each customer's products and selling prices from a week on", ready: xuFsReady,
+      cols: [{ h: "Customer", k: "c", w: 28, list: function () { return custList().map(function (x) { return x[0]; }); } }, { h: "Product", k: "p", w: 26, list: function () { return prodList().map(function (x) { return x[0]; }); } },
+        { h: "Price ETB", k: "pr", t: "n", w: 13, help: "Empty means the price is typed at each sale." }, { h: "From week", k: "f", t: "d", w: 13, help: "Any day of the first week the price is used. Up to 8 weeks ahead." }, YN("On list", "on")],
+      readme: ["The template holds the price in force this week for every customer and product.", "A new price from a later week keeps the older price for the weeks before it. On list = No takes the product off the customer's list from that week."],
+      fill: function () {
+        var j = FS.j, rows = [];
+        (j.cust || []).filter(function (c) { return c.on; }).forEach(function (c) { (j.prod || []).forEach(function (p) { var x = L.salesPrice(j.prices, c.id, p.id, j.cw); if (x && x.on) rows.push([c.nm, p.nm, x.pr === "" ? "" : x.pr, x.f, "Yes"]); }); });
+        return rows;
+      },
+      plan: function (recs) {
+        var j = FS.j, errs = [], ch = [], list = [], at = {}, C = custList(true), P = prodList(true), max = L.addDays(j.cw, 7 * 8);
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, pr = xuNum(v.pr);
+          var c = xuFind(C, v.c), p = xuFind(P, v.p);
+          if (!c) return E(c === "" ? "Choose the customer." : "Unknown customer \"" + xuTxt(v.c) + "\".");
+          if (!p) return E(p === "" ? "Choose the product." : "Unknown product \"" + xuTxt(v.p) + "\".");
+          if (isNaN(pr) || pr < 0) return E("Price \"" + xuTxt(v.pr) + "\" must be a number, 0 or more, or empty.");
+          var fw = xuWeek(v.f); if (fw === "?") return E("The week \"" + xuTxt(v.f) + "\" cannot be read."); if (!fw) fw = j.cw;
+          if (fw > max) return E("The price can start at most 8 weeks ahead.");
+          var on = xuYes(v.on); if (on === null) return E("On list must be Yes or No."); if (on === "") on = true;
+          var k = c + "|" + p + "|" + fw; if (at[k]) return E("This customer, product and week are already in row " + at[k] + "."); at[k] = r.n;
+          if (pr !== "") pr = Math.round(pr * 10000) / 10000;
+          var old = L.salesPrice(j.prices, c, p, fw);
+          if (old ? old.on === on && (!on || String(old.pr) === String(pr)) : !on) return;
+          var who = fsCust(c).nm + " · " + fsProd(p).nm + " from " + L.cwLabel(fw), d = function (x, o) { return o ? (x === "" ? "typed at sale" : xuM(x) + " ETB") : "off the list"; };
+          ch.push(old && old.on ? ["~", who, d(old.pr, true), d(pr, on)] : ["+", who, "", d(pr, on)]);
+          list.push({ l: { a: "fsPrice", c: c, p: p, pr: pr, f: fw, on: on }, t: who });
+        });
+        return xuPlanOf(errs, "Price lists", ch, list, "fsBulk");
+      } });
+    return out;
+  }
+  function xuQ(x) { var d = Math.abs(x - Math.round(x)) < 1e-9 ? 0 : Math.abs(x * 100 - Math.round(x * 100)) < 1e-6 ? 2 : 3; return fmt(x, d); }
+  // ---------------------------------------------------------------- materials
+  function xuMmReady() { return MM.j ? Promise.resolve() : mmCall("mmData"); }
+  function xuMmKeep(j) { MM.j = j; }
+  function xuMmItems(all) { return ((MM.j && MM.j.items) || []).filter(function (i) { return all || i.on; }).map(function (i) { return [i.nm + " (" + i.u + ")", i.c]; }); }
+  function xuMmItem(v) {             // by "Name (unit)", by name or by code
+    var list = xuMmItems(true), c = xuFind(list, v); if (c !== null) return c;
+    var k = xuKey(xuTxt(v)), m = MM.j.items.filter(function (i) { return xuKey(i.nm) === k; }); return m.length === 1 ? m[0].c : null;
+  }
+  function xuMmTargets() {
+    if (!X || !X.mm) return [];
+    var out = [], G = "Materials", head = !!X.mmHead || !!X.su;
+    var IT = function (h) { return { h: h || "Item", k: "c", w: 32, list: function () { return xuMmItems().map(function (x) { return x[0]; }); } }; };
+    var cfg = function (k) { return function () { return ((MM.j && MM.j.cfg && MM.j.cfg[k]) || []).slice(); }; };
+    var TY = { "goods receipt": "RCV", receipt: "RCV", rcv: "RCV", issue: "ISS", iss: "ISS", "return to store": "RET", "return": "RET", ret: "RET", "write-off": "WO", "write off": "WO", wo: "WO", "opening balance": "OPEN", opening: "OPEN", open: "OPEN" };
+    out.push({ id: "mmMove", grp: G, icon: "🧰", nm: "Stock movements", sub: "Goods receipts, issues, returns, write-offs and opening balances", ready: xuMmReady,
+      cols: [{ h: "Date", k: "d", t: "d", w: 13, help: "Today or before. More than 60 days back needs the admin." },
+        { h: "Type", k: "ty", w: 17, list: function () { return ["Goods receipt", "Issue", "Return to store", "Write-off", "Opening balance"]; } }, IT(),
+        { h: "Quantity", k: "q", t: "n", w: 11, help: "In the item's own unit. For a goods receipt: the quantity delivered." },
+        { h: "Rejected at inspection", k: "rej", t: "n", w: 13, help: "Goods receipt only: the part refused at inspection. Give the reason." },
+        { h: "Department", k: "dp", w: 18, list: cfg("depts"), free: true, help: "Needed for an issue and a return." },
+        { h: "Supplier", k: "su", w: 20, t: "s", help: "Needed for a goods receipt." }, { h: "Reference", k: "rf", w: 16, t: "s", help: "Delivery note or invoice number (needed for a goods receipt), or the issue slip." },
+        { h: "Lot", k: "lt", w: 12, t: "s", help: "Needed for receipts and opening balances of lot-tracked items." }, { h: "Expiry", k: "ex", t: "d", w: 13, help: "Needed for receipts and opening balances of expiry-tracked items." },
+        { h: "Unit price", k: "up", t: "n", w: 12, help: "Goods receipt only, optional: the price on the invoice. Empty uses the price list." },
+        { h: "Reason", k: "rs", w: 30, t: "s", help: "Needed for a write-off, a return, an opening balance, and a receipt with rejections." }],
+      readme: ["Each row is one movement. Rows already saved are found and skipped, so the same file can be uploaded twice without counting anything twice.", "Write-offs and opening balances wait for approval by someone else, as on the phone.", "Issues and write-offs are checked against the stock, in the order of the rows."],
+      fill: function () { return []; },
+      plan: function (recs) {
+        var j = MM.j, errs = [], ch = [], list = [], t = X.t, min = L.addDays(t, -60), byC = {}, have = {}, seen = {};
+        j.items.forEach(function (i) { byC[i.c] = i; });
+        L.mmBook(j.items, j.moves, [], t, t, null).rows.forEach(function (o) { have[o.c] = o.close; });
+        var same = function (m) { return j.moves.some(function (x) { return x.st !== "rejected" && x.st !== "reversed" && x.d === m.d && x.ty === m.ty && x.c === m.c && Math.abs((m.ty === "RCV" ? +x.rcv || x.q : x.q) - (m.ty === "RCV" ? m.rcv : m.q)) < 1e-9 && String(x.rf || "") === String(m.rf || "") && String(x.dp || "") === String(m.dp || ""); }); };
+        var dup = 0;
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, q = xuNum(v.q), rej = xuNum(v.rej), up = xuNum(v.up);
+          if (q === "") return;
+          if (isNaN(q) || q <= 0) return E("Quantity \"" + xuTxt(v.q) + "\" must be a number above 0.");
+          var ty = TY[xuKey(xuTxt(v.ty))]; if (!ty) return E(xuTxt(v.ty) ? "Unknown type \"" + xuTxt(v.ty) + "\"." : "Choose the type.");
+          var c = xuMmItem(v.c), it = c && byC[c]; if (!it) return E(xuTxt(v.c) ? "Unknown item \"" + xuTxt(v.c) + "\"." : "Choose the item.");
+          if (!it.on) return E(it.nm + " is archived.");
+          var d = xuDate(v.d); if (!d) return E("Type the date."); if (d === "?") return E("The date \"" + xuTxt(v.d) + "\" cannot be read.");
+          if (d > t) return E("The date " + dlabel(d) + " is in the future."); if (d < min && !X.su) return E("Dates more than 60 days back need the admin.");
+          var m = { a: "mmMove", ty: ty, d: d, c: c, dp: xuTxt(v.dp).slice(0, 40), rf: xuTxt(v.rf).slice(0, 60), lt: xuTxt(v.lt).slice(0, 40), why: xuTxt(v.rs).slice(0, 300) }, who = L.MM_TYPE[ty].nm + " · " + it.nm, amt;
+          if (ty === "RCV") {
+            if (rej === "") rej = 0; if (isNaN(rej) || rej < 0 || rej > q) return E(who + ": rejected must be between 0 and the quantity delivered.");
+            if (rej >= q) return E(who + ": nothing accepted, so nothing goes into stock.");
+            if (rej > 0 && !m.why) return E(who + ": say why part of the delivery was rejected (Reason).");
+            m.su = xuTxt(v.su).slice(0, 60); if (!m.su) return E(who + ": type the supplier."); if (!m.rf) return E(who + ": type the delivery note or invoice number (Reference).");
+            if (isNaN(up) || up === 0 || up < 0) return E(who + ": the unit price must be above 0, or empty.");
+            m.rcv = q; m.rej = rej; if (up !== "") { m.up = up; m.cu = j.cfg.cur || ""; if (!m.cu) return E(who + ": set the currency in material settings first, or leave the unit price empty."); }
+            m.q = L.r2(q - rej); amt = xuQ(m.q) + " " + it.u + " from " + m.su + (rej ? " (" + xuQ(rej) + " rejected)" : "");
+          } else {
+            if (xuNum(v.rej) !== "" && xuNum(v.rej) !== 0) return E(who + ": rejected is only for a goods receipt.");
+            m.q = q; amt = xuQ(q) + " " + it.u + (m.dp ? " · " + m.dp : "");
+          }
+          if (it.lot && (ty === "RCV" || ty === "OPEN") && !m.lt) return E(who + ": the item is tracked by lot. Type the lot.");
+          if (it.exp && (ty === "RCV" || ty === "OPEN")) { var ex = xuDate(v.ex); if (!ex || ex === "?") return E(who + ": the item is tracked by expiry. Type the expiry date."); m.ex = ex; }
+          if ((ty === "ISS" || ty === "RET") && !m.dp) return E(who + ": choose the department.");
+          if ((ty === "WO" || ty === "OPEN" || ty === "RET") && !m.why) return E(who + ": give the reason.");
+          var k = [d, ty, c, m.rcv || m.q, m.rf, m.dp, m.lt].join("|"); if (seen[k]) return E("The same movement is already in row " + seen[k] + "."); seen[k] = r.n;
+          if (same(m)) { dup++; return; }
+          if (ty === "ISS" || ty === "WO") { var h0 = have[c] || 0; if (m.q > h0 + 1e-9) return E(who + ": only " + xuQ(h0) + " " + it.u + " in stock" + (ty === "WO" ? "" : " at this row") + "."); }
+          if (ty === "ISS") have[c] = L.r2((have[c] || 0) - m.q); if (ty === "RCV" || ty === "RET") have[c] = L.r2((have[c] || 0) + m.q);
+          ch.push(["+", who + " · " + dlabel(d), "", amt + (ty === "WO" || ty === "OPEN" ? " · waits for approval" : "")]);
+          list.push({ l: m, t: who + " " + dlabel(d) });
+        });
+        var p = xuPlanOf(errs, "Stock movements", ch, list, "mmBulk", dup ? [dup + " row" + (dup > 1 ? "s are" : " is") + " already saved and skipped."] : []);
+        return p;
+      } });
+    out.push({ id: "mmCount", grp: G, icon: "🔢", nm: "Stock count", sub: "Counted quantities; each difference waits for approval", ready: xuMmReady,
+      cols: [{ h: "Date", k: "d", t: "d", w: 13, help: "The day of the count, today or before." }, IT(), { h: "In stock", k: "bk", t: "n", w: 12, info: true }, { h: "Counted", k: "n", t: "n", w: 12 }, { h: "Note", k: "rs", w: 30, t: "s" }],
+      readme: ["The template lists every item with what the book says is in stock today. Type what you counted. An empty Counted is not read.", "Each difference becomes an adjustment that someone else approves, as on the phone."],
+      fill: function () { var j = MM.j, bk = {}; L.mmBook(j.items, j.moves, [], X.t, X.t, null).rows.forEach(function (o) { bk[o.c] = o.close; }); return mmItemsOn().map(function (i) { return [X.t, i.nm + " (" + i.u + ")", bk[i.c] || 0, "", ""]; }); },
+      plan: function (recs) {
+        var j = MM.j, errs = [], ch = [], byD = {}, seen = {}, books = {}, byC = {};
+        j.items.forEach(function (i) { byC[i.c] = i; });
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, n = xuNum(v.n);
+          if (n === "") return;
+          if (isNaN(n) || n < 0) return E("Counted \"" + xuTxt(v.n) + "\" must be a number, 0 or more.");
+          var c = xuMmItem(v.c), it = c && byC[c]; if (!it) return E(xuTxt(v.c) ? "Unknown item \"" + xuTxt(v.c) + "\"." : "Choose the item.");
+          var d = xuDate(v.d); if (!d) return E("Type the date."); if (d === "?") return E("The date \"" + xuTxt(v.d) + "\" cannot be read."); if (d > X.t) return E("The count date cannot be in the future.");
+          if (seen[d + "|" + c]) return E(it.nm + " is already counted in row " + seen[d + "|" + c] + "."); seen[d + "|" + c] = r.n;
+          if (!books[d]) { books[d] = {}; L.mmBook(j.items, j.moves, [], d, d, null).rows.forEach(function (o) { books[d][o.c] = o.close; }); }
+          var b = books[d][c] || 0, df = L.r2(n - b);
+          if (Math.abs(df) < 1e-9) return;
+          ch.push(["~", it.nm + " · " + dlabel(d), xuQ(b) + " " + it.u + " in the book", xuQ(n) + " counted (" + (df > 0 ? "+" : "") + xuQ(df) + "), waits for approval"]);
+          (byD[d] = byD[d] || []).push({ c: c, n: n, rs: xuTxt(v.rs).slice(0, 200) });
+        });
+        var list = Object.keys(byD).sort().map(function (d) { return { l: { a: "mmCount", d: d, lines: byD[d] }, t: "Count " + dlabel(d) }; });
+        return xuPlanOf(errs, "Stock count", ch, list, "mmBulk");
+      } });
+    if (!head) return out;
+    out.push({ id: "mmItem", grp: G, icon: "📋", nm: "Material items", sub: "Add or change items, units, minimums and budgets", ready: xuMmReady,
+      cols: [{ h: "Code", k: "c", w: 12, opt: true, help: "Leave empty for a new item. Keep it for an existing one." }, { h: "Item", k: "nm", w: 30, t: "s" }, { h: "Category", k: "cat", w: 18, list: cfg("cats"), free: true },
+        { h: "Unit", k: "un", w: 9, list: cfg("units"), free: true, help: "Cannot change once the item has movements." }, { h: "Minimum", k: "min", t: "n", w: 11 }, { h: "Reorder qty", k: "rq", t: "n", w: 11 },
+        { h: "Budget a month", k: "bm", t: "n", w: 13 }, { h: "Lot tracked", k: "lot", w: 11, list: function () { return ["Yes", "No"]; } }, { h: "Expiry tracked", k: "exp", w: 12, list: function () { return ["Yes", "No"]; } },
+        { h: "Department", k: "dp", w: 18, list: cfg("depts"), free: true }, { h: "Notes", k: "nt", w: 30, t: "s" }],
+      readme: ["Archiving an item and its usage standards stay on the phone (Items), because they need a check of the stock first."],
+      fill: function () { return MM.j.items.filter(function (i) { return i.on; }).map(function (i) { return [i.c, i.nm, i.cat, i.u, i.min, i.rq, i.bm, i.lot ? "Yes" : "No", i.exp ? "Yes" : "No", i.dp, i.nt]; }); },
+      plan: function (recs) {
+        var j = MM.j, errs = [], ch = [], list = [], seen = {}, byC = {};
+        j.items.forEach(function (i) { byC[i.c] = i; });
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, code = xuTxt(v.c).toUpperCase(), cur = code ? byC[code] : null, nm = xuTxt(v.nm);
+          if (code && !cur) return E("No item has the code " + code + ". Leave Code empty for a new item.");
+          if (nm.length < 2 || nm.length > 60) return E("Type the item name (2 to 60 letters).");
+          var un = xuTxt(v.un); if (!un) return E(nm + ": choose the unit.");
+          if (cur && cur.u !== un && j.moves.some(function (m) { return m.c === code; })) return E(nm + ": the unit cannot change once the item has movements.");
+          var nums = {}, bad = ["min", "rq", "bm"].filter(function (k) { var x = xuNum(v[k]); nums[k] = x; return isNaN(x) || x < 0; })[0];
+          if (bad) return E(nm + ": " + { min: "Minimum", rq: "Reorder qty", bm: "Budget a month" }[bad] + " must be a number, 0 or more.");
+          var lot = xuYes(v.lot), exp = xuYes(v.exp); if (lot === null || exp === null) return E(nm + ": Lot tracked and Expiry tracked must be Yes or No.");
+          var key = xuKey(nm); if (seen[key]) return E(nm + " is already in row " + seen[key] + "."); seen[key] = r.n;
+          var dup = j.items.filter(function (i) { return i.c !== code && xuKey(i.nm) === key; })[0]; if (dup) return E("“" + dup.nm + "” already exists" + (dup.on ? (code ? "." : ". Use its code " + dup.c + " to change it.") : " (archived). Switch it on again on the phone."));
+          var x = { a: "mmItem", c: code, nm: nm, cat: xuTxt(v.cat).slice(0, 40), un: un, min: nums.min === "" ? 0 : nums.min, rq: nums.rq === "" ? 0 : nums.rq, bm: nums.bm, lot: lot === "" ? !!(cur && cur.lot) : lot, exp: exp === "" ? !!(cur && cur.exp) : exp,
+            dp: xuTxt(v.dp).slice(0, 40), nt: xuTxt(v.nt).slice(0, 200), sb: cur ? cur.sb : "", sq: cur ? cur.sq : "" };
+          var desc = function (i) { return [i.cat, i.u || i.un, "min " + xuQ(+i.min || 0), "reorder " + xuQ(+i.rq || 0), i.bm === "" ? "" : "budget " + xuQ(+i.bm), i.lot ? "lot" : "", i.exp ? "expiry" : "", i.dp, i.nt].filter(String).join(" · "); };
+          if (cur && desc(cur) === desc(x) && cur.nm === nm) return;
+          ch.push(cur ? ["~", cur.nm + (cur.nm !== nm ? " → " + nm : ""), desc(cur), desc(x)] : ["+", nm, "", desc(x)]);
+          list.push({ l: x, t: nm });
+        });
+        return xuPlanOf(errs, "Material items", ch, list, "mmBulk");
+      } });
+    out.push({ id: "mmPrice", grp: G, icon: "💲", nm: "Material prices", sub: "Supplier prices from a date on", ready: xuMmReady,
+      cols: [IT(), { h: "Supplier", k: "su", w: 22, t: "s" }, { h: "Price", k: "p", t: "n", w: 12, help: "Price a unit, above 0." }, { h: "Currency", k: "cu", w: 10, t: "s", help: "Like ETB. Empty uses the material settings." },
+        { h: "Effective from", k: "ef", t: "d", w: 14 }, { h: "Note", k: "nt", w: 30, t: "s" }],
+      readme: ["The template holds the price in force today for each item. A new line from a later date keeps the older price for the days before it.", "The same item, supplier and date replaces that price (a correction)."],
+      fill: function () { var j = MM.j; return mmItemsOn().map(function (i) { var p = L.mmPrice(j.prices, i.c, X.t); return p ? [i.nm + " (" + i.u + ")", p.su, p.p, p.cu, p.ef, p.nt || ""] : null; }).filter(Boolean); },
+      plan: function (recs) {
+        var j = MM.j, errs = [], ch = [], list = [], seen = {}, byC = {};
+        j.items.forEach(function (i) { byC[i.c] = i; });
+        recs.forEach(function (r) {
+          var v = r.v, E = function (m) { errs.push([r.n, m]); }, p = xuNum(v.p);
+          if (p === "") return;
+          if (isNaN(p) || p <= 0) return E("Price \"" + xuTxt(v.p) + "\" must be a number above 0.");
+          var c = xuMmItem(v.c), it = c && byC[c]; if (!it) return E(xuTxt(v.c) ? "Unknown item \"" + xuTxt(v.c) + "\"." : "Choose the item.");
+          var su = xuTxt(v.su).slice(0, 60); if (!su) return E(it.nm + ": type the supplier.");
+          var cu = (xuTxt(v.cu) || j.cfg.cur || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3); if (!cu) return E(it.nm + ": type the currency.");
+          var ef = xuDate(v.ef); if (!ef) return E(it.nm + ": type the effective date."); if (ef === "?") return E("The date \"" + xuTxt(v.ef) + "\" cannot be read.");
+          var k = c + "|" + xuKey(su) + "|" + ef; if (seen[k]) return E("This item, supplier and date are already in row " + seen[k] + "."); seen[k] = r.n;
+          var same = j.prices.filter(function (x) { return x.c === c && xuKey(x.su) === xuKey(su) && x.ef === ef && x.st === "active"; })[0];
+          if (same && Math.abs(same.p - p) < 1e-9 && same.cu === cu) return;
+          var who = it.nm + " · " + su + " from " + dlabel(ef);
+          ch.push(same ? ["~", who, xuM(same.p) + " " + same.cu, xuM(p) + " " + cu] : ["+", who, "", xuM(p) + " " + cu + " a " + it.u]);
+          list.push({ l: { a: "mmPrice", c: c, p: p, cu: cu, ef: ef, su: su, nt: xuTxt(v.nt).slice(0, 200) }, t: who });
+        });
+        return xuPlanOf(errs, "Material prices", ch, list, "mmBulk");
+      } });
+    return out;
+  }
   // ================================================================ 27.0: material management (MM)
   // Stock of consumables and packing materials, every movement with who, when, department, reference and approval.
   // Quantities are only added up per item (one unit each); values are only added up per currency, and a missing price
@@ -7539,12 +8414,13 @@ var XL = (function () {
     if (head || j.me.admin) V.push(["set", "Settings"]);
     var acts = [["RCV", "📥 Receive"], ["ISS", "📤 Issue"], ["RET", "↩️ Return"], ["WO", "🗑️ Write-off"], ["REQ", "🛒 Request"], ["CNT", "🔢 Count"]];
     if (head) acts.push(["OPEN", "🧾 Opening"]);
+    acts.push(["XU", "📥 Excel upload"]);
     var h = '<div class="rtabs">' + V.map(function (v) { return '<button class="chip' + (MM.v === v[0] ? " on" : "") + '" data-mmv="' + v[0] + '">' + v[1] + "</button>"; }).join("") + "</div>";
     h += '<div class="rtabs">' + acts.map(function (a) { return '<button class="chip" data-mma="' + a[0] + '">' + a[1] + "</button>"; }).join("") + "</div>";
     h += '<div id="mmb"></div>';
     $("main").innerHTML = h;
     onChip($("main"), "mmv", function (v) { MM.v = v; mmDraw(); });
-    onChip($("main"), "mma", function (a) { mmAction(a); });
+    onChip($("main"), "mma", function (a) { if (a === "XU") return xuOpen("", "Materials"); mmAction(a); });
     ({ ov: mmOverview, stock: mmStock, moves: mmMoves, req: mmReqs, price: mmPrices, items: mmItems, std: mmStds, rep: mmReports, set: mmSettings })[MM.v]();
   }
   // the period strip (this month, last month, this week, today, or two dates)
@@ -9034,12 +9910,12 @@ var XL = (function () {
     all($("main"), "[data-rqno]").forEach(function (b) { b.onclick = function () { var id = this.getAttribute("data-rqno"); confirmMsg("Reject this request?", "Reject").then(function (ok) { if (ok) go(id, false); }); }; });
   }
   // Online updates: the web app, Android app and Windows app load the live app, so they update by themselves.
-  // The server (Apps Script) updates itself every hour from GitHub, keeping the same address.
+  // The server (Apps Script) gets each release from GitHub Actions (32.0), keeping the same address.
   function srvCard(j) {
     var s = j.srv || {}, u = s.upd;
     var st = !u ? "not checked yet" : u.ok ? (u.note === "updated" ? "updated to " + esc(u.to) + " at " + esc(u.at) : "up to date (" + esc(u.from) + "), checked " + esc(u.at)) : '<b class="bad-t">needs attention</b>';
     return '<div class="card"><div class="h">Online updates<span class="sub">server ' + esc(s.v || X.v || "") + " · app " + esc(APP_VERSION) + "</span></div>" +
-      '<div class="note">Phones, computers and browsers always open the live app, so a new release reaches everybody by itself (no download, no reinstall). The server updates itself every hour from GitHub and keeps the same address. Last server check: ' + st + ".</div>" +
+      '<div class="note">Phones, computers and browsers always open the live app, so a new release reaches everybody by itself (no download, no reinstall). Each new release also goes to the server by itself and keeps the same address. Last check here: ' + st + ".</div>" +
       (u && !u.ok ? '<div class="banner">' + esc(u.error || "") + (u.need ? "<br><b>" + esc(u.need) + "</b>" : "") + "</div>" : "") +
       '<button class="btn ghost" id="srvUp">Update the server now</button>' +
       '<div class="two"><div class="fld"><label>Private briefings for (user names)</label><input id="brU" autocapitalize="none" value="' + esc((s.brief || []).join(", ")) + '"></div><div class="fld"><label>&nbsp;</label><button class="btn ghost" id="brUsers">Save</button></div></div></div>';

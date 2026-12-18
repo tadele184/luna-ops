@@ -1,5 +1,13 @@
 # Changelog
 
+## Next (not released): Excel upload
+- Excel upload for the daily forms (livestock, ante mortem, reservation, production, post mortem, dispatch and stock, offal yield, packing), finance (weekly costs, cost items), Modjo sales (weekly sales, customers, products, prices) and materials (movements, stock counts, items, prices).
+- Each upload has a LUNA template with drop-down lists and a Read me sheet. Drop the file on a computer or pick it on the phone; every row gets the same checks as the form, a file with any mistake saves nothing, and a preview shows each change before Save.
+- Only people who may fill a form see its upload. Changes to saved figures ask for the reason once, and every upload is in the log with the file name.
+- Finance, sales and material files are saved in one go (up to 300 lines a call), each line checked by the server and answered on its own. Uploading the same movements twice is safe.
+- The server's old hourly self-update is removed; GitHub puts each release on the server. Update now in Admin still works.
+- Repeated names in the shared rules block were tidied, with no change in behaviour.
+
 ## 31.0
 - Finance and Modjo local sales are now separate departments: separate tabs, reports, Excel files, email sections and access.
 - Cost entry works like the Finance Cost Register: pick a cost item, type the amount, and the element, behaviour and group fill in.
