@@ -1020,15 +1020,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const mrow = sD.sheets.Settings.data.find(r => r[0] === "mail"); const mv = JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true });
   if (mrow) mrow[1] = mv; else sD.sheets.Settings.data.push(["mail", mv]);
   makeEnv(CODE, sD).mdEvening();
-  ok("34.0 daily report: without Production for the day, nothing is sent and it waits", !(sD.mail || []).length && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === "2026-12-19"));
-  const cD = (o, u) => JSON.parse(makeEnv(CODE, sD).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
-  const sv = cD({ a: "save", k: "prod", d: "2026-12-19", rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 100 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 10 }], sl: [{ ic: "AM-OWN-SHG", bt: [10] }] }, "robel");
-  makeEnv(CODE, sD).dailyWaitTick_();
-  ok("34.0 daily report: once Production is saved, the hourly job sends it", sv.ok && (sD.mail || []).length >= 1 && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === ""), [sv.error, (sD.mail || []).length]);
-  // 34.1: a date-like setting read back by Sheets as a Date still matches today, so the wait is kept
-  const wr = sD.sheets.Settings.data.find(r => r[0] === "dailyWait"); wr[1] = new Date("2026-12-18T21:00:00Z");
-  sD.mail = []; makeEnv(CODE, sD).dailyWaitTick_();
-  ok("34.1 daily report: a wait date that Sheets turned into a Date still sends the day's report", (sD.mail || []).length >= 1, (sD.mail || []).length);
+  ok("35.4 daily report: it goes out even when Production is not entered", (sD.mail || []).length >= 1 && !sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === "2026-12-19"));
+  sD.sheets.Settings.data.push(["dailyWait", new (makeEnv(CODE, sD).Date || Date)("2026-12-18T21:00:00Z")]);
+  ok("34.1 settings: a date that Sheets turned into a Date is read as the day", makeEnv(CODE, sD).settingsRaw_("dailyWait") === "2026-12-19", makeEnv(CODE, sD).settingsRaw_("dailyWait"));
   ok("34.0 emails: ante mortem columns are gone from the daily briefing, service performance has fees and by-product sales", /\["Line", "Slaughtered", "PM passed", "PM condemned"\]/.test(gs) && /Service fee revenue/.test(gs) && /By-product sales/.test(gs) && !/"Inspected", "Approved", "Held", "Rejected"/.test(gs));
 }
 // 34.0: by-product sales per company week and service fee revenue
@@ -1064,7 +1058,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sU = { sheets: {}, now: "2026-12-20T03:10:00Z" }; makeEnv(CODE, sU).setup();
   sU.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" })]);
   makeEnv(CODE, sU).dailyWaitTick_();
-  ok("35.1 set time: without Production by the end time, nothing is sent", !(sU.mail || []).length && sU.sheets.Log.data.some(r => r[2] === "Daily report not sent" && /not entered by/.test(r[5])));
+  ok("35.4 set time: at the set time the reports go out even without Production", sU.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time"));
 }
 { // 35.2: the next plan from the next day's ante mortem
   const Ly = makeEnv(CODE, { sheets: {} }).L;

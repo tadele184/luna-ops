@@ -1925,7 +1925,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "35.3";
+var VERSION = "35.4";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4682,7 +4682,7 @@ function mdEvening() {
   stdMasters_();     // 27.1: products added in the app (e.g. Goat Carcass); without them the reservation and production that use them read as not entered
   var c = mailCfg_(), t = today_(); if (!c.d) return;
   var A0 = dailyAtCfg_(); if (A0 && A0.d === t) return;     // 35.1: this day goes out at its set time
-  if (!prodDone_(t)) { setSetting_("dailyWait", t); log_("Server", "Daily report waiting", "prod", t, "Production is not entered yet, so the daily report is not sent"); return; }
+  // 35.4 (Tadele): the reports go out whether or not Production is entered; a day without production reads as none
   mdEveningSend_(t);
 }
 function mdEveningSend_(t) {
@@ -4698,10 +4698,11 @@ function mdEveningSend_(t) {
 function dailyAtCfg_() { try { var o = JSON.parse(settingsRaw_("dailyAt") || "{}") || {}; return /^\d{4}-\d{2}-\d{2}$/.test(String(o.d || "")) ? o : null; } catch (e) { return null; } }
 function dailyAtTick_() {
   var A = dailyAtCfg_(); if (!A) return null;
-  var nw = now_(); if (A.at && nw < String(A.at)) return A;
-  if (prodDone_(A.d)) { setSetting_("dailyAt", ""); if (mailCfg_().d) mdEveningSend_(A.d); dailyDigestSend_(A.d); log_("Server", "Daily report sent at the set time", "prod", A.d, String(A.at || "")); return null; }
-  if (A.until && nw >= String(A.until)) { setSetting_("dailyAt", ""); log_("Server", "Daily report not sent", "prod", A.d, "Production was not entered by " + A.until); return null; }
-  return A;
+  if (A.at && now_() < String(A.at)) return A;
+  // 35.4 (Tadele): at the set time the reports go out, with or without Production
+  setSetting_("dailyAt", ""); if (mailCfg_().d) mdEveningSend_(A.d); dailyDigestSend_(A.d);
+  log_("Server", "Daily report sent at the set time", "prod", A.d, String(A.at || ""));
+  return null;
 }
 function dailyWaitTick_() {
   var A = dailyAtTick_();
@@ -4734,7 +4735,7 @@ function dailyDigest() {
   var to = users_().filter(function (u) { return u.active && u.email && u.mgr && !have[u.email.toLowerCase()]; }).map(function (u) { return u.email; });
   if (!to.length) return;
   if (settingsRaw_("opsSent") === t) return;                      // sent once a day only
-  if (!prodDone_(t)) { setSetting_("dailyWait", t); return; }    // 34.0: waits for Production, see dailyWaitTick_
+  // 35.4 (Tadele): no longer waits for Production
   setSetting_("opsSent", t);
   mdSend_("day", t, to, true, true, true);
 }

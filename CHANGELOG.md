@@ -1,5 +1,8 @@
 # Changelog
 
+## 35.4
+- The daily reports go out at their time whether or not Production is entered; a day without production reads as none.
+
 ## 35.3
 - Every reservation line, service included, is entered in pieces and kg. Fixes service reservations being refused with "enter the pieces too" when the form had no pieces box.
 - Reservation against production is compared in pieces and in kg, one line for each unit, in the app and the Excel report.
