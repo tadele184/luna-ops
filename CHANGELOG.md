@@ -1,5 +1,12 @@
 # Changelog
 
+## 35.0
+- Email footers hold only the company name on the left and the date on the right.
+- Managing Director briefing (email and app), minimal: no dispatch or stock by species; carcass production in kg and the daily volume; Cost and Contribution wording; the own livestock line only when it has a cost; Tomorrow in place of Outlook.
+- New Service economics section: service heads against a daily minimum, with fee and by-product revenue per head, what was earned, what the minimum would earn and the gap. The rates are kept in the Settings sheet, not in the code.
+- The Managing Director briefing email goes to the Managing Director only; the rest of management keeps the full briefings.
+- Reservation: own and export lines are entered in pieces and kg, both together, as production is.
+
 ## 34.2
 - Admin, Emails and sender: "Copy the whole sender script, key inside" copies the sender script with the app's key already in it, so the key cannot go astray.
 - When the sender refuses an email, the app now shows its exact reason (no key yet, wrong key with lengths, or not open to Anyone).

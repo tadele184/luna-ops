@@ -107,13 +107,21 @@ var L = (function () {
     ITEM_ROWS.forEach(function (r) {
       var it = { c: r[0], st: r[1], sg: r[2], nm: r[3], u: r[4], ch: r[5] === "Y", cu: r[6] === "Y", so: Number(r[7]) || 0, on: String(r[8]).toUpperCase() !== "N" };
       it.p = r[0].split("-").slice(2).join("-");                       // the item part of the code: VEAL, SHP-HL, ...
-      if (r[1] === "PR" && /-(KG|PCS)$/.test(r[0])) { it.pair = true; it.base = r[0].replace(/-(KG|PCS)$/, ""); it.p = it.p.replace(/-(KG|PCS)$/, ""); }
+      if ((r[1] === "PR" || r[1] === "RS") && /-(KG|PCS)$/.test(r[0])) { it.pair = true; it.base = r[0].replace(/-(KG|PCS)$/, ""); it.p = it.p.replace(/-(KG|PCS)$/, ""); }
       var grp = String(r[9] || "").toUpperCase();
       it.g = r[1] === "AM" ? it.p : /^(SHG|CAT)$/.test(grp) ? grp : /^(SHP|GOT)/.test(it.p) ? "SHG" : /^(CLF|BUL)/.test(it.p) ? "CAT" : "";   // head group
       if ((r[1] === "RS" || r[1] === "PR") && /^(SHG|CAT)$/.test(grp) && !PGROUP[it.p]) PGROUP[it.p] = grp;
       ITEM[r[0]] = it; ITEMS.push(it);
     });
     ITEMS.forEach(function (it) { if (it.pair && ITEM[it.base]) ITEM[it.base].mate = it.c; });
+    // 35.0 (Tadele): an own or export reservation is entered in pieces and kg, as production is; the second unit of
+    // each reservation product is made here, so products added in the app get it too
+    ITEMS.slice().forEach(function (it) {
+      if (it.st !== "RS" || it.pair || it.mate || (it.sg !== "OWN" && it.sg !== "EXP")) return;
+      var u2 = it.u === "KG" ? "PCS" : "KG", c2 = it.c + "-" + u2; if (ITEM[c2]) return;
+      var m = { c: c2, st: "RS", sg: it.sg, nm: it.nm, u: u2, ch: it.ch, cu: it.cu, so: it.so + 0.5, on: it.on, p: it.p, pair: true, base: it.c, g: it.g };
+      ITEM[c2] = m; ITEMS.push(m); it.mate = c2;
+    });
     CUSTOMERS.length = 0; Object.keys(CU).forEach(function (k) { delete CU[k]; });
     CUSTOMER_ROWS.forEach(function (c) { CUSTOMERS.push(c[1]); CU[c[0]] = c[1]; });
     PRODUCTS.length = 0; Object.keys(PROD).forEach(function (k) { delete PROD[k]; });
@@ -642,7 +650,7 @@ var L = (function () {
         Object.keys(sl).forEach(function (k) { if (!(k in seen)) warn.push(gkName(k) + ": " + sl[k] + " slaughtered but no post mortem entered."); });
       }
     }
-    if (kind === "prod") {                       // pieces and kg go together, and kg per carcass must be possible
+    if (kind === "prod" || kind === "order") {   // pieces and kg go together (35.0: the reservation too), and kg per carcass must be possible
       var by = {};
       out.forEach(function (r) { var it = ITEM[r.ic], b = it.pair ? it.base : it.c, k = b + "|" + r.ch + "|" + r.cu; by[k] = by[k] || [0, 0]; by[k][it.u === "PCS" ? 0 : 1] += r.q; });
       for (var bk in by) {
@@ -1832,6 +1840,36 @@ var L = (function () {
     return out;
   }
   // service fee revenue at the saved fees per head: {SHG, CAT, t} (null where the fee is not saved)
+  // 35.0 (Tadele): the economics of service slaughter against a daily minimum volume. cfg (kept in Settings, never in
+  // the code): min = heads a day per species, byp = by-product revenue per head, fee = fee per head when the price list
+  // has none, src = where the rates come from. days = the days in the period. Each species stays on its own.
+  function svcEcon(sh, days, PM, cfg) {
+    cfg = cfg || {}; var mn = cfg.min || {}, bp = cfg.byp || {}, fe = cfg.fee || {}, out = { sp: {}, ok: false, src: cfg.src || "" };
+    ["SHG", "CAT"].forEach(function (g) {
+      var f = PM && PM["SRV|" + g], fee = f && f.p !== null && f.p !== undefined && f.p !== "" ? +f.p : fe[g] !== undefined && fe[g] !== "" ? +fe[g] : null;
+      var by = bp[g] !== undefined && bp[g] !== "" ? +bp[g] : null, m = mn[g] ? +mn[g] * (days || 1) : null, h = +sh[g] || 0;
+      var per = fee === null && by === null ? null : (fee || 0) + (by || 0);
+      out.sp[g] = { h: h, min: m, pct: m ? h / m : null, fee: fee, byp: by, per: per, feeV: fee === null ? null : h * fee, bypV: by === null ? null : h * by,
+        tot: per === null ? null : h * per, atMin: per === null || m === null ? null : m * per, gap: per === null || m === null ? null : (m - h) * per, ratio: fee && by !== null ? by / fee : null };
+      if (m !== null && per !== null) out.ok = true;
+    });
+    var T = function (k) { var a = out.sp.SHG[k], b = out.sp.CAT[k]; return a === null && b === null ? null : (a || 0) + (b || 0); };
+    out.tot = T("tot"); out.atMin = T("atMin"); out.gap = T("gap"); out.feeV = T("feeV"); out.bypV = T("bypV");
+    return out;
+  }
+  // 35.0: what the service economics mean, in a few plain sentences
+  function svcEconText(E, when) {
+    var t = [], nm = { SHG: "goat & sheep", CAT: "cattle" }, f0 = function (v) { return Math.round(v).toLocaleString("en-US"); };
+    var on = ["SHG", "CAT"].filter(function (g) { return E.sp[g].min; });
+    if (!on.length) return t;
+    t.push("Service volume " + when + " reached " + on.map(function (g) { var x = E.sp[g]; return Math.round(x.pct * 100) + "% of the minimum for " + nm[g] + " (" + f0(x.h) + " of " + f0(x.min) + ")"; }).join(" and ") + ".");
+    on.forEach(function (g) { var x = E.sp[g]; if (x.per === null) return;
+      if (x.h < x.min) t.push("Each " + (g === "CAT" ? "head of cattle" : "goat or sheep") + " brings " + f0(x.per) + " ETB" + (x.fee !== null && x.byp !== null ? " (" + f0(x.fee) + " fee, " + f0(x.byp) + " by-products)" : "") + ", so the " + f0(x.min - x.h) + " heads below the minimum left about " + f0(x.gap) + " ETB unearned.");
+      else if (x.h > x.min) t.push("The " + f0(x.h - x.min) + " " + nm[g] + " above the minimum added about " + f0(-x.gap) + " ETB."); });
+    var r = on.filter(function (g) { return E.sp[g].ratio !== null; });
+    if (r.length) t.push("By-products earn " + r.map(function (g) { return E.sp[g].ratio.toFixed(2) + " ETB on " + nm[g]; }).join(" and ") + " for every 1 ETB of fee, so volume moves the result more than the fee does.");
+    return t;
+  }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
     return o;
@@ -1839,7 +1877,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, svcEcon: svcEcon, svcEconText: svcEconText,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1872,7 +1910,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "34.2";
+var VERSION = "35.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -3904,7 +3942,7 @@ function export_(q, user) {
     } catch (err) { srv = { error: String(err && err.message || err) }; }
   }
   var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), d1, d2); } catch (eB) { byp = []; }   // 34.0: by-product sales (weekly), for service performance
-  return { ok: true, d1: d1, d2: d2, docs: docs, byp: byp, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca, srv: srv };
+  return { ok: true, d1: d1, d2: d2, docs: docs, byp: byp, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca, srv: srv, econ: srvEconCfg_() };
 }
 
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
@@ -4314,10 +4352,11 @@ function msg_(q, user) {
 var MD_ROLE_ = /managing director|general manager|\bceo\b|\bm\.?d\.?\b/i;
 function mdUsers_() { return (settingsRaw_("mdUsers") || "").toLowerCase().split(/[\s,;]+/).filter(String); }
 function isMd_(user) { return !!user && (MD_ROLE_.test(String(user.r || "")) || mdUsers_().indexOf(String(user.u).toLowerCase()) >= 0); }
-function mdRecipients_() { return users_().filter(function (u) { return u.active && u.email && isMd_(u); }); }
+// 35.0 (Tadele): the Managing Director briefing email goes to the Managing Director alone (the role), not to anyone added
+function mdRecipients_() { return users_().filter(function (u) { return u.active && u.email && MD_ROLE_.test(String(u.r || "")); }); }
 // 22.10: the same report as a private daily and weekly briefing for the briefing users (Tadele, Dr. Henok), without
 // the Managing Director title. Somebody who already gets the Managing Director briefing does not get it twice.
-function briefRecipients_() { return users_().filter(function (u) { return u.active && u.email && canBrief_(u) && !isMd_(u); }); }
+function briefRecipients_() { return users_().filter(function (u) { return u.active && u.email && canBrief_(u) && !MD_ROLE_.test(String(u.r || "")); }); }
 function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "null"); } catch (e) { return null; } }
 // The sender. Google (default): the email goes from the account that runs this server, with the name and reply-to
 // address set here. Brevo: the email goes from your own address (for example reports@lunafarmexport.com) once that
@@ -4333,6 +4372,8 @@ function okEmail_(x) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(Str
 // the email is held (logged, not sent).
 // 34.1: a Google Workspace account gives a web app address with /a/macros/<domain>/ in it
 var RELAY_RX_ = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+\/|macros\/)s\/[\w-]+\/exec$/i;
+// 35.0: the service economics rates (daily minimum heads, by-product revenue per head), kept in Settings "srvEcon"
+function srvEconCfg_() { try { return JSON.parse(settingsRaw_("srvEcon") || "{}") || {}; } catch (e) { return {}; } }
 function relayCfg_() { var r = {}; try { r = JSON.parse(settingsRaw_("mailRelay") || "{}") || {}; } catch (e) { r = {}; } return { url: RELAY_RX_.test(String(r.url || "")) ? String(r.url) : "", key: String(r.key || "") }; }
 function sendMail_(to, subject, html) {
   to = (to || []).filter(okEmail_); if (!to.length) return { ok: false, error: "No email address." };
@@ -4440,18 +4481,18 @@ function mdMail_(w, d, own, ops, noFin) {
   var h4 = tbl(th(["Financials", "ETB"]) + fc.lines.slice().sort(function (a, z) { return a.g < z.g ? -1 : a.g > z.g ? 1 : z.v - a.v; }).map(function (x) { return td([L.mdPName(x.p) + (x.sg === "EXP" ? " (export)" : "") + ", " + n(x.kg) + " kg", n(x.v)]); }).join("") +
     [["Service fees, goat & sheep, " + n(fc.srvG.SHG) + " head", fc.srvV.SHG], ["Service fees, cattle, " + n(fc.srvG.CAT) + " head", fc.srvV.CAT]].map(function (r) { return td([r[0], n(r[1])]); }).join("") +
     fc.offI.slice().sort(function (a, z) { return z.v - a.v; }).map(function (x) { return td([x.nm + ", " + n(x.q) + " " + (x.u === "ST" ? "pcs" : x.u === "L" ? "L" : "kg"), n(x.v)]); }).join("") +
-    td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost (estimated)", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss ? "" : td(["Own livestock", "-" + n(fc.cost.live)])) +
-    td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Estimated contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]));
+    td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss || !fc.cost.live ? "" : td(["Own livestock", "-" + n(fc.cost.live)])) +
+    td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]));
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
   var NOYLD_ = /reject|yield|offal|condemn|kg a head|carcass weight|dressing/i;
   if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t); });
   var headT = B.head, hi1 = headT.indexOf(". "); if (md && hi1 > 0 && NOYLD_.test(headT.slice(hi1))) headT = headT.slice(0, hi1 + 1);
   // 27.0: carcass produced per species and production type, then dispatch and the stock at the end
-  var PT = L.mdProdTypes(cur), hCar = tbl(th(["Carcass, kg", "Own local", "Export", "Service", "Produced", "Dispatched", "Stock at the end"]) + B.sp.map(function (x) {
+  var PT = L.mdProdTypes(cur), hCar = tbl(th(["Carcass, kg", "Own local", "Export", "Service", "Produced"].concat(md ? [] : ["Dispatched", "Stock at the end"])) + B.sp.map(function (x) {
     var t = PT[x.g] || { OWN: 0, EXP: 0, SRV: 0 }, all = t.OWN + t.EXP + t.SRV;
-    return td([dot(x.g) + x.l, t.OWN ? n(t.OWN) : "-", t.EXP ? n(t.EXP) : "-", t.SRV ? n(t.SRV) : "-", "<b>" + n(all) + "</b>", n(x.dk), n(x.st)]);
-  }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Produced is split by the production type on the Production form. Dispatch and stock come from the chiller ledger, which keeps them per product, not per production type.</p>';
+    return td([dot(x.g) + x.l, t.OWN ? n(t.OWN) : "-", t.EXP ? n(t.EXP) : "-", t.SRV ? n(t.SRV) : "-", "<b>" + n(all) + "</b>"].concat(md ? [] : [n(x.dk), n(x.st)]));
+  }).join("")) + (md ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Produced is split by the production type on the Production form. Dispatch and stock come from the chiller ledger, which keeps them per product, not per production type.</p>');
   // 27.0: the stock reconciliation, per species, from the chiller ledger
   var SK = L.mdStock(led, c1, c2), hStk = tbl(th(["Stock, kg", "Opening", "Into stock", "Dispatched", "Damaged", "Shrinkage", "Count corrections", "Closing"]) + B.sp.map(function (x) {
     var o = SK[x.g]; if (!o) return "";
@@ -4473,6 +4514,18 @@ function mdMail_(w, d, own, ops, noFin) {
     (SM.miss.length ? '<p style="font:12px/1.45 Arial;margin:6px 0;padding:6px 8px;background:#fff7e6;border-left:3px solid #F39200"><b>Missing inputs:</b> ' + e(SM.miss.join("; ")) + ". The admin or the Managing Director sets them in the app (Admin, Service forecast).</p>" : "") +
     (function () { var sf = srvSavedFees_(), ln = ["SHG", "CAT"].filter(function (g) { return sf[g] && !(SA.fee && SA.fee[g] && SA.fee[g].p !== "" && SA.fee[g].p !== null && SA.fee[g].p !== undefined); }).map(function (g) { return (g === "CAT" ? "cattle " : "goat & sheep ") + n(sf[g].p) + " " + sf[g].u + (sf[g].src ? " (" + sf[g].src + (sf[g].d ? ", " + sf[g].d : "") + ")" : ""); });
       return ln.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">For reference, the saved price list has ' + e(ln.join("; ")) + ". It is used in Financials, not in this forecast, until the fee is set here.</p>" : ""; })();
+  // 35.0 (Tadele): service economics against the daily minimum volume (heads a day per species), with the fee and
+  // the by-product revenue per head; the rates live in Settings ("srvEcon"), never in the code
+  var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()), ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
+  var mnS = ["SHG", "CAT"].filter(function (g) { return EC.sp[g].min; }).map(function (g) { return n(EC.sp[g].min / nd(c1, c2)) + (g === "CAT" ? " cattle" : " goat & sheep"); }).join(" and ");
+  var hEcon = !EC.ok ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">The daily minimum and the by-product rates are not set yet.</p>' :
+    tbl(th(["Service", "Slaughtered", "Minimum", "Of minimum", "Fee", "By-products", "Total, ETB"]) + ["SHG", "CAT"].map(function (g) { var x = EC.sp[g];
+      return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), "<b>" + n(x.h) + "</b>", n(x.min), x.pct === null ? "-" : paS(x.pct), fv(x.feeV), fv(x.bypV), "<b>" + fv(x.tot) + "</b>"]); }).join("") +
+      td(["<b>Earned</b>", "", "", "", fv(EC.feeV), fv(EC.bypV), "<b>" + fv(EC.tot) + "</b>"]) +
+      td(["At the minimum", "", "", "", "", "", n(EC.atMin)]) +
+      td(["<b>" + (EC.gap > 0 ? "Left unearned" : "Above the minimum") + "</b>", "", "", "", "", "", '<b style="color:' + (EC.gap > 0 ? "#A4431F" : "#276C32") + '">' + n(Math.abs(EC.gap)) + "</b>"])) +
+    (ecT.length ? '<div style="font:14px/1.5 Arial;margin:10px 0 0;padding:8px 12px;background:#f7f8fa;border-left:3px solid #0076A8">' + ecT.map(e).join(" ") + "</div>" : "") +
+    (EC.ok ? '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Minimum: ' + e(mnS) + " a day. Fee at the saved service fee; by-products at the revenue per head of " + e(EC.src || "the latest service slaughter update") + ".</p>" : "");
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
     period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
@@ -4490,12 +4543,13 @@ function mdMail_(w, d, own, ops, noFin) {
       (pa === null ? '<div style="font:11px Arial;color:' + grey + '">No plan saved for this period</div>' :
         '<div style="height:8px;border-radius:4px;background:#EEF1F4;overflow:hidden"><div style="height:8px;border-radius:4px;width:' + pw + "%;background:" + (pa >= 0.95 ? "#3DAA35" : pa >= 0.8 ? "#F39200" : "#E6332A") + '"></div></div>' +
         '<div style="font:11px Arial;color:' + grey + ';margin-top:4px"><b style="color:' + (pa >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(pa) + "</b> of the plan of " + n(x.plan) + "</div>") +
+      (md ? '<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr>' + st("Carcass produced", x.ak, "kg", x.akc) + st("Of which service", x.srv, "head", null) + "</tr></table></div></td>" :   // 35.0: no dispatch or stock for the Managing Director
       '<table style="width:100%;border-collapse:collapse;margin-top:4px"><tr>' + st("Meat produced", x.ak, "kg", x.akc) + st("Dispatched", x.dk, "kg", x.dkc) + "</tr><tr>" +
-      st("Stock at the end", x.st, "kg", null) + '<td style="width:50%;padding:8px 0 0;vertical-align:top"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">Stock cover</div><div style="font:700 16px Arial;color:' + navy + '">' + (x.st && x.cover !== null && x.cover !== undefined ? n(x.cover, 1) + ' <span style="font:11px Arial;color:' + grey + '">days of dispatch</span>' : "-") + "</div></td></tr></table></div></td>";
+      st("Stock at the end", x.st, "kg", null) + '<td style="width:50%;padding:8px 0 0;vertical-align:top"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">Stock cover</div><div style="font:700 16px Arial;color:' + navy + '">' + (x.st && x.cover !== null && x.cover !== undefined ? n(x.cover, 1) + ' <span style="font:11px Arial;color:' + grey + '">days of dispatch</span>' : "-") + "</div></td></tr></table></div></td>");
   };
   var money = noFin ? "" : '<table style="width:100%;border-spacing:0;margin:12px 0 0"><tr>' + [
       ["Value of output", fc.tot, fbT ? (fc.tot - fbT) / fbT : null, "#0076A8", "at the saved prices"],
-      [fc.liveMiss ? "Contribution before own livestock" : "Estimated contribution", fc.margin, null, fc.margin >= 0 ? "#3DAA35" : "#E6332A", "after processing and fixed cost" + (fc.liveMiss ? "" : " and own livestock")]
+      [fc.liveMiss ? "Contribution before own livestock" : "Contribution", fc.margin, null, fc.margin >= 0 ? "#3DAA35" : "#E6332A", "after processing and fixed cost" + (fc.liveMiss || !fc.cost.live ? "" : " and own livestock")]
     ].map(function (k) { return '<td style="width:50%;vertical-align:top;padding:0 6px"><div style="border:1px solid ' + line + ";border-left:4px solid " + k[3] + ';border-radius:12px;padding:12px 14px;background:#fff"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">' + k[0] + '</div><div style="font:700 24px Arial;color:' + navy + ';margin-top:4px;letter-spacing:-.3px">' + n(k[1]) + ' <span style="font:12px Arial;color:' + grey + '">ETB</span></div><div style="font:11px Arial;color:' + grey + ';margin-top:3px">' + (k[2] !== null ? pill(k[2]) + " vs " + e(vsS) + " · " : "") + k[4] + "</div></div></td>"; }).join("") + "</tr></table>";
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
     '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + " · against " + e(vs) + "</div>" +
@@ -4507,18 +4561,22 @@ function mdMail_(w, d, own, ops, noFin) {
     hero +
     '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money +
     '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
+    (md ? bar("Service economics", "against the daily minimum") + hEcon : "") +
     bar("Slaughter: planned against actual", e(period)) + h1 +
     ((cur.srv || cs.length) ? bar("Service slaughter", "heads per species and customer") + h2 : "") +
-    bar("Meat produced, period by period", "against " + e(vs)) + bars +
-    bar("Carcass production and dispatch", "by species and production type") + hCar +
-    bar("Stock reconciliation", "chiller ledger, kg") + hStk +
+    (md ? "" : bar("Service economics", "against the daily minimum") + hEcon) +
+    bar(md ? "Daily volume" : "Meat produced, period by period", md ? "carcass kg" : "against " + e(vs)) + bars +
+    bar(md ? "Carcass production" : "Carcass production and dispatch", md ? "kg, by production type" : "by species and production type") + hCar +
+    (md ? "" : bar("Stock reconciliation", "chiller ledger, kg") + hStk) +
     (md ? "" : bar("Yield and performance", "") + h3) +
-    bar("Service slaughter economics", "forecast against actual") + hSrv +
+    (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
     bar("Financials", "at the saved prices, ETB") + h4 +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
-    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px"><span style="letter-spacing:1.5px">LUNA EXPORT SLAUGHTERHOUSE PLC</span> · ' + e(period) + ". Goat & sheep and cattle are never added together, and neither are the products or the offal items. Own meat is valued at the transfer price list, so the value is the economic value of the output, not the accounting profit. Open the LUNA app for the charts and details.</p></div></div></div>";
+    mailFoot_(e(period)) + '</div></div></div>';
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
 }
+// 35.0 (Tadele): an email footer holds the company on the left and the date on the right, nothing else
+function mailFoot_(per) { return '<table style="width:100%;border-top:1px solid #e3e7eb;margin-top:18px;padding-top:8px"><tr><td style="font:700 10px Arial;letter-spacing:1.5px;color:#6e8592">LUNA EXPORT SLAUGHTERHOUSE PLC</td><td style="text-align:right;font:11px Arial;color:#6e8592">' + per + "</td></tr></table>"; }
 function mdSend_(w, d, to, own, ops, noFin) { var m = mdMail_(w, d, own, ops, noFin); return sendMail_(to, m.subject, m.html); }
 // 26.0: the Daily Management Briefing, the one routine daily email (it replaces the old daily summary). Sections in the
 // order management reads them: overview, species performance, inspection and food safety (ante mortem, post mortem,
@@ -4586,7 +4644,7 @@ function opsMail_(d, map, get, H) {
     bar("7. Management attention", "corrective actions") + hCa +
     bar("8. Material management", "stores and consumables") + (function () { try { H.noMoney = !H.h4; return mmHtml_(mmReport_(d), H); } catch (err) { return p1("The material figures could not be read: " + e(String(err && err.message || err))); } })() +
     (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
-    '<p style="font:11px Arial;color:' + grey + ';border-top:1px solid ' + line + ';padding-top:8px;margin-top:18px">LUNA EXPORT SLAUGHTERHOUSE PLC · ' + e(H.period) + ". Continuous operation, no shifts. Species, products and offal items are never added together. Figures are the saved entries only; what is not entered is shown as missing. Veterinary and food-safety decisions stay with the veterinarians. The Excel report stays in the app.</p></div>";
+    mailFoot_(e(H.period)) + '</div>';
   return { subject: "LUNA daily management briefing · " + H.period, html: html, find: H.B.find };
 }
 function mails_(list) { return list.map(function (u) { return u.email; }); }

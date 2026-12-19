@@ -33,7 +33,7 @@ const d = "2026-12-11", y = "2026-12-10";
 const saves = [
   { k: "lv", d: y, rows: [{ ic: "LA-OWN-GOT", q: 120 }, { ic: "LA-OWN-CLF-OWN", q: 6 }] },
   { k: "am", d, rows: [{ ic: "AM-OWN-SHG", q: 118, rj: 2, why: "Lame / injured" }, { ic: "AM-OWN-CAT", q: 6 }] },
-  { k: "order", d, rows: [{ ic: "RS-OWN-VEAL", ch: "FC", q: 4 }, { ic: "RS-OWN-LGOT", ch: "FC", q: 400 }] },
+  { k: "order", d, rows: [{ ic: "RS-OWN-VEAL", ch: "FC", q: 4 }, { ic: "RS-OWN-VEAL-KG", ch: "FC", q: 120 }, { ic: "RS-OWN-LGOT", ch: "FC", q: 400 }, { ic: "RS-OWN-LGOT-PCS", ch: "FC", q: 40 }] },
   { k: "prod", d, rows: [{ ic: "PR-OWN-VEAL", ch: "FC", q: 4 }, { ic: "PR-OWN-VEAL-KG", ch: "FC", q: 520 }, { ic: "PR-OWN-LGOT", ch: "FC", q: 390 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 30 }] },
   { k: "offal", d, rows: [{ c: "VLIV", pcs: 4, kg: 6 }, { c: "SBIL", pcs: 30, kg: 0.06 }] },
   { k: "pack", d, rows: [{ c: "VEAL-FC", n: 4, sk: 8 }] }
@@ -515,7 +515,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.8: no combined head count in the findings", !b.find.some(f => /\b146\b/.test(f.t)) && !b.find.some(f => /of all animals/.test(f.t)));
   const all = (html + gs);
   { const ms = (html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0];
-    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /Carcass production and dispatch/.test(ms) && /reject\|yield\|offal/.test(ms)); }
+    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /mdPanel\("Carcass production", "kg, "/.test(ms) && /mdPanel\("Daily volume"/.test(ms) && /mdPanel\("Service economics"/.test(ms) && /mdPanel\("Tomorrow"/.test(ms) && !/mdPanel\("Outlook"|Cost \(estimated\)|Estimated contribution/.test(ms) && /reject\|yield\|offal/.test(ms)); }
   ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
   ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
 }
@@ -798,13 +798,17 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     if (process.env.DUMP) { require("fs").writeFileSync("/tmp/md.html", M); require("fs").writeFileSync("/tmp/mdw.html", W); }
     ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
     ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
-    ok("27 MD briefing: planned, actual, variance and attainment", /Planned/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
-    ok("27 MD briefing: carcass dispatch, stock reconciliation, service economics, missing inputs", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => M.indexOf(t) >= 0));
-    ok("27 MD briefing: no fee or currency is assumed", /currency/i.test(M) && /not set/i.test(M));
+    ok("27 MD briefing: planned, actual, variance and attainment", /Confirmed plan/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
+    ok("35 MD briefing: minimal: carcass production and service economics, no dispatch, stock or forecast tables", ["Carcass production", "Service economics", "Daily volume"].every(t => M.indexOf(t) >= 0) && !/Stock reconciliation|Service slaughter economics|>Dispatched<|Stock at the end/.test(M));
+    const OW = makeEnv(CODE, sA).mdMail_("week", D, true, false).html;
+    ok("35 own briefing: keeps dispatch, stock reconciliation and the forecast", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => OW.indexOf(t) >= 0));
+    ok("27 own briefing: no fee or currency is assumed", /currency/i.test(OW) && /not set/i.test(OW));
     ok("27 own briefing: the operations copy still shows yield", /Yield/.test(O));
     ok("27 MD briefing: no em dash", !/\u2014/.test(M + W));
     ok("32 MD briefing: opens with the headline panel, a card per species and What this means", M.indexOf("MANAGING DIRECTOR BRIEFING") > 0 && M.indexOf("#1B2A4A;border-radius:16px") > 0 && (M.match(/head slaughtered/g) || []).length === 2 && M.indexOf("What this means") > 0 && M.indexOf("What this means") < M.indexOf("Slaughter: planned against actual"));
-    ok("32 MD briefing: the money cards, and every earlier section still there", /Value of output/.test(M) && /contribution/i.test(M) && ["Slaughter: planned against actual", "Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Financials"].every(t => M.indexOf(t) > 0));
+    ok("32 MD briefing: the money cards, and every earlier section still there", /Value of output/.test(M) && /contribution/i.test(M) && ["Slaughter: planned against actual", "Carcass production", "Service economics", "Financials"].every(t => M.indexOf(t) > 0));
+    ok("35 emails: the footer holds only the company and the date", /LUNA EXPORT SLAUGHTERHOUSE PLC<\/td><td style="text-align:right/.test(M) && !/never added together|Continuous operation|Excel report stays/.test(M + O) && /LUNA EXPORT SLAUGHTERHOUSE PLC<\/td>/.test(O));
+    ok("35 MD briefing: Cost and Contribution, with no estimated wording", !/\(estimated\)|Estimated contribution/.test(M + O + W));
     ok("32 MD briefing: findings are not listed twice", (M.match(/Key findings/g) || []).length === 0);
   }
   // 27.0: the service forecast model
@@ -819,7 +823,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ok("27 service model: saved, currency in capitals, share kept as a fraction", r.ok && r.model.cur === "ETB" && r.model.by[0].sh === 0.5 && r.model.fee.SHG.b === "head", r);
     ok("27 service model: every changed part is in the Audit with the reason", sA.sheets.Audit.data.slice(aB).filter(r2 => r2[2] === "Service forecast").length >= 4 && sA.sheets.Audit.data.slice(aB).every(r2 => r2[2] !== "Service forecast" || /Agreed/.test(r2.join("|"))), sA.sheets.Audit.data.slice(aB));
     ok("27 service model: saving the same again changes nothing", /Nothing changed/.test(cA({ a: "srvModelSave", model: { per: "month", cur: "ETB", heads: { SHG: 1200, CAT: 45 }, fee: { SHG: { p: 200, b: "head" }, CAT: { p: "", b: "" } }, kgh: {}, by: [{ nm: "Skin", g: "SHG", q: 1, u: "pcs", p: 150, sh: 50 }] } }).msg || ""));
-    const M2 = makeEnv(CODE, sA).mdMail_("day", D, false, false).html;
+    const M2 = makeEnv(CODE, sA).mdMail_("day", D, true, false).html;
     ok("27 MD briefing: uses the saved model, cattle fee still missing, total marked partial", /ETB/.test(M2) && /the service fee for cattle/.test(M2) && /partial/.test(M2) && !/the currency;/.test(M2));
     const ex = cA({ a: "export", d1: D, d2: D });
     ok("27 export: the admin gets the service model and the recorded service heads per day", ex.srv && ex.srv.model.cur === "ETB" && ex.srv.days.length === 1 && ex.srv.days[0].h.SHG === 0, ex.srv);
@@ -1034,6 +1038,14 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("34.0 by-products: only by-product lines count (no carcass, no service fee), for the company week", B.length === 1 && B[0].w === W && B[0].t === 1000 && B[0].has && B[0].items.length === 1, B);
   const F = L.svcFees({ SHG: 10, CAT: 2 }, { "SRV|SHG": { p: 200 }, "SRV|CAT": { p: 2300 } });
   ok("34.0 fees: service fee revenue per species at the saved fee per head", F.SHG === 2000 && F.CAT === 4600 && F.t === 6600);
+}
+{ // 35.0: service economics against the daily minimum (made-up rates; the real ones stay in the Settings sheet)
+  const Lx = makeEnv(CODE, { sheets: {} }).L;
+  const E = Lx.svcEcon({ SHG: 80, CAT: 5 }, 1, { "SRV|SHG": { p: 10 } }, { min: { SHG: 100, CAT: 4 }, byp: { SHG: 20, CAT: 150 }, fee: { CAT: 100 }, src: "test" });
+  ok("35 service economics: per head, against the minimum, each species apart", E.ok && E.sp.SHG.per === 30 && E.sp.SHG.gap === 600 && E.sp.CAT.gap === -250 && E.sp.SHG.ratio === 2 && E.tot === 3650, E);
+  const T = Lx.svcEconText(E, "today").join(" ");
+  ok("35 service economics: plain findings with the gap and the ratio", /80% of the minimum for goat & sheep \(80 of 100\)/.test(T) && /left about 600 ETB unearned/.test(T) && /2\.00 ETB on goat & sheep/.test(T) && /above the minimum added about 250 ETB/.test(T), T);
+  ok("35 service economics: no rates, nothing shown", Lx.svcEcon({ SHG: 5, CAT: 0 }, 1, {}, {}).ok === false);
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);
