@@ -117,7 +117,7 @@ var L = (function () {
     // 35.0 (Tadele): an own or export reservation is entered in pieces and kg, as production is; the second unit of
     // each reservation product is made here, so products added in the app get it too
     ITEMS.slice().forEach(function (it) {
-      if (it.st !== "RS" || it.pair || it.mate || (it.sg !== "OWN" && it.sg !== "EXP")) return;
+      if (it.st !== "RS" || it.pair || it.mate) return;     // 35.3: service reservations too
       var u2 = it.u === "KG" ? "PCS" : "KG", c2 = it.c + "-" + u2; if (ITEM[c2]) return;
       var m = { c: c2, st: "RS", sg: it.sg, nm: it.nm, u: u2, ch: it.ch, cu: it.cu, so: it.so + 0.5, on: it.on, p: it.p, pair: true, base: it.c, g: it.g };
       ITEM[c2] = m; ITEMS.push(m); it.mate = c2;
@@ -655,9 +655,10 @@ var L = (function () {
       out.forEach(function (r) { var it = ITEM[r.ic], b = it.pair ? it.base : it.c, k = b + "|" + r.ch + "|" + r.cu; by[k] = by[k] || [0, 0]; by[k][it.u === "PCS" ? 0 : 1] += r.q; });
       for (var bk in by) {
         var pp = bk.split("|"), bi = ITEM[pp[0]], whoP = (pp[2] ? cuName(pp[2]) : pp[1] ? "Own " + chName(pp[1]) : sgShort(bi.sg)) + " " + bi.nm, v2 = by[bk];
-        if (v2[0] && !v2[1]) return bad(whoP + ": enter the kg too.");
-        if (v2[1] && !v2[0]) return bad(whoP + ": enter the pieces too.");
-        var gp = PGROUP[bi.p], per = v2[1] / v2[0];
+        var hasPair = !!(bi.mate || bi.pair);     // 35.3: a line without a second unit (none in the form) is not asked for it
+        if (hasPair && v2[0] && !v2[1]) return bad(whoP + ": enter the kg too.");
+        if (hasPair && v2[1] && !v2[0]) return bad(whoP + ": enter the pieces too.");
+        var gp = PGROUP[bi.p], per = v2[0] ? v2[1] / v2[0] : 0;
         if (per > 450) return bad(whoP + ": " + n1(per) + " kg per piece is not possible. Check pieces and kg.");
         if (gp === "SHG" && (per < YIELD.SHG.lo * 0.75 || per > YIELD.SHG.hi * 1.4)) warn.push(whoP + ": " + n1(per) + " kg per carcass is outside the usual " + YIELD.SHG.lo + "-" + YIELD.SHG.hi + " kg.");
       }
@@ -733,18 +734,19 @@ var L = (function () {
       (rows || []).forEach(function (r) {
         var it0 = ITEM[r.ic]; if (!it0) return;
         var it = it0.pair ? ITEM[it0.base] : it0;
-        var k = it.sg + "|" + it.p + "|" + (r.ch || "") + "|" + (r.cu || "");
-        if (!lines[k]) { lines[k] = { sg: it.sg, p: it.p, nm: it.nm, u: it.u, ch: r.ch || "", cu: r.cu || "", res: null, act: null, ap: null, ak: null }; list.push(lines[k]); }
+        // 35.3 (Tadele): reserved and produced compare in pieces and in kg, one line for each unit
+        var k = it.sg + "|" + it.p + "|" + (r.ch || "") + "|" + (r.cu || "") + "|" + it0.u;
+        if (!lines[k]) { lines[k] = { sg: it.sg, p: it.p, nm: it.nm, u: it0.u, ch: r.ch || "", cu: r.cu || "", res: null, act: null, ap: null, ak: null }; list.push(lines[k]); }
         var x = lines[k];
         if (f === "act") { if (it0.u === "PCS") x.ap = (x.ap || 0) + r.q; else x.ak = r1((x.ak || 0) + r.q); }
-        if (it0.u === x.u) x[f] = r1((x[f] || 0) + r.q);           // reserved and produced compare in the reservation's unit
+        x[f] = r1((x[f] || 0) + r.q);
       });
     }
     add(rs, "res"); add(pr, "act");
     var sgo = ["OWN", "EXP", "SRV"];
     list.sort(function (a, b) {
       return sgo.indexOf(a.sg) - sgo.indexOf(b.sg) || (a.cu ? CUSTOMERS.indexOf(cuName(a.cu)) : 0) - (b.cu ? CUSTOMERS.indexOf(cuName(b.cu)) : 0) ||
-        prodOrder(a.p) - prodOrder(b.p) || (a.ch < b.ch ? -1 : a.ch > b.ch ? 1 : 0);
+        prodOrder(a.p) - prodOrder(b.p) || (a.ch < b.ch ? -1 : a.ch > b.ch ? 1 : 0) || (a.u === b.u ? 0 : a.u === "PCS" ? -1 : 1);
     });
     var tot = { av: 0, ok: 0, rj: 0, hl: 0, sl: sl ? 0 : null, cc: 0, rp: 0, rk: 0, ap: 0, ak: 0 };
     hd.forEach(function (x) { tot.av += x.av || 0; tot.ok += x.ok || 0; tot.rj += x.rj; tot.hl += x.hl; tot.cc += x.cc; if (sl) tot.sl += x.sl || 0; });
@@ -1923,7 +1925,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "35.2";
+var VERSION = "35.3";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],

@@ -1073,5 +1073,12 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (300 own, 650 service) and 20 cattle (20 own, 0 service).", Ly.nextPlanText(N));
   ok("35.2 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No ante mortem entered yet for this day.");
 }
+{ // 35.3: reservations in pieces and kg for every line, service too; compared with production in each unit
+  const Lz = makeEnv(CODE, { sheets: {} }).L;
+  ok("35.3 reservation: every reservation product has pieces and kg, service included", Lz.items("order").filter(it => !it.pair).every(it => it.mate));
+  const doc = { order: [{ ic: "RS-OWN-VEAL", ch: "FC", q: 4 }, { ic: "RS-OWN-VEAL-KG", ch: "FC", q: 120 }], prod: [{ ic: "PR-OWN-VEAL", ch: "FC", q: 3 }, { ic: "PR-OWN-VEAL-KG", ch: "FC", q: 100 }] };
+  const P = Lz.plan("2026-12-19", (k) => doc[k] || null), v = P.items.filter(x => x.p === "VEAL");
+  ok("35.3 reservation: reserved and produced compared in pieces and in kg", v.length === 2 && v[0].u === "PCS" && v[0].res === 4 && v[0].act === 3 && v[1].u === "KG" && v[1].res === 120 && v[1].act === 100 && P.tot.rp === 4 && P.tot.rk === 120, v);
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

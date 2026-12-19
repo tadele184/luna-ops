@@ -1,5 +1,9 @@
 # Changelog
 
+## 35.3
+- Every reservation line, service included, is entered in pieces and kg. Fixes service reservations being refused with "enter the pieces too" when the form had no pieces box.
+- Reservation against production is compared in pieces and in kg, one line for each unit, in the app and the Excel report.
+
 ## 35.2
 - The briefings end with "Next plan" and the next day's date: the heads approved at ante mortem for that day, per species, own and service. Ante mortem is used only there, not in the report figures. It replaces the Tomorrow line in the app.
 
