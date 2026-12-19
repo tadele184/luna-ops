@@ -1857,17 +1857,13 @@ var L = (function () {
     out.tot = T("tot"); out.atMin = T("atMin"); out.gap = T("gap"); out.feeV = T("feeV"); out.bypV = T("bypV");
     return out;
   }
-  // 35.0: what the service economics mean, in a few plain sentences
+  // 35.0: what the service performance means, in one or two short sentences
   function svcEconText(E, when) {
     var t = [], nm = { SHG: "goat & sheep", CAT: "cattle" }, f0 = function (v) { return Math.round(v).toLocaleString("en-US"); };
     var on = ["SHG", "CAT"].filter(function (g) { return E.sp[g].min; });
     if (!on.length) return t;
-    t.push("Service volume " + when + " reached " + on.map(function (g) { var x = E.sp[g]; return Math.round(x.pct * 100) + "% of the minimum for " + nm[g] + " (" + f0(x.h) + " of " + f0(x.min) + ")"; }).join(" and ") + ".");
-    on.forEach(function (g) { var x = E.sp[g]; if (x.per === null) return;
-      if (x.h < x.min) t.push("Each " + (g === "CAT" ? "head of cattle" : "goat or sheep") + " brings " + f0(x.per) + " ETB" + (x.fee !== null && x.byp !== null ? " (" + f0(x.fee) + " fee, " + f0(x.byp) + " by-products)" : "") + ", so the " + f0(x.min - x.h) + " heads below the minimum left about " + f0(x.gap) + " ETB unearned.");
-      else if (x.h > x.min) t.push("The " + f0(x.h - x.min) + " " + nm[g] + " above the minimum added about " + f0(-x.gap) + " ETB."); });
-    var r = on.filter(function (g) { return E.sp[g].ratio !== null; });
-    if (r.length) t.push("By-products earn " + r.map(function (g) { return E.sp[g].ratio.toFixed(2) + " ETB on " + nm[g]; }).join(" and ") + " for every 1 ETB of fee, so volume moves the result more than the fee does.");
+    t.push(on.map(function (g, i) { var x = E.sp[g]; return (i ? nm[g] : nm[g].charAt(0).toUpperCase() + nm[g].slice(1)) + " " + Math.round(x.pct * 100) + "% of the " + f0(x.min) + " target (" + f0(x.h) + ")"; }).join(", ") + ".");
+    if (E.gap !== null && Math.round(E.gap)) t.push(E.gap > 0 ? "The shortfall cost about " + f0(E.gap) + " ETB in fees and by-products." : "Volume above target added about " + f0(-E.gap) + " ETB.");
     return t;
   }
   function svcFees(sh, PM) {
@@ -4462,13 +4458,13 @@ function mdMail_(w, d, own, ops, noFin) {
   var att = function (a, pl) { return pl ? paS(a / pl) : "-"; }, fv = function (v) { return v === null || v === undefined ? "-" : n(v); };
   var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), c1, c2); } catch (eB) { byp = []; }
   var bypT = 0, bypAny = false; byp.forEach(function (w) { if (w.has) { bypT += w.t; bypAny = true; } });
-  var h2 = tbl(th(["Service", "Confirmed plan", "Slaughtered", "Attainment", "kg a head", "Fee revenue, ETB"]) + ["SHG", "CAT"].map(function (g) {
+  var h2 = (md ? "" : tbl(th(["Service", "Confirmed plan", "Slaughtered", "Attainment", "kg a head", "Fee revenue, ETB"]) + ["SHG", "CAT"].map(function (g) {
       return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", att(cur.sh[g], cur.pl.SRV[g]), n(cur.cws[g], 1), fv(FS0[g])]); }).join("") +
     td(["<b>Service fee revenue</b>", "", "", "", "", "<b>" + (FS0.any ? n(FS0.t) : "-") + "</b>"]) +
     td(["By-product sales" + (byp.length ? " (" + byp.map(function (w) { return "W" + L.cwOf(w.w).n; }).join(", ") + ")" : ""), "", "", "", "", bypAny ? n(bypT) : "not entered"]) +
     td(["<b>Service and by-product revenue</b>", "", "", "", "", "<b>" + (FS0.any || bypAny ? n((FS0.any ? FS0.t : 0) + bypT) : "-") + "</b>"])) +
     (FS0.any ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No service fee is saved on the price list, so the fee revenue is not worked out.</p>') +
-    (byp.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "") +
+    (byp.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "")) +
     (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
       var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));
       return td([e(c.nm), "<b>" + n(c.SHG.ok) + "</b>", c.SHG.pl ? n(c.SHG.pl) + " (" + att(c.SHG.ok, c.SHG.pl) + ")" : "-", "<b>" + n(c.CAT.ok) + "</b>", c.CAT.pl ? n(c.CAT.pl) + " (" + att(c.CAT.ok, c.CAT.pl) + ")" : "-", fv(fr)]); }).join("")) : "");
@@ -4482,11 +4478,11 @@ function mdMail_(w, d, own, ops, noFin) {
     [["Service fees, goat & sheep, " + n(fc.srvG.SHG) + " head", fc.srvV.SHG], ["Service fees, cattle, " + n(fc.srvG.CAT) + " head", fc.srvV.CAT]].map(function (r) { return td([r[0], n(r[1])]); }).join("") +
     fc.offI.slice().sort(function (a, z) { return z.v - a.v; }).map(function (x) { return td([x.nm + ", " + n(x.q) + " " + (x.u === "ST" ? "pcs" : x.u === "L" ? "L" : "kg"), n(x.v)]); }).join("") +
     td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss || !fc.cost.live ? "" : td(["Own livestock", "-" + n(fc.cost.live)])) +
-    td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]));
+    (md && fc.liveMiss ? "" : td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"])));
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
   var NOYLD_ = /reject|yield|offal|condemn|kg a head|carcass weight|dressing/i;
-  if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t); });
+  if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t) && !/post mortem/i.test(f.t) && !(fc.liveMiss && /contribution/i.test(f.t)); });   // 35.0
   var headT = B.head, hi1 = headT.indexOf(". "); if (md && hi1 > 0 && NOYLD_.test(headT.slice(hi1))) headT = headT.slice(0, hi1 + 1);
   // 27.0: carcass produced per species and production type, then dispatch and the stock at the end
   var PT = L.mdProdTypes(cur), hCar = tbl(th(["Carcass, kg", "Own local", "Export", "Service", "Produced"].concat(md ? [] : ["Dispatched", "Stock at the end"])) + B.sp.map(function (x) {
@@ -4518,14 +4514,14 @@ function mdMail_(w, d, own, ops, noFin) {
   // the by-product revenue per head; the rates live in Settings ("srvEcon"), never in the code
   var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()), ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
   var mnS = ["SHG", "CAT"].filter(function (g) { return EC.sp[g].min; }).map(function (g) { return n(EC.sp[g].min / nd(c1, c2)) + (g === "CAT" ? " cattle" : " goat & sheep"); }).join(" and ");
-  var hEcon = !EC.ok ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">The daily minimum and the by-product rates are not set yet.</p>' :
-    tbl(th(["Service", "Slaughtered", "Minimum", "Of minimum", "Fee", "By-products", "Total, ETB"]) + ["SHG", "CAT"].map(function (g) { var x = EC.sp[g];
+  var hEcon = !EC.ok ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">The daily target and the by-product rates are not set yet.</p>' :
+    tbl(th(["Service", "Slaughtered", "Target", "Of target", "Fee", "By-products", "Total, ETB"]) + ["SHG", "CAT"].map(function (g) { var x = EC.sp[g];
       return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), "<b>" + n(x.h) + "</b>", n(x.min), x.pct === null ? "-" : paS(x.pct), fv(x.feeV), fv(x.bypV), "<b>" + fv(x.tot) + "</b>"]); }).join("") +
       td(["<b>Earned</b>", "", "", "", fv(EC.feeV), fv(EC.bypV), "<b>" + fv(EC.tot) + "</b>"]) +
-      td(["At the minimum", "", "", "", "", "", n(EC.atMin)]) +
-      td(["<b>" + (EC.gap > 0 ? "Left unearned" : "Above the minimum") + "</b>", "", "", "", "", "", '<b style="color:' + (EC.gap > 0 ? "#A4431F" : "#276C32") + '">' + n(Math.abs(EC.gap)) + "</b>"])) +
+      td(["At target", "", "", "", "", "", n(EC.atMin)]) +
+      td(["<b>" + (EC.gap > 0 ? "Shortfall" : "Above target") + "</b>", "", "", "", "", "", '<b style="color:' + (EC.gap > 0 ? "#A4431F" : "#276C32") + '">' + n(Math.abs(EC.gap)) + "</b>"])) +
     (ecT.length ? '<div style="font:14px/1.5 Arial;margin:10px 0 0;padding:8px 12px;background:#f7f8fa;border-left:3px solid #0076A8">' + ecT.map(e).join(" ") + "</div>" : "") +
-    (EC.ok ? '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Minimum: ' + e(mnS) + " a day. Fee at the saved service fee; by-products at the revenue per head of " + e(EC.src || "the latest service slaughter update") + ".</p>" : "");
+    (EC.ok ? '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Target ' + e(mnS) + " a day. By-products at the revenue per head of " + e(EC.src || "the latest service slaughter update") + ".</p>" : "");
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
     period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
@@ -4552,19 +4548,19 @@ function mdMail_(w, d, own, ops, noFin) {
       [fc.liveMiss ? "Contribution before own livestock" : "Contribution", fc.margin, null, fc.margin >= 0 ? "#3DAA35" : "#E6332A", "after processing and fixed cost" + (fc.liveMiss || !fc.cost.live ? "" : " and own livestock")]
     ].map(function (k) { return '<td style="width:50%;vertical-align:top;padding:0 6px"><div style="border:1px solid ' + line + ";border-left:4px solid " + k[3] + ';border-radius:12px;padding:12px 14px;background:#fff"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">' + k[0] + '</div><div style="font:700 24px Arial;color:' + navy + ';margin-top:4px;letter-spacing:-.3px">' + n(k[1]) + ' <span style="font:12px Arial;color:' + grey + '">ETB</span></div><div style="font:11px Arial;color:' + grey + ';margin-top:3px">' + (k[2] !== null ? pill(k[2]) + " vs " + e(vsS) + " · " : "") + k[4] + "</div></div></td>"; }).join("") + "</tr></table>";
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
-    '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + " · against " + e(vs) + "</div>" +
+    '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + (md ? "" : " · against " + e(vs)) + "</div>" +
     '<div style="font:700 28px/1.15 Arial;color:#fff;margin:8px 0 0;letter-spacing:-.5px">' + nm + " briefing</div>" +
     '<div style="font:15px/1.5 Arial;color:#DCE5EF;margin:10px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(headT) + "</div></div>";
   var html = '<div style="background:#F5F5F7;padding:16px 8px"><div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730;background:#fff;border-radius:18px;overflow:hidden;padding:0 0 16px">' +
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div><div style="padding:0 18px">' +
     '<table style="width:100%;margin:14px 0 0"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1.5px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + "</td></tr></table>" +
     hero +
-    '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money +
+    (md ? "" : '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money) +
     '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
-    (md ? bar("Service economics", "against the daily minimum") + hEcon : "") +
+    (md ? bar("Service performance", "against the daily target") + hEcon : "") +
     bar("Slaughter: planned against actual", e(period)) + h1 +
-    ((cur.srv || cs.length) ? bar("Service slaughter", "heads per species and customer") + h2 : "") +
-    (md ? "" : bar("Service economics", "against the daily minimum") + hEcon) +
+    ((cur.srv || cs.length) ? bar("Service slaughter", md ? "per customer" : "heads per species and customer") + h2 : "") +
+    (md ? "" : bar("Service performance", "against the daily target") + hEcon) +
     bar(md ? "Daily volume" : "Meat produced, period by period", md ? "carcass kg" : "against " + e(vs)) + bars +
     bar(md ? "Carcass production" : "Carcass production and dispatch", md ? "kg, by production type" : "by species and production type") + hCar +
     (md ? "" : bar("Stock reconciliation", "chiller ledger, kg") + hStk) +

@@ -515,7 +515,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.8: no combined head count in the findings", !b.find.some(f => /\b146\b/.test(f.t)) && !b.find.some(f => /of all animals/.test(f.t)));
   const all = (html + gs);
   { const ms = (html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0];
-    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /mdPanel\("Carcass production", "kg, "/.test(ms) && /mdPanel\("Daily volume"/.test(ms) && /mdPanel\("Service economics"/.test(ms) && /mdPanel\("Tomorrow"/.test(ms) && !/mdPanel\("Outlook"|Cost \(estimated\)|Estimated contribution/.test(ms) && /reject\|yield\|offal/.test(ms)); }
+    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /mdPanel\("Carcass production", "kg, "/.test(ms) && /mdPanel\("Daily volume"/.test(ms) && /mdPanel\("Service performance"/.test(ms) && /mdPanel\("Tomorrow"/.test(ms) && !/mdPanel\("Outlook"|Cost \(estimated\)|Estimated contribution/.test(ms) && /reject\|yield\|offal/.test(ms)); }
   ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
   ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
 }
@@ -799,14 +799,14 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
     ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
     ok("27 MD briefing: planned, actual, variance and attainment", /Confirmed plan/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
-    ok("35 MD briefing: minimal: carcass production and service economics, no dispatch, stock or forecast tables", ["Carcass production", "Service economics", "Daily volume"].every(t => M.indexOf(t) >= 0) && !/Stock reconciliation|Service slaughter economics|>Dispatched<|Stock at the end/.test(M));
+    ok("35 MD briefing: minimal: carcass production and service economics, no dispatch, stock or forecast tables", ["Carcass production", "Service performance", "Daily volume"].every(t => M.indexOf(t) >= 0) && !/Stock reconciliation|Service slaughter economics|>Dispatched<|Stock at the end/.test(M));
     const OW = makeEnv(CODE, sA).mdMail_("week", D, true, false).html;
     ok("35 own briefing: keeps dispatch, stock reconciliation and the forecast", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => OW.indexOf(t) >= 0));
     ok("27 own briefing: no fee or currency is assumed", /currency/i.test(OW) && /not set/i.test(OW));
     ok("27 own briefing: the operations copy still shows yield", /Yield/.test(O));
     ok("27 MD briefing: no em dash", !/\u2014/.test(M + W));
-    ok("32 MD briefing: opens with the headline panel, a card per species and What this means", M.indexOf("MANAGING DIRECTOR BRIEFING") > 0 && M.indexOf("#1B2A4A;border-radius:16px") > 0 && (M.match(/head slaughtered/g) || []).length === 2 && M.indexOf("What this means") > 0 && M.indexOf("What this means") < M.indexOf("Slaughter: planned against actual"));
-    ok("32 MD briefing: the money cards, and every earlier section still there", /Value of output/.test(M) && /contribution/i.test(M) && ["Slaughter: planned against actual", "Carcass production", "Service economics", "Financials"].every(t => M.indexOf(t) > 0));
+    ok("35 MD briefing: the headline panel and What this means, no species or money cards and no comparison label", M.indexOf("MANAGING DIRECTOR BRIEFING") > 0 && M.indexOf("#1B2A4A;border-radius:16px") > 0 && !/head slaughtered/.test(M) && !/ · against /.test(M) && M.indexOf("What this means") > 0 && M.indexOf("What this means") < M.indexOf("Slaughter: planned against actual"));
+    ok("35 MD briefing: value of output, no contribution before own livestock cost, and the sections in order", /Value of output/.test(M) && !/before own livestock/i.test(M) && ["Slaughter: planned against actual", "Carcass production", "Service performance", "Financials"].every(t => M.indexOf(t) > 0) && !/post mortem not entered/i.test(M));
     ok("35 emails: the footer holds only the company and the date", /LUNA EXPORT SLAUGHTERHOUSE PLC<\/td><td style="text-align:right/.test(M) && !/never added together|Continuous operation|Excel report stays/.test(M + O) && /LUNA EXPORT SLAUGHTERHOUSE PLC<\/td>/.test(O));
     ok("35 MD briefing: Cost and Contribution, with no estimated wording", !/\(estimated\)|Estimated contribution/.test(M + O + W));
     ok("32 MD briefing: findings are not listed twice", (M.match(/Key findings/g) || []).length === 0);
@@ -1044,7 +1044,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const E = Lx.svcEcon({ SHG: 80, CAT: 5 }, 1, { "SRV|SHG": { p: 10 } }, { min: { SHG: 100, CAT: 4 }, byp: { SHG: 20, CAT: 150 }, fee: { CAT: 100 }, src: "test" });
   ok("35 service economics: per head, against the minimum, each species apart", E.ok && E.sp.SHG.per === 30 && E.sp.SHG.gap === 600 && E.sp.CAT.gap === -250 && E.sp.SHG.ratio === 2 && E.tot === 3650, E);
   const T = Lx.svcEconText(E, "today").join(" ");
-  ok("35 service economics: plain findings with the gap and the ratio", /80% of the minimum for goat & sheep \(80 of 100\)/.test(T) && /left about 600 ETB unearned/.test(T) && /2\.00 ETB on goat & sheep/.test(T) && /above the minimum added about 250 ETB/.test(T), T);
+  ok("35 service performance: one or two short sentences with the net shortfall", T === "Goat & sheep 80% of the 100 target (80), cattle 125% of the 4 target (5). The shortfall cost about 350 ETB in fees and by-products.", T);
   ok("35 service economics: no rates, nothing shown", Lx.svcEcon({ SHG: 5, CAT: 0 }, 1, {}, {}).ok === false);
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

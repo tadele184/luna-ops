@@ -2888,17 +2888,13 @@ var L = (function () {
     out.tot = T("tot"); out.atMin = T("atMin"); out.gap = T("gap"); out.feeV = T("feeV"); out.bypV = T("bypV");
     return out;
   }
-  // 35.0: what the service economics mean, in a few plain sentences
+  // 35.0: what the service performance means, in one or two short sentences
   function svcEconText(E, when) {
     var t = [], nm = { SHG: "goat & sheep", CAT: "cattle" }, f0 = function (v) { return Math.round(v).toLocaleString("en-US"); };
     var on = ["SHG", "CAT"].filter(function (g) { return E.sp[g].min; });
     if (!on.length) return t;
-    t.push("Service volume " + when + " reached " + on.map(function (g) { var x = E.sp[g]; return Math.round(x.pct * 100) + "% of the minimum for " + nm[g] + " (" + f0(x.h) + " of " + f0(x.min) + ")"; }).join(" and ") + ".");
-    on.forEach(function (g) { var x = E.sp[g]; if (x.per === null) return;
-      if (x.h < x.min) t.push("Each " + (g === "CAT" ? "head of cattle" : "goat or sheep") + " brings " + f0(x.per) + " ETB" + (x.fee !== null && x.byp !== null ? " (" + f0(x.fee) + " fee, " + f0(x.byp) + " by-products)" : "") + ", so the " + f0(x.min - x.h) + " heads below the minimum left about " + f0(x.gap) + " ETB unearned.");
-      else if (x.h > x.min) t.push("The " + f0(x.h - x.min) + " " + nm[g] + " above the minimum added about " + f0(-x.gap) + " ETB."); });
-    var r = on.filter(function (g) { return E.sp[g].ratio !== null; });
-    if (r.length) t.push("By-products earn " + r.map(function (g) { return E.sp[g].ratio.toFixed(2) + " ETB on " + nm[g]; }).join(" and ") + " for every 1 ETB of fee, so volume moves the result more than the fee does.");
+    t.push(on.map(function (g, i) { var x = E.sp[g]; return (i ? nm[g] : nm[g].charAt(0).toUpperCase() + nm[g].slice(1)) + " " + Math.round(x.pct * 100) + "% of the " + f0(x.min) + " target (" + f0(x.h) + ")"; }).join(", ") + ".");
+    if (E.gap !== null && Math.round(E.gap)) t.push(E.gap > 0 ? "The shortfall cost about " + f0(E.gap) + " ETB in fees and by-products." : "Volume above target added about " + f0(-E.gap) + " ETB.");
     return t;
   }
   function svcFees(sh, PM) {
@@ -5546,12 +5542,12 @@ var XL = (function () {
       var EC = L.svcEcon(cur.sh, nd(P.c1, P.c2), PM, r.econ || {}), ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
       if (EC.ok) {
         var ev = function (v) { return v === null || v === undefined ? "-" : mdE(v); };
-        var ehtml = '<table class="rt mdt"><tr><th>Service</th><th>Slaughtered</th><th>Minimum</th><th>Of minimum</th><th>Fee</th><th>By-products</th><th>Total, ETB</th></tr>' + SP.map(function (g) { var x = EC.sp[g[0]];
+        var ehtml = '<table class="rt mdt"><tr><th>Service</th><th>Slaughtered</th><th>Target</th><th>Of target</th><th>Fee</th><th>By-products</th><th>Total, ETB</th></tr>' + SP.map(function (g) { var x = EC.sp[g[0]];
           return "<tr><td><i class=\"mddot\" style=\"background:" + MD_COL[g[0]] + '"></i>' + esc(g[1]) + "</td><td><b>" + fmt(x.h) + "</b></td><td>" + fmt(x.min) + "</td><td>" + (x.pct === null ? "-" : paC(x.pct)) + "</td><td>" + ev(x.feeV) + "</td><td>" + ev(x.bypV) + "</td><td><b>" + ev(x.tot) + "</b></td></tr>"; }).join("") +
-          '<tr class="tot"><td>Earned</td><td></td><td></td><td></td><td>' + ev(EC.feeV) + "</td><td>" + ev(EC.bypV) + "</td><td>" + ev(EC.tot) + "</td></tr><tr><td>At the minimum</td><td></td><td></td><td></td><td></td><td></td><td>" + ev(EC.atMin) + "</td></tr>" +
-          '<tr class="tot"><td>' + (EC.gap > 0 ? "Left unearned" : "Above the minimum") + '</td><td></td><td></td><td></td><td></td><td></td><td><b class="' + (EC.gap > 0 ? "bad-t" : "ok-t") + '">' + mdE(Math.abs(EC.gap)) + "</b></td></tr></table>" +
-          (ecT.length ? '<p class="brp">' + ecT.map(esc).join(" ") + "</p>" : "") + '<div class="note">Fee at the saved service fee; by-products at the revenue per head of ' + esc(EC.src || "the latest service slaughter update") + ".</div>";
-        H += mdPanel("Service economics", "against the daily minimum, " + period, ehtml);
+          '<tr class="tot"><td>Earned</td><td></td><td></td><td></td><td>' + ev(EC.feeV) + "</td><td>" + ev(EC.bypV) + "</td><td>" + ev(EC.tot) + "</td></tr><tr><td>At target</td><td></td><td></td><td></td><td></td><td></td><td>" + ev(EC.atMin) + "</td></tr>" +
+          '<tr class="tot"><td>' + (EC.gap > 0 ? "Shortfall" : "Above target") + '</td><td></td><td></td><td></td><td></td><td></td><td><b class="' + (EC.gap > 0 ? "bad-t" : "ok-t") + '">' + mdE(Math.abs(EC.gap)) + "</b></td></tr></table>" +
+          (ecT.length ? '<p class="brp">' + ecT.map(esc).join(" ") + "</p>" : "") + '<div class="note">By-products at the revenue per head of ' + esc(EC.src || "the latest service slaughter update") + ".</div>";
+        H += mdPanel("Service performance", "against the daily target, " + period, ehtml);
       }
       // 3. per species: animals, meat produced, dispatched, stock (never added together)
       var spc = '<div class="mdsp">' + B.sp.map(function (x) {
@@ -5589,7 +5585,7 @@ var XL = (function () {
       }).join("") + '</table><div class="note">Yield = actual ÷ standard (animals × the item\'s standard per animal). Damage in red is not valued. Items are never added together.</div>';
       if (!mdo) H += mdPanel("Yield and performance", "this period against " + P.vs, yt);
       H += mdFinHtml(fc, fb, fx, P, bk, labs, hi, PM, w);
-      var fnd = mdo ? B.find.filter(function (f) { return !/reject|yield|offal|condemn|kg a head|carcass weight|dressing/i.test(f.t); }) : B.find;
+      var fnd = mdo ? B.find.filter(function (f) { return !/reject|yield|offal|condemn|kg a head|carcass weight|dressing|post mortem/i.test(f.t) && !(fc.liveMiss && /contribution/i.test(f.t)); }) : B.find;   // 35.0
       // 29.0: the short version first (key figures and what they mean), the full briefing one tap away
       var full = H.slice(hLen); H = H.slice(0, hLen);
       var ik = B.sp.filter(function (x) { return x.heads || x.plO || x.plS || x.ak; }).map(function (x) { var pl = (x.plO || 0) + (x.plS || 0);
@@ -5643,8 +5639,9 @@ var XL = (function () {
     var k3 = [
       { l: "Value of output", v: fc.tot, u: "ETB", c: fb ? pc(fc.tot, B(fb.tot)) : null, col: MDC.navy },
       { l: "Service fees", v: fc.rev.SRV, u: "ETB", c: fb ? pc(fc.rev.SRV, B(fb.rev.SRV)) : null, col: MDC.orange },
-      { l: fc.liveMiss ? "Contribution before livestock" : "Contribution", v: fc.margin, u: "ETB", sub: fc.liveMiss ? "livestock cost not saved yet" : fc.mr !== null ? Math.round(fc.mr * 100) + "% of the value" : "", col: fc.margin >= 0 ? MDC.green : MDC.red }
+      MD.own || !fc.liveMiss ? { l: fc.liveMiss ? "Contribution before livestock" : "Contribution", v: fc.margin, u: "ETB", sub: fc.liveMiss ? "livestock cost not saved yet" : fc.mr !== null ? Math.round(fc.mr * 100) + "% of the value" : "", col: fc.margin >= 0 ? MDC.green : MDC.red } : null
     ];
+    k3 = k3.filter(Boolean);
     var h = '<div class="mdkpis mdk3">' + k3.map(function (k) {
       return '<div class="mdk" style="border-left-color:' + k.col + '"><span>' + esc(k.l) + "</span><b>" + mdE(k.v) + " <small>" + k.u + "</small></b>" + (k.c !== null && k.c !== undefined ? mdChg(k.c, vsS) : "<em>" + esc(k.sub || "") + "</em>") + "</div>";
     }).join("") + "</div>";
@@ -5695,7 +5692,7 @@ var XL = (function () {
   }
   function mdHead(nm, period, head) {
     return '<div class="mdhd"><div class="mdstripe"></div><div class="mdtop"><img src="' + LOGO + '" alt="LUNA"><span>' + (MD.own ? esc(nm.toUpperCase()) + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + "</span></div>" +
-      '<div class="mdhero"><div class="mdkick">' + esc(nm.toUpperCase()) + " · " + esc(period.toUpperCase()) + '</div><h2>' + esc(nm) + " briefing</h2><div class=\"mdsub\">Slaughter against plan, service customers, stock and value</div>" +
+      '<div class="mdhero"><div class="mdkick">' + esc(nm.toUpperCase()) + " · " + esc(period.toUpperCase()) + '</div><h2>' + esc(nm) + " briefing</h2><div class=\"mdsub\">" + (MD.own ? "Slaughter against plan, service customers, stock and value" : "Slaughter, service performance and value") + "</div>" +
       '<p class="mdintro">' + esc(head) + "</p></div></div>";
   }
   function mdNav(w, P) {
