@@ -1049,5 +1049,22 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("35 service financials: daily costs for the days, performance = revenue - cost", E2.adm === 201 && E2.mfg === 40.5 && E2.cost === 241.5 && E2.perf === 3650 - 241.5, E2);
   ok("35 service economics: no rates, nothing shown", Lx.svcEcon({ SHG: 5, CAT: 0 }, 1, {}, {}).ok === false);
 }
+{ // 35.1: a day's reports at a set time, only once Production is entered
+  const sT = { sheets: {}, now: "2026-12-19T19:30:00Z" }; makeEnv(CODE, sT).setup();
+  sT.sheets.Users.data.forEach((r2, i) => { if (i) { r2[3] = "1234"; if (r2[0] === "tadele") r2[8] = "t@example.com"; } });
+  const setT = (k, v) => { const r = sT.sheets.Settings.data.find(x => x[0] === k); if (r) r[1] = v; else sT.sheets.Settings.data.push([k, v]); };
+  setT("mail", JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true }));
+  setT("dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" }));
+  const cT = (o, u) => JSON.parse(makeEnv(CODE, sT).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  cT({ a: "save", k: "prod", d: "2026-12-19", rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 100 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 10 }], sl: [{ ic: "AM-OWN-SHG", bt: [10] }] }, "robel");
+  makeEnv(CODE, sT).dailyWaitTick_();
+  ok("35.1 set time: before it, nothing goes out even with Production entered", !(sT.mail || []).length);
+  sT.now = "2026-12-19T21:05:00Z"; makeEnv(CODE, sT).dailyWaitTick_();
+  ok("35.1 set time: from it, the day's reports go out and the setting clears", (sT.mail || []).length >= 1 && sT.sheets.Settings.data.some(r => r[0] === "dailyAt" && r[1] === "") && sT.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time"));
+  const sU = { sheets: {}, now: "2026-12-20T03:10:00Z" }; makeEnv(CODE, sU).setup();
+  sU.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" })]);
+  makeEnv(CODE, sU).dailyWaitTick_();
+  ok("35.1 set time: without Production by the end time, nothing is sent", !(sU.mail || []).length && sU.sheets.Log.data.some(r => r[2] === "Daily report not sent" && /not entered by/.test(r[5])));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

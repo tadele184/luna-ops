@@ -39,7 +39,7 @@ function makeEnv(file, state) {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock() { return true; }, releaseLock() {} }) },
-    Utilities: { formatDate: (d, tz, f) => fmt(state.now ? new Date(state.now) : d, tz, f), getUuid: () => Math.random().toString(36).slice(2), base64Encode: s => Buffer.from(s).toString("base64"), base64Decode: s => [...Buffer.from(s, "base64")], newBlob: () => ({ setName() { return this; } }) },
+    Utilities: { formatDate: (d, tz, f) => fmt(state.now ? new Date(state.now) : d, tz, f), getUuid: () => (Math.random().toString(36).slice(2) + "0000000000000000").slice(0, 16), base64Encode: s => Buffer.from(s).toString("base64"), base64Decode: s => [...Buffer.from(s, "base64")], newBlob: () => ({ setName() { return this; } }) },
     ContentService: { MimeType: { JSON: "json" }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     ScriptApp: { getScriptId: () => "SCRIPT1", getOAuthToken: () => "tok", getProjectTriggers: () => (state.triggers || []).map(h => ({ getHandlerFunction: () => h })), newTrigger: (h) => ({ timeBased() { return this; }, atHour() { return this; }, everyDays() { return this; }, everyHours() { return this; }, inTimezone() { return this; }, create() { (state.triggers = state.triggers || []).push(h); } }) },
     DriveApp: { createFolder: () => ({ getId: () => "f1" }), getFolderById: () => ({}), getFileById: () => ({}) },

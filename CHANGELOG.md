@@ -1,5 +1,8 @@
 # Changelog
 
+## 35.1
+- A day's reports can go out at a set time (Settings "dailyAt"): from that time the hourly job sends the Managing Director's own email and the management briefing once Production is entered; with Production still missing at the end time, nothing is sent.
+
 ## 35.0
 - Email footers hold only the company name on the left and the date on the right.
 - Managing Director briefing (email and app), minimal: no dispatch or stock by species; carcass production in kg and the daily volume; Cost and Contribution wording; the own livestock line only when it has a cost; Tomorrow in place of Outlook.
