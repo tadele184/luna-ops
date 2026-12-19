@@ -1,5 +1,8 @@
 # Changelog
 
+## 35.2
+- The briefings end with "Next plan" and the next day's date: the heads approved at ante mortem for that day, per species, own and service. Ante mortem is used only there, not in the report figures. It replaces the Tomorrow line in the app.
+
 ## 35.1
 - A day's reports can go out at a set time (Settings "dailyAt"): from that time the hourly job sends the Managing Director's own email and the management briefing once Production is entered; with Production still missing at the end time, nothing is sent.
 

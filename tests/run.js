@@ -515,7 +515,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.8: no combined head count in the findings", !b.find.some(f => /\b146\b/.test(f.t)) && !b.find.some(f => /of all animals/.test(f.t)));
   const all = (html + gs);
   { const ms = (html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0];
-    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /mdPanel\("Carcass production", "kg, "/.test(ms) && /mdPanel\("Daily volume"/.test(ms) && /mdPanel\("Service performance"/.test(ms) && /mdPanel\("Tomorrow"/.test(ms) && !/mdPanel\("Outlook"|Cost \(estimated\)|Estimated contribution/.test(ms) && /reject\|yield\|offal/.test(ms)); }
+    ok("27 in-app MD briefing: variance and attainment, no rejected or yield for the MD, carcass panel", /var mdo = !MD\.own/.test(ms) && /<th>Variance<\/th><th>Attainment<\/th>/.test(ms) && /if \(!mdo\) H \+= mdPanel\("Yield and performance"/.test(ms) && /mdPanel\("Carcass production", "kg, "/.test(ms) && /mdPanel\("Daily volume"/.test(ms) && /mdPanel\("Service performance"/.test(ms) && /mdPanel\("Next plan", L\.dLong\(nd1\)/.test(ms) && !/mdPanel\("Outlook"|Cost \(estimated\)|Estimated contribution/.test(ms) && /reject\|yield\|offal/.test(ms)); }
   ok("md 22.8: no 'at a glance' and no em dash in what the Managing Director reads", !/at a glance/i.test(all) && !/—/.test((html.match(/function mdScreen[\s\S]*?\n  }\n/) || [""])[0] + (gs.match(/function mdMail_[\s\S]*?\n}\n/) || [""])[0]));
   ok("md 22.8: the sender name defaults to LUNA Slaughterhouse App", /"LUNA Slaughterhouse App"/.test(gs));
 }
@@ -1065,6 +1065,13 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   sU.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" })]);
   makeEnv(CODE, sU).dailyWaitTick_();
   ok("35.1 set time: without Production by the end time, nothing is sent", !(sU.mail || []).length && sU.sheets.Log.data.some(r => r[2] === "Daily report not sent" && /not entered by/.test(r[5])));
+}
+{ // 35.2: the next plan from the next day's ante mortem
+  const Ly = makeEnv(CODE, { sheets: {} }).L;
+  const rows = [{ ic: "AM-OWN-SHG", q: 300 }, { ic: "AM-SRV-SHG", cu: "X", q: 650 }, { ic: "AM-OWN-CAT", q: 20 }];
+  const N = Ly.nextPlan("2026-12-20", (k, d) => k === "am" && d === "2026-12-20" ? rows : null);
+  ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (300 own, 650 service) and 20 cattle (20 own, 0 service).", Ly.nextPlanText(N));
+  ok("35.2 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No ante mortem entered yet for this day.");
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

@@ -1871,6 +1871,18 @@ var L = (function () {
     if (E.gap !== null && Math.round(E.gap)) t.push(E.gap > 0 ? "The shortfall cost about " + f0(E.gap) + " ETB in fees and by-products." : "Volume above target added about " + f0(-E.gap) + " ETB.");
     return t;
   }
+  // 35.2 (Tadele): the next plan, from the heads approved at ante mortem for the next day (own and service, each species
+  // apart). Ante mortem is used only here, as the briefing's last part, never in the report figures.
+  function nextPlan(d, getDoc) {
+    var o = { d: d, has: false, OWN: { SHG: 0, CAT: 0 }, SRV: { SHG: 0, CAT: 0 } };
+    (getDoc("am", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !o[it.sg] || !(it.g in o[it.sg])) return; o.has = true; o[it.sg][it.g] += +r.q || 0; });
+    return o;
+  }
+  function nextPlanText(N) {
+    if (!N.has) return "No ante mortem entered yet for this day.";
+    var f0 = function (v) { return Math.round(v).toLocaleString("en-US"); }, nm = { SHG: "goat & sheep", CAT: "cattle" };
+    return "Ante mortem approved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.OWN[g]) + " own, " + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + ".";
+  }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
     return o;
@@ -1878,7 +1890,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, svcEcon: svcEcon, svcEconText: svcEconText,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1911,7 +1923,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "35.1";
+var VERSION = "35.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4581,6 +4593,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
     (md ? bar("Financials", "service slaughter, ETB") + h4md : bar("Financials", "at the saved prices, ETB") + h4) +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
+    (w === "day" ? (function () { var d1 = L.addDays(d, 1); return bar("Next plan", e(L.dLong(d1))) + '<p style="font:14px/1.5 Arial;margin:8px 0">' + e(L.nextPlanText(L.nextPlan(d1, get))) + "</p>"; })() : "") +   // 35.2 (Tadele)
     mailFoot_(e(period)) + '</div></div></div>';
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
 }
@@ -4653,6 +4666,7 @@ function opsMail_(d, map, get, H) {
     bar("7. Management attention", "corrective actions") + hCa +
     bar("8. Material management", "stores and consumables") + (function () { try { H.noMoney = !H.h4; return mmHtml_(mmReport_(d), H); } catch (err) { return p1("The material figures could not be read: " + e(String(err && err.message || err))); } })() +
     (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
+    bar("Next plan", e(L.dLong(L.addDays(d, 1)))) + p1(e(L.nextPlanText(L.nextPlan(L.addDays(d, 1), get)))) +   // 35.2 (Tadele)
     mailFoot_(e(H.period)) + '</div>';
   return { subject: "LUNA daily management briefing · " + H.period, html: html, find: H.B.find };
 }
