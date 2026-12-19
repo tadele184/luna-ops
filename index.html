@@ -5610,7 +5610,7 @@ var XL = (function () {
       txt.push("Value of output: " + mdE(fc.tot) + " ETB at the saved prices; contribution " + mdE(fc.margin) + " ETB" + (fc.liveMiss ? " before own livestock cost" : ""));
       if (fnd.length) txt.push("", "Key findings:"); fnd.forEach(function (f) { txt.push("- " + f.t); });
       if (w === "day") {
-        var nx = L.mdDay(addDays(d, 1), get, null), o = nx.hasPl ? "Tomorrow, planned: " + SP.map(function (g) { return fmt(nx.pl.OWN[g[0]] + nx.pl.SRV[g[0]]) + " " + g[1].toLowerCase() + " (" + fmt(nx.pl.SRV[g[0]]) + " service)"; }).join(" and ") + "." : "Tomorrow: no Livestock Availability entered yet.";
+        var nx = L.mdDay(addDays(d, 1), get, null), o = nx.hasPl ? "Tomorrow, planned: " + SP.map(function (g) { return fmt(nx.pl.OWN[g[0]] + nx.pl.SRV[g[0]]) + " " + g[1].toLowerCase() + " (" + fmt(nx.pl.SRV[g[0]]) + " service)"; }).join(" and ") + "." : "Tomorrow: no confirmed plan saved yet in Plan & bookings.";
         H += mdPanel("Tomorrow", "", '<p class="brp">' + esc(o) + "</p>"); txt.push("", o);
       }
       if (w === "week" && fsCanSee()) H += '<div id="mdFs"></div>';   // 30.0: the last full company week of finance and Modjo sales
