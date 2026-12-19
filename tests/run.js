@@ -521,6 +521,23 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
 }
 
 {
+  // 35.5 (Tadele): no slaughtered heads entered, so service heads are counted from the carcass pieces, per customer
+  const day = "2026-12-11";
+  const docs = {
+    ["prod|" + day]: [{ ic: "PR-SRV-SHG-PCS", cu: "CUS-001", q: 120 }, { ic: "PR-SRV-SHG", cu: "CUS-001", q: 1300 }, { ic: "PR-SRV-CAT-PCS", cu: "CUS-003", q: 4 }, { ic: "PR-SRV-CAT", cu: "CUS-003", q: 480 }]
+  };
+  const x = L.mdDay(day, (k, d) => docs[k + "|" + d] || null, {});
+  ok("35.5: service heads come from carcass pieces when none are entered", x.sh.SHG === 120 && x.sh.CAT === 4 && x.srv === 124 && x.shPcs === 124 && x.cu["CUS-001"].SHG.ok === 120, JSON.stringify(x.sh));
+  const s = L.mdSum([x]);
+  const E = L.svcEcon(s.sh, 1, {}, { min: { SHG: 100, CAT: 4 }, fee: { SHG: 10, CAT: 100 }, byp: { SHG: 20, CAT: 150 } }); E.pcs = s.shPcs;
+  ok("35.5: service revenue is worked out from those heads", E.sp.SHG.tot === 3600 && E.sp.CAT.tot === 1000, JSON.stringify(E.sp));
+  ok("35.5: the briefing says the heads were counted from carcass pieces", /counted from carcass pieces \(124\)/.test(L.svcEconText(E, "today").join(" ")));
+  const docs2 = Object.assign({ ["sl|" + day]: [{ ic: "AM-SRV-SHG", cu: "CUS-001", q: 118 }] }, docs);
+  const x2 = L.mdDay(day, (k, d) => docs2[k + "|" + d] || null, {});
+  ok("35.5: entered slaughtered heads win; a customer without them still counts its pieces", x2.cu["CUS-001"].SHG.ok === 118 && x2.cu["CUS-003"].CAT.ok === 4 && x2.sh.SHG === 118 && x2.shPcs === 4);
+}
+
+{
   // 22.9: shorter findings, slaughter against plan with own and service apart (species kept apart)
   const day = "2026-12-10", prev = "2026-12-09";
   const docs = {

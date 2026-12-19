@@ -1,5 +1,8 @@
 # Changelog
 
+## 35.5
+- When no slaughtered heads are entered for a service customer, its carcass pieces count as heads, so service fees, by-products and daily performance are not left at zero. The briefing says so.
+
 ## 35.4
 - The daily reports go out at their time whether or not Production is entered; a day without production reads as none.
 
