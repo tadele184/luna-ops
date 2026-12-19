@@ -2777,7 +2777,6 @@ var L = (function () {
   var SVC_SP = [["GOT", "Goat"], ["SBH", "BH Sheep"], ["SHL", "HL Sheep"], ["CAT", "Cattle"]], SVC_SPN = {};
   SVC_SP.forEach(function (s) { SVC_SPN[s[0]] = s[1]; });
   var SVC_KG = { GOT: [2, 60], SBH: [2, 60], SHL: [2, 60], CAT: [30, 700] };   // a weight outside this is a typing error
-  var SVC_MA = 10;                                                               // the moving average covers the last 10 carcasses
   function svcSp(sp) { return SVC_SPN[sp] || sp || ""; }
   function svcKgOk(sp, kg) { var r = SVC_KG[sp]; return !!r && typeof kg === "number" && isFinite(kg) && kg >= r[0] && kg <= r[1]; }
   // bookings: the latest saved row for a day, customer and species counts
@@ -2793,13 +2792,12 @@ var L = (function () {
     return Object.keys(o).map(function (k) { return o[k]; }).filter(function (r) { return keepRemoved || typeof r.kg === "number"; })
       .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.cu < b.cu ? -1 : a.cu > b.cu ? 1 : a.sp < b.sp ? -1 : a.sp > b.sp ? 1 : a.no - b.no; });
   }
-  // the running figures of one batch (one day, customer and species), in carcass order: total so far, average so far,
-  // and the moving average of the last SVC_MA carcasses
+  // the running figures of one batch (one day, customer and species), in carcass order: total so far and average so far
   function svcRun(list) {
-    var t = 0, q = [], qs = 0;
+    var t = 0;
     return (list || []).map(function (x, i) {
-      t += x.kg; q.push(x.kg); qs += x.kg; if (q.length > SVC_MA) qs -= q.shift();
-      return { no: x.no, kg: x.kg, n: i + 1, tot: r2(t), avg: r2(t / (i + 1)), ma: r2(qs / q.length) };
+      t += x.kg;
+      return { no: x.no, kg: x.kg, n: i + 1, tot: r2(t), avg: r2(t / (i + 1)) };
     });
   }
   function svcStats(kgs) {
@@ -2863,7 +2861,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    SVC_SP: SVC_SP, SVC_KG: SVC_KG, SVC_MA: SVC_MA, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
+    SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
@@ -7610,8 +7608,8 @@ var XL = (function () {
   }
   // ================================================================ 33.0: service slaughter tracker
   // Production enters each service customer's planned, booked and confirmed heads per species and day, and weighs
-  // every carcass (hot carcass weight). The report gives each carcass with its running total, average so far and
-  // moving average (last 10 carcasses), and per customer and species the total and average. Species are never added
+  // every carcass (hot carcass weight). The report gives each carcass with its running total and average so far,
+  // and per customer and species the total and average. Species are never added
   // together. Weights typed and not saved yet stay on this phone until they are saved.
   var SVT = { v: "rep", j: null, per: "day", d: "", wd: "", wcu: "", wsp: "GOT", pd: "", be: null, cu: "", edit: {} };
   function svtCan() { return !!(X && X.svt && X.svt.v); }
@@ -7709,11 +7707,11 @@ var XL = (function () {
     $("svWb").innerHTML = (b ? '<div class="note">' + esc(svtCuName(cu)) + ", " + esc(L.svcSp(sp)) + ": planned " + svtK(b.pl, 0) + " · booked " + svtK(b.bk, 0) + " · confirmed " + svtK(b.cf, 0) + "</div>" : '<div class="note">No plan or booking is saved for this customer and species on this day.</div>') +
       '<div class="svkg"><input id="svKg" inputmode="decimal" autocomplete="off" placeholder="Hot carcass weight, kg" aria-label="Hot carcass weight in kg"><button class="btn" id="svAdd">Add</button></div>' +
       '<div class="ik svik"><div><span>Carcasses</span><b>' + fmt(run.length) + "</b><small>" + (b && b.cf !== null ? "of " + fmt(b.cf) + " confirmed" : "weighed") + "</small></div>" +
-      "<div><span>Total</span><b>" + svtK(last && last.tot) + "</b><small>kg</small></div><div><span>Average</span><b>" + svtK(last && last.avg, 2) + "</b><small>kg a carcass</small></div><div><span>Moving average</span><b>" + svtK(last && last.ma, 2) + "</b><small>kg, last " + L.SVC_MA + "</small></div></div>" +
+      "<div><span>Total</span><b>" + svtK(last && last.tot) + "</b><small>kg</small></div><div><span>Average</span><b>" + svtK(last && last.avg, 2) + "</b><small>kg a carcass</small></div></div>" +
       '<button class="btn ghost sm" id="svPaste">Paste many weights</button>' +
       (pend.length || ne ? '<button class="btn" id="svSave">Save ' + (pend.length ? pend.length + " new carcass" + (pend.length > 1 ? "es" : "") : "") + (pend.length && ne ? " and " : "") + (ne ? ne + " change" + (ne > 1 ? "s" : "") : "") + "</button>" : "");
-    $("svWl").innerHTML = run.length ? mmBar("Carcasses", "newest first · tap one to change or take it out") + '<div class="card tscroll"><table class="rt"><tr><th>No.</th><th>HCW, kg</th><th>Total so far</th><th>Average so far</th><th>Moving average</th></tr>' +
-      run.slice().reverse().map(function (r, k) { var x = list[run.length - 1 - k]; return '<tr data-svr="' + (x.nw ? "p" + x.pi : x.no) + '"' + (x.nw ? ' class="new"' : "") + "><td>" + r.no + (x.nw ? " <small>new</small>" : x.was !== null ? " <small>changed</small>" : "") + "</td><td><b>" + svtK(r.kg, 2) + "</b></td><td>" + svtK(r.tot) + "</td><td>" + svtK(r.avg, 2) + "</td><td>" + svtK(r.ma, 2) + "</td></tr>"; }).join("") + "</table></div>" : "";
+    $("svWl").innerHTML = run.length ? mmBar("Carcasses", "newest first · tap one to change or take it out") + '<div class="card tscroll"><table class="rt"><tr><th>No.</th><th>HCW, kg</th><th>Total so far</th><th>Average so far</th></tr>' +
+      run.slice().reverse().map(function (r, k) { var x = list[run.length - 1 - k]; return '<tr data-svr="' + (x.nw ? "p" + x.pi : x.no) + '"' + (x.nw ? ' class="new"' : "") + "><td>" + r.no + (x.nw ? " <small>new</small>" : x.was !== null ? " <small>changed</small>" : "") + "</td><td><b>" + svtK(r.kg, 2) + "</b></td><td>" + svtK(r.tot) + "</td><td>" + svtK(r.avg, 2) + "</td></tr>"; }).join("") + "</table></div>" : "";
     var inp = $("svKg");
     var add = function () {
       var v = Number(String(inp.value).replace(/,/g, ".").trim()); if (String(inp.value).trim() === "") return;
@@ -7827,14 +7825,14 @@ var XL = (function () {
     var ids = Object.keys(cus).sort(function (a, b) { return cus[a] < cus[b] ? -1 : 1; });
     if (!ids.length) { $("svr").innerHTML = '<div class="card"><div class="empty">No carcass weights are entered for ' + esc(svtLabel()) + ".</div></div>"; return; }
     if (ids.indexOf(SVT.cu) < 0) SVT.cu = ids[0];
-    var h = svtHead("Every carcass, " + cus[SVT.cu], "Running total, average so far and moving average of the last " + L.SVC_MA) +
+    var h = svtHead("Every carcass, " + cus[SVT.cu], "Running total and average so far") +
       '<div class="card"><div class="fld"><label>Customer</label><select id="svCc">' + ids.map(function (id) { return '<option value="' + esc(id) + '"' + (id === SVT.cu ? " selected" : "") + ">" + esc(cus[id]) + "</option>"; }).join("") + "</select></div></div>";
     R.batches.filter(function (b) { return b.cu === SVT.cu; }).forEach(function (b) {
       var last = b.run[b.run.length - 1];
       h += mmBar(b.spn + " · " + L.dLong(b.d), fmt(b.run.length) + " carcasses · " + svtK(last.tot) + " kg · " + svtK(last.avg, 2) + " kg average") +
-        '<div class="card tscroll"><table class="rt"><tr><th>No.</th><th class="mrhi">HCW, kg</th><th>Total so far</th><th>Average so far</th><th>Moving average</th></tr>' +
-        b.run.map(function (c) { return "<tr><td>" + c.no + '</td><td class="mrhi"><b>' + svtK(c.kg, 2) + "</b></td><td>" + svtK(c.tot) + "</td><td>" + svtK(c.avg, 2) + "</td><td>" + svtK(c.ma, 2) + "</td></tr>"; }).join("") +
-        '<tr class="tot"><td>Total</td><td class="mrhi">' + svtK(last.tot) + "</td><td></td><td>" + svtK(last.avg, 2) + "</td><td></td></tr></table></div>";
+        '<div class="card tscroll"><table class="rt"><tr><th>No.</th><th class="mrhi">HCW, kg</th><th>Total so far</th><th>Average so far</th></tr>' +
+        b.run.map(function (c) { return "<tr><td>" + c.no + '</td><td class="mrhi"><b>' + svtK(c.kg, 2) + "</b></td><td>" + svtK(c.tot) + "</td><td>" + svtK(c.avg, 2) + "</td></tr>"; }).join("") +
+        '<tr class="tot"><td>Total</td><td class="mrhi">' + svtK(last.tot) + "</td><td></td><td>" + svtK(last.avg, 2) + "</td></tr></table></div>";
     });
     h += '<button class="btn" id="svXl">Download Excel</button>';
     $("svr").innerHTML = h;
@@ -7869,7 +7867,7 @@ var XL = (function () {
         return ws;
       }
       var car = [];
-      R.batches.forEach(function (b) { b.run.forEach(function (c) { car.push([b.d, b.nm, b.spn, c.no, c.kg, c.tot, c.avg, c.ma]); }); });
+      R.batches.forEach(function (b) { b.run.forEach(function (c) { car.push([b.d, b.nm, b.spn, c.no, c.kg, c.tot, c.avg]); }); });
       var last = 4 + car.length, rng = function (cl) { return "'Per carcass'!$" + cl + "$5:$" + cl + "$" + Math.max(5, last); };
       var sum = R.rows.map(function (x, i) {
         var rr = 5 + i;
@@ -7885,7 +7883,7 @@ var XL = (function () {
       });
       var ws2 = sheet("By species", made + " · species are never added together", [["Species", 16], ["Weighed", 11, N], ["Total HCW, kg", 15, K], ["Average, kg", 13, K], ["Average the period before, kg", 16, K], ["Change in average", 13, "+0%;-0%;0%"]], spr);
       ws2.getColumn(6).numFmt = "+0%;-0%;0%";
-      sheet("Per carcass", made + " · moving average of the last " + L.SVC_MA + " carcasses of the same customer, species and day", [["Day", 12], ["Customer", 30], ["Species", 12], ["Carcass no.", 11, N], ["HCW, kg", 11, K], ["Total so far, kg", 15, K], ["Average so far, kg", 15, K], ["Moving average, kg", 15, K]], car);
+      sheet("Per carcass", made + " · running total and average so far of the same customer, species and day", [["Day", 12], ["Customer", 30], ["Species", 12], ["Carcass no.", 11, N], ["HCW, kg", 11, K], ["Total so far, kg", 15, K], ["Average so far, kg", 15, K]], car);
       return wb.xlsx.writeBuffer();
     }).then(function (buf) {
       busy(false);

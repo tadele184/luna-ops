@@ -971,11 +971,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("33.0 weights: a taken-out carcass keeps its row, the change counts, and both are audited", h3.ok && E.map(r => r.no + ":" + r.kg).join() === "1:11.2,3:11.9,4:9.8" && sV.sheets.svc_hcw.data.length === 7 && sV.sheets.Audit.data.filter(r => r[2] === "Hot carcass weight").length === 2, h3.error || E);
   const R = L.svcReport(h3.book, h3.hcw, D, D), g = R.rows.filter(r => r.sp === "GOT")[0], run = R.batches[0].run;
   ok("33.0 report: per customer and species, weighed, total, average, lightest, heaviest", g.n === 3 && g.tot === 32.9 && g.avg === 10.97 && g.min === 9.8 && g.max === 11.9 && g.cf === 10, g);
-  ok("33.0 report: running total, average so far and moving average per carcass", run.map(c => c.tot).join() === "11.2,23.1,32.9" && run[2].avg === 10.97 && run[2].ma === 10.97, run);
+  ok("33.0 report: running total and average so far per carcass, and no moving average", run.map(c => c.tot).join() === "11.2,23.1,32.9" && run[2].avg === 10.97 && run[2].ma === undefined, run);
   ok("33.0 report: fewer carcasses than confirmed is pointed out", R.ins.some(i => i[0] === "a" && /3 of 10 confirmed/.test(i[1])), R.ins);
-  const many = []; for (let i = 1; i <= 14; i++) many.push({ d: D, cu: "C", sp: "SBH", no: i, kg: i, at: "a" });
-  const run2 = L.svcRun(L.svcHcwEff(many));
-  ok("33.0 report: the moving average covers the last 10 carcasses", run2[13].ma === 9.5 && run2[13].avg === 7.5, run2[13]);
+  ok("33.0 app: the tracker shows no moving average", !/[Mm]oving average/.test(html.slice(html.indexOf("33.0: service slaughter tracker"), html.indexOf("27.0: material management (MM)"))));
   ok("33.0 report: species are never added together", L.svcReport([], [{ d: D, cu: "C", sp: "GOT", no: 1, kg: 10, at: "a" }, { d: D, cu: "C", sp: "CAT", no: 1, kg: 200, at: "a" }], D, D).rows.length === 2);
   ok("33.0 app: tracker tab, weigh screen, plan screen, per carcass report and Excel", /function svtTab\(\)/.test(html) && /svtSave\("svtHcw"/.test(html) && /svtSave\("svtBook"/.test(html) && /function svtExcel\(\)/.test(html) && /COUNTIFS\(/.test(html));
 }

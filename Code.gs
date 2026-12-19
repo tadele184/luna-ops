@@ -1746,7 +1746,6 @@ var L = (function () {
   var SVC_SP = [["GOT", "Goat"], ["SBH", "BH Sheep"], ["SHL", "HL Sheep"], ["CAT", "Cattle"]], SVC_SPN = {};
   SVC_SP.forEach(function (s) { SVC_SPN[s[0]] = s[1]; });
   var SVC_KG = { GOT: [2, 60], SBH: [2, 60], SHL: [2, 60], CAT: [30, 700] };   // a weight outside this is a typing error
-  var SVC_MA = 10;                                                               // the moving average covers the last 10 carcasses
   function svcSp(sp) { return SVC_SPN[sp] || sp || ""; }
   function svcKgOk(sp, kg) { var r = SVC_KG[sp]; return !!r && typeof kg === "number" && isFinite(kg) && kg >= r[0] && kg <= r[1]; }
   // bookings: the latest saved row for a day, customer and species counts
@@ -1762,13 +1761,12 @@ var L = (function () {
     return Object.keys(o).map(function (k) { return o[k]; }).filter(function (r) { return keepRemoved || typeof r.kg === "number"; })
       .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.cu < b.cu ? -1 : a.cu > b.cu ? 1 : a.sp < b.sp ? -1 : a.sp > b.sp ? 1 : a.no - b.no; });
   }
-  // the running figures of one batch (one day, customer and species), in carcass order: total so far, average so far,
-  // and the moving average of the last SVC_MA carcasses
+  // the running figures of one batch (one day, customer and species), in carcass order: total so far and average so far
   function svcRun(list) {
-    var t = 0, q = [], qs = 0;
+    var t = 0;
     return (list || []).map(function (x, i) {
-      t += x.kg; q.push(x.kg); qs += x.kg; if (q.length > SVC_MA) qs -= q.shift();
-      return { no: x.no, kg: x.kg, n: i + 1, tot: r2(t), avg: r2(t / (i + 1)), ma: r2(qs / q.length) };
+      t += x.kg;
+      return { no: x.no, kg: x.kg, n: i + 1, tot: r2(t), avg: r2(t / (i + 1)) };
     });
   }
   function svcStats(kgs) {
@@ -1832,7 +1830,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    SVC_SP: SVC_SP, SVC_KG: SVC_KG, SVC_MA: SVC_MA, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
+    SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,

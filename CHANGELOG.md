@@ -3,7 +3,7 @@
 ## 33.0
 - Service slaughter tracker (production enters, the admin, production, the briefing readers and the Managing Director read):
   - Plan & bookings: planned, booked and confirmed heads per service customer, species (Goat, BH Sheep, HL Sheep, Cattle) and day.
-  - Weigh carcasses: the hot carcass weight of every carcass, typed one by one (Enter adds) or pasted as a list; weights not saved yet stay on the phone. Each carcass shows the running total, the average so far and the moving average of the last 10.
+  - Weigh carcasses: the hot carcass weight of every carcass, typed one by one (Enter adds) or pasted as a list; weights not saved yet stay on the phone. Each carcass shows the running total and the average so far.
   - Report for a day, a company week or a month: per species and per customer the carcasses weighed against confirmed, total, average, lightest and heaviest, with "What this means"; every carcass one tap away; Excel with a summary that counts from the per carcass sheet (COUNTIFS, SUMIFS).
   - A weight outside the range for the species is refused as a typing error; changing or taking out a saved carcass asks for the reason and is in Audit; species are never added together.
 - New sheets svc_book and svc_hcw (the latest row counts; nothing is deleted).
