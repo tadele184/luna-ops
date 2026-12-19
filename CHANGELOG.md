@@ -1,5 +1,13 @@
 # Changelog
 
+## 33.0
+- Service slaughter tracker (production enters, the admin, production, the briefing readers and the Managing Director read):
+  - Plan & bookings: planned, booked and confirmed heads per service customer, species (Goat, BH Sheep, HL Sheep, Cattle) and day.
+  - Weigh carcasses: the hot carcass weight of every carcass, typed one by one (Enter adds) or pasted as a list; weights not saved yet stay on the phone. Each carcass shows the running total, the average so far and the moving average of the last 10.
+  - Report for a day, a company week or a month: per species and per customer the carcasses weighed against confirmed, total, average, lightest and heaviest, with "What this means"; every carcass one tap away; Excel with a summary that counts from the per carcass sheet (COUNTIFS, SUMIFS).
+  - A weight outside the range for the species is refused as a typing error; changing or taking out a saved carcass asks for the reason and is in Audit; species are never added together.
+- New sheets svc_book and svc_hcw (the latest row counts; nothing is deleted).
+
 ## 32.0
 - Managing Director briefing email: opens on a navy headline panel, then one card per species (heads slaughtered with the change, plan attainment as a coloured bar, meat produced, dispatched, stock and stock cover), the value of output and contribution as two cards, and "What this means" before the detail. Every earlier section and figure stays.
 - The in-app briefing opens on the same navy headline panel.

@@ -947,5 +947,37 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("31.0 app: separate Finance and Sales tabs, each with its own report and Excel", /fin: fsTab, sales: fsTab/.test(html) && /function finExcel\(\)/.test(html) && /function salesExcel\(\)/.test(html) && /function finReportView\(\)/.test(html) && !/Sales less operating cost/.test(html));
   ok("31.0 app: cost entry is a list of lines with the cost item picked and the amount typed", /data-fci=/.test(html) && /data-fca=/.test(html) && /Add a line/.test(html));
 }
+// 33.0: service slaughter tracker: plan, booked and confirmed heads per customer and species; a hot carcass weight per carcass
+{
+  const sV = { sheets: {}, now: "2026-12-18T09:00:00Z" }; makeEnv(CODE, sV).setup(); sV.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  sV.sheets.Users.data.push(["vw1", "Viewer One", "Viewer", "1234", "", "no", "no", "Y", ""]);
+  const cV = (o, u) => JSON.parse(makeEnv(CODE, sV).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const D = "2026-12-18", cu = cV({ a: "svtData" }, "robel").cust[0].id;
+  const x1 = cV({ a: "ctx" }, "robel").ctx.svt, x2 = cV({ a: "ctx" }, "henok").ctx.svt, x3 = cV({ a: "ctx" }, "vw1").ctx.svt, x4 = cV({ a: "ctx" }, "getamesay").ctx.svt;
+  ok("33.0 access: production enters, the plant manager reads, others see nothing", x1.e && x1.v && x2.v && !x2.e && !x3.v && !x4.v, [x1, x2, x3, x4]);
+  ok("33.0 access: a reader can't save, and an ordinary user can't read", !cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", cf: 5 }] }, "henok").ok && !cV({ a: "svtData" }, "vw1").ok);
+  const b1 = cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", pl: 12, bk: "12", cf: 10 }, { cu, sp: "CAT", pl: "", bk: "", cf: "" }] }, "robel");
+  ok("33.0 plan: planned, booked and confirmed heads save; an empty line saves nothing", b1.ok && b1.book.length === 1 && b1.book[0].cf === 10 && b1.book[0].pl === 12, b1.error || b1.book);
+  ok("33.0 plan: heads must be whole numbers, and a changed line needs the reason", !cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", cf: 1.5 }] }, "robel").ok && cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", pl: 12, bk: 12, cf: 11 }] }, "robel").confirm === true);
+  const h1 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [11.2, "12.4", 10.9, ""] }, "robel");
+  ok("33.0 weights: carcasses get numbers 1, 2, 3 and empty boxes are skipped", h1.ok && h1.hcw.map(r => r.no + ":" + r.kg).join() === "1:11.2,2:12.4,3:10.9", h1.error || h1.hcw);
+  const h2 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [9.8] }, "robel");
+  ok("33.0 weights: a later save goes on from the last number", h2.ok && L.svcHcwEff(h2.hcw).map(r => r.no).join() === "1,2,3,4");
+  ok("33.0 weights: a weight outside the range for the species is refused", !cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [112] }, "robel").ok && !cV({ a: "svtHcw", d: D, cu, sp: "CAT", add: [12] }, "robel").ok);
+  ok("33.0 weights: a future day is refused", !cV({ a: "svtHcw", d: "2026-12-19", cu, sp: "GOT", add: [10] }, "robel").ok);
+  ok("33.0 weights: changing or taking out a saved carcass needs the reason", cV({ a: "svtHcw", d: D, cu, sp: "GOT", set: [{ no: 2, kg: "" }] }, "robel").confirm === true);
+  const h3 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", set: [{ no: 2, kg: "" }, { no: 3, kg: 11.9 }], why: "Scale typing error" }, "robel");
+  const E = L.svcHcwEff(h3.hcw);
+  ok("33.0 weights: a taken-out carcass keeps its row, the change counts, and both are audited", h3.ok && E.map(r => r.no + ":" + r.kg).join() === "1:11.2,3:11.9,4:9.8" && sV.sheets.svc_hcw.data.length === 7 && sV.sheets.Audit.data.filter(r => r[2] === "Hot carcass weight").length === 2, h3.error || E);
+  const R = L.svcReport(h3.book, h3.hcw, D, D), g = R.rows.filter(r => r.sp === "GOT")[0], run = R.batches[0].run;
+  ok("33.0 report: per customer and species, weighed, total, average, lightest, heaviest", g.n === 3 && g.tot === 32.9 && g.avg === 10.97 && g.min === 9.8 && g.max === 11.9 && g.cf === 10, g);
+  ok("33.0 report: running total, average so far and moving average per carcass", run.map(c => c.tot).join() === "11.2,23.1,32.9" && run[2].avg === 10.97 && run[2].ma === 10.97, run);
+  ok("33.0 report: fewer carcasses than confirmed is pointed out", R.ins.some(i => i[0] === "a" && /3 of 10 confirmed/.test(i[1])), R.ins);
+  const many = []; for (let i = 1; i <= 14; i++) many.push({ d: D, cu: "C", sp: "SBH", no: i, kg: i, at: "a" });
+  const run2 = L.svcRun(L.svcHcwEff(many));
+  ok("33.0 report: the moving average covers the last 10 carcasses", run2[13].ma === 9.5 && run2[13].avg === 7.5, run2[13]);
+  ok("33.0 report: species are never added together", L.svcReport([], [{ d: D, cu: "C", sp: "GOT", no: 1, kg: 10, at: "a" }, { d: D, cu: "C", sp: "CAT", no: 1, kg: 200, at: "a" }], D, D).rows.length === 2);
+  ok("33.0 app: tracker tab, weigh screen, plan screen, per carcass report and Excel", /function svtTab\(\)/.test(html) && /svtSave\("svtHcw"/.test(html) && /svtSave\("svtBook"/.test(html) && /function svtExcel\(\)/.test(html) && /COUNTIFS\(/.test(html));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

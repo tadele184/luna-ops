@@ -1740,9 +1740,99 @@ var L = (function () {
     }
     return out;
   }
+  // ---------------- 33.0: service slaughter tracker. Production enters each service customer's planned, booked and
+  // confirmed heads per species and day, and the hot carcass weight (HCW) of each carcass. Species are never added
+  // together: every figure is per species. A carcass taken out stays in the record with an empty weight.
+  var SVC_SP = [["GOT", "Goat"], ["SBH", "BH Sheep"], ["SHL", "HL Sheep"], ["CAT", "Cattle"]], SVC_SPN = {};
+  SVC_SP.forEach(function (s) { SVC_SPN[s[0]] = s[1]; });
+  var SVC_KG = { GOT: [2, 60], SBH: [2, 60], SHL: [2, 60], CAT: [30, 700] };   // a weight outside this is a typing error
+  var SVC_MA = 10;                                                               // the moving average covers the last 10 carcasses
+  function svcSp(sp) { return SVC_SPN[sp] || sp || ""; }
+  function svcKgOk(sp, kg) { var r = SVC_KG[sp]; return !!r && typeof kg === "number" && isFinite(kg) && kg >= r[0] && kg <= r[1]; }
+  // bookings: the latest saved row for a day, customer and species counts
+  function svcBookEff(rows) {
+    var o = {};
+    (rows || []).forEach(function (r) { var k = r.d + "|" + r.cu + "|" + r.sp; if (!o[k] || String(r.at) >= String(o[k].at)) o[k] = r; });
+    return o;
+  }
+  // carcasses: the latest saved row for a day, customer, species and carcass number counts; an empty weight is a removed carcass
+  function svcHcwEff(rows, keepRemoved) {
+    var o = {};
+    (rows || []).forEach(function (r) { var k = r.d + "|" + r.cu + "|" + r.sp + "|" + r.no; if (!o[k] || String(r.at) >= String(o[k].at)) o[k] = r; });
+    return Object.keys(o).map(function (k) { return o[k]; }).filter(function (r) { return keepRemoved || typeof r.kg === "number"; })
+      .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.cu < b.cu ? -1 : a.cu > b.cu ? 1 : a.sp < b.sp ? -1 : a.sp > b.sp ? 1 : a.no - b.no; });
+  }
+  // the running figures of one batch (one day, customer and species), in carcass order: total so far, average so far,
+  // and the moving average of the last SVC_MA carcasses
+  function svcRun(list) {
+    var t = 0, q = [], qs = 0;
+    return (list || []).map(function (x, i) {
+      t += x.kg; q.push(x.kg); qs += x.kg; if (q.length > SVC_MA) qs -= q.shift();
+      return { no: x.no, kg: x.kg, n: i + 1, tot: r2(t), avg: r2(t / (i + 1)), ma: r2(qs / q.length) };
+    });
+  }
+  function svcStats(kgs) {
+    var n0 = kgs.length, t = 0, mn = null, mx = null;
+    kgs.forEach(function (k) { t += k; if (mn === null || k < mn) mn = k; if (mx === null || k > mx) mx = k; });
+    return { n: n0, tot: r2(t), avg: n0 ? r2(t / n0) : null, min: mn, max: mx };
+  }
+  // The report for the days from f to t (and the same number of days before, to compare). Per customer and species:
+  // planned, booked, confirmed, carcasses weighed, total, average, lightest and heaviest; per species the same for all
+  // customers; per batch the carcasses with their running figures.
+  function svcReport(book, hcw, f, t) {
+    var days = diff(t, f) + 1, pf = addDays(f, -days), pt = addDays(f, -1), bk = svcBookEff(book), all = svcHcwEff(hcw);
+    var inR = function (d, a, b) { return d >= a && d <= b; };
+    var cur = all.filter(function (r) { return inR(r.d, f, t); }), prv = all.filter(function (r) { return inR(r.d, pf, pt); });
+    var lines = {}, line = function (cu, sp) { var k = cu + "|" + sp; return lines[k] = lines[k] || { cu: cu, nm: cuName(cu), sp: sp, spn: svcSp(sp), pl: null, bk: null, cf: null, kgs: [] }; };
+    var add = function (o, f2, v) { if (v === null || v === undefined || v === "") return; o[f2] = (o[f2] || 0) + Number(v); };
+    Object.keys(bk).forEach(function (k) { var b = bk[k]; if (!inR(b.d, f, t)) return; var x = line(b.cu, b.sp); add(x, "pl", b.pl); add(x, "bk", b.bk); add(x, "cf", b.cf); });
+    cur.forEach(function (r) { line(r.cu, r.sp).kgs.push(r.kg); });
+    var spo = {}; SVC_SP.forEach(function (s, i) { spo[s[0]] = i; });
+    var rows = Object.keys(lines).map(function (k) { var x = lines[k], s = svcStats(x.kgs); delete x.kgs; for (var q in s) x[q] = s[q]; return x; })
+      .sort(function (a, b) { return (spo[a.sp] - spo[b.sp]) || (b.n - a.n) || (a.nm < b.nm ? -1 : 1); });
+    var sp = {};
+    SVC_SP.forEach(function (s) {
+      var c = svcStats(cur.filter(function (r) { return r.sp === s[0]; }).map(function (r) { return r.kg; })), p = svcStats(prv.filter(function (r) { return r.sp === s[0]; }).map(function (r) { return r.kg; }));
+      var cf = 0, hasCf = false; rows.forEach(function (x) { if (x.sp === s[0] && x.cf !== null) { cf += x.cf; hasCf = true; } });
+      sp[s[0]] = { sp: s[0], nm: s[1], cur: c, prev: p, cf: hasCf ? cf : null };
+    });
+    var bat = {};
+    cur.forEach(function (r) { var k = r.d + "|" + r.cu + "|" + r.sp; (bat[k] = bat[k] || { d: r.d, cu: r.cu, nm: cuName(r.cu), sp: r.sp, spn: svcSp(r.sp), list: [] }).list.push(r); });
+    var batches = Object.keys(bat).sort().map(function (k) { var b = bat[k]; b.run = svcRun(b.list); delete b.list; return b; });
+    var R = { f: f, t: t, days: days, pf: pf, pt: pt, rows: rows, sp: sp, batches: batches, n: cur.length };
+    R.ins = svcInsight(R);
+    return R;
+  }
+  // What this means: a few plain findings, the important first. "r" red, "a" amber, "g" good, "i" information.
+  function svcInsight(R) {
+    var out = [], f0 = function (x) { return Math.round(x).toLocaleString("en-US"); }, k2 = function (x) { return rnd(x, 1).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
+    R.rows.forEach(function (x) {
+      if (x.cf !== null && x.n > x.cf) out.push(["r", x.nm + ", " + x.spn + ": " + f0(x.n) + " carcasses weighed against " + f0(x.cf) + " confirmed."]);
+    });
+    R.rows.forEach(function (x) {
+      if (x.cf && !x.n) out.push(["a", x.nm + ", " + x.spn + ": " + f0(x.cf) + " confirmed, but no carcass weight is entered."]);
+      else if (x.cf && x.n < x.cf) out.push(["a", x.nm + ", " + x.spn + ": " + f0(x.n) + " of " + f0(x.cf) + " confirmed carcasses weighed."]);
+    });
+    var odd = 0;
+    R.batches.forEach(function (b) { var a = b.run.length ? b.run[b.run.length - 1].avg : 0; if (b.run.length >= 5) b.run.forEach(function (c) { if (Math.abs(c.kg - a) > a * 0.4) odd++; }); });
+    if (odd) out.push(["a", odd + " carcass" + (odd > 1 ? "es are" : " is") + " more than 40% away from the average of the same customer and species. Check them for typing errors."]);
+    SVC_SP.forEach(function (s) {
+      var x = R.sp[s[0]]; if (!x.cur.n) return;
+      var ch = x.prev.n && x.prev.avg ? (x.cur.avg - x.prev.avg) / x.prev.avg : null;
+      out.push(["i", s[1] + ": " + f0(x.cur.n) + " carcasses weighed, " + k2(x.cur.avg) + " kg on average" + (ch === null ? "." : ", " + (Math.abs(ch) < 0.005 ? "the same as" : Math.round(Math.abs(ch) * 100) + "% " + (ch > 0 ? "heavier than" : "lighter than")) + " the period before (" + k2(x.prev.avg) + " kg).")]);
+      var cs = R.rows.filter(function (r) { return r.sp === s[0] && r.n >= 10; });
+      if (cs.length >= 2) {
+        var lo = cs.slice().sort(function (a, b) { return a.avg - b.avg; })[0], hi = cs.slice().sort(function (a, b) { return b.avg - a.avg; })[0];
+        out.push(["i", s[1] + ": " + hi.nm + " has the heaviest carcasses at " + k2(hi.avg) + " kg, " + lo.nm + " the lightest at " + k2(lo.avg) + " kg."]);
+      }
+    });
+    if (!R.n) out.push(["i", "No carcass weights are entered for this period."]);
+    return out;
+  }
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
+    SVC_SP: SVC_SP, SVC_KG: SVC_KG, SVC_MA: SVC_MA, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
     GRADES: GRADES, PACK_TOL: PACK_TOL, PACK_STD: PACK_STD, PACK_ITEM_ROWS: function () { return PACK_ITEM_ROWS; }, PITEM: function () { return PITEM; }, PITEMS: function () { return PITEMS; }, packNorm: packNorm, OFFAL_STD: OFFAL_STD, rnd: rnd, r2: r2, diffRows: diffRows, selfTest: selfTest, OFFAL_V1: OFFAL_V1, UNITS: UNITS, setMasters: setMasters, setItems: setItems, lotNo: lotNo, lots: lots, offalLine: offalLine, packLine: packLine, offalTot: offalTot, packTot: packTot, offalSug: offalSug, packSug: packSug, grade: grade, packGrade: packGrade1, r2: r2,
@@ -1774,7 +1864,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "32.0";
+var VERSION = "33.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -1810,10 +1900,13 @@ var HEAD = {
   sales_prod: ["id", "product", "unit", "active", "updated_at", "updated_by"],
   sales_price: ["customer_id", "customer", "product_id", "product", "price_etb", "from_week_start", "active", "updated_at", "updated_by"],
   sales_lines: ["week_start", "week", "customer_id", "customer", "product_id", "product", "qty", "price_etb", "total_etb", "entered_by", "entered_at"],
+  // 33.0: service slaughter tracker (do not edit by hand: the latest row counts, and changes are in Audit)
+  svc_book: ["date", "customer_id", "customer", "species", "planned", "booked", "confirmed", "entered_by", "entered_at"],
+  svc_hcw: ["date", "customer_id", "customer", "species", "carcass_no", "hcw_kg", "entered_by", "entered_at"],
   mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
   mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { fin_items: 4, fin_cost: 4, sales_cust: 4, sales_prod: 4, sales_price: 4, sales_lines: 6, Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { svc_book: 4, svc_hcw: 4, fin_items: 4, fin_cost: 4, sales_cust: 4, sales_prod: 4, sales_price: 4, sales_lines: 6, Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2514,6 +2607,7 @@ function doPost(e) {
     if (/^master/.test(q.a)) return json_(master_(q, user));
     if (/^mm[A-Z]/.test(q.a)) return json_(mm_(q, user));
     if (/^fs[A-Z]/.test(q.a)) return json_(fs_(q, user));
+    if (/^svt[A-Z]/.test(q.a)) return json_(svt_(q, user));
     if (/^srv[A-Z]/.test(q.a)) return json_(srv_(q, user));
     if (/^admin/.test(q.a)) return json_(user.admin ? admin_(q, user) : { ok: false, error: "Only the admin can do this." });
     return json_({ ok: false, error: "Unknown request." });
@@ -2555,6 +2649,7 @@ function users_() {
       email: String(v[i][8] || "").trim(), mgr: admin || /manager/i.test(String(v[i][2] || "")),
       fin: admin || /\bfin(ance)?\b/i.test(String(v[i][4] || "")), finHead: admin || (/\bfin(ance)?\b/i.test(String(v[i][4] || "")) && FIN_HEAD_ROLE_.test(String(v[i][2] || ""))),
       sales: admin || /\bsales\b/i.test(String(v[i][4] || "")),
+      svt: admin || /\b(svc|service)\b/i.test(String(v[i][4] || "")),
       mm: admin || /\b(mm|materials?)\b/i.test(String(v[i][4] || "")), mmHead: admin || (/\b(mm|materials?)\b/i.test(String(v[i][4] || "")) && MM_HEAD_ROLE_.test(String(v[i][2] || ""))) });
   }
   return out;
@@ -2897,7 +2992,7 @@ function ctx_(user, map) {
     rep.push([d, { heads: p.heads.map(function (x) { return [x.sg, x.g, x.av, x.ok, x.rj]; }), items: p.items.map(function (x) { return [x.sg, x.p, x.nm, x.u, x.ch, x.cu, x.res, x.act]; }), tot: p.tot }, L.alerts(p)]);
   });
   var hhmm = now_().slice(11);
-  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, mm: !!user.mm, mmHead: !!user.mmHead, fs: fsAccess_(user), k: ks, xl: user.xl, t: t, hm: hhmm,
+  return { v: VERSION, mg: mg, md: isMd_(user), brief: canBrief_(user), mnote: canNote_(user), apk: apkCfg_(), trained: trainAll_()[user.nm] || {}, dates: dates, cut: cfg.cut, opens: cfg.opens.filter(function (o) { return o.until >= t; }), u: user.u, nm: user.nm, r: user.r, su: user.admin, mm: !!user.mm, mmHead: !!user.mmHead, fs: fsAccess_(user), svt: svtAccess_(user), k: ks, xl: user.xl, t: t, hm: hhmm,
     off: activeMaster_(), rs: L.REASONS, w: w, dd: dd,
     data: data, meta: meta, pre: pre, st: st, rep: rep, stock: stock, days: dl, ox: ox, std: { offal: L.OFFAL_ROWS(), pack: L.PACK_ROWS(), pitems: L.PACK_ITEM_ROWS() }, items: L.ITEM_ROWS, customers: cusRows_(),
     lab: { local: L.LOCAL, exp: L.EXPORT, q: L.QUALITY }, team: people_(), unread: unread_(user), push: pushCtx_(user) };
@@ -3066,6 +3161,106 @@ function fsDo_(q, user, a) {
     add2.forEach(function (x) { if (x[11]) auditOne_(user.nm, "Modjo sales", x[2] + "/" + x[4], x[3] + " · " + x[5] + " · " + x[1], x[11], x[6] + " × " + (x[7] === "" ? "no price" : x[7]), why); });
     log_(user.nm, "Modjo sales saved", "", w2, add2.length + " line" + (add2.length > 1 ? "s" : "") + " for " + L.cwLabel(w2));
     return { ok: true, msg: "Saved " + add2.length + " sales line" + (add2.length > 1 ? "s" : "") + " for " + L.cwLabel(w2) + "." };
+  }
+  return { ok: false, error: "Unknown request." };
+}
+// ---------------------------------------------------------------- 33.0: service slaughter tracker
+// Production (the Production form, or "svc" in the Forms cell) and the admin enter each service customer's planned,
+// booked and confirmed heads per species and day, and the hot carcass weight of every carcass. The admin, production,
+// the briefing readers (Tadele, Dr. Henok, Ashenafi) and the Managing Director read the report. Nothing is deleted:
+// every save adds rows, the latest row for a day, customer and species (and carcass number) counts, a carcass taken
+// out keeps its row with an empty weight, and every change of a saved figure is in Audit.
+function svtAccess_(user) {
+  var e = !!(user.admin || user.svt || (user.k || []).indexOf("prod") >= 0);
+  return { v: e || canBrief_(user) || isMd_(user), e: e };
+}
+function svtCust_() {
+  return cusRows_().filter(function (r) { return r[3] !== "N"; }).map(function (r) { return { id: r[0], nm: r[1] }; });
+}
+function svtNum_(v) { if (v === "" || v === null || v === undefined) return null; var x = Number(String(v).replace(/,/g, "")); return isFinite(x) ? x : NaN; }
+function svtBook_(f, t) {
+  return sheet_("svc_book").getDataRange().getValues().slice(1).map(function (r) {
+    return { d: iso_(r[0]), cu: String(r[1]).trim(), sp: String(r[3]).trim(), pl: svtNum_(r[4]), bk: svtNum_(r[5]), cf: svtNum_(r[6]), by: String(r[7] || ""), at: at_(r[8]) };
+  }).filter(function (r) { return L.isISO(r.d) && r.cu && r.sp && (!f || (r.d >= f && r.d <= t)); });
+}
+function svtHcw_(f, t) {
+  return sheet_("svc_hcw").getDataRange().getValues().slice(1).map(function (r) {
+    var kg = svtNum_(r[5]);
+    return { d: iso_(r[0]), cu: String(r[1]).trim(), sp: String(r[3]).trim(), no: Number(r[4]) || 0, kg: kg === null || isNaN(kg) ? null : kg, by: String(r[6] || ""), at: at_(r[7]) };
+  }).filter(function (r) { return L.isISO(r.d) && r.cu && r.sp && r.no > 0 && (!f || (r.d >= f && r.d <= t)); });
+}
+function svtData_(user, q) {
+  var a = svtAccess_(user), t = today_(), to = L.isISO(q.t) && q.t <= L.addDays(t, 62) ? q.t : t, fr = L.isISO(q.f) && q.f <= to ? q.f : L.addDays(to, -13);
+  if (L.diff(to, fr) > 130) fr = L.addDays(to, -130);
+  return { ok: true, t: t, f: fr, to: to, me: { u: user.u, nm: user.nm, e: a.e, admin: !!user.admin }, cust: svtCust_(), book: svtBook_(fr, to), hcw: svtHcw_(fr, to), kg: L.SVC_KG };
+}
+function svt_(q, user) {
+  var a = svtAccess_(user);
+  if (!a.v) return { ok: false, error: "The service slaughter tracker is not open for you. Ask the admin." };
+  if (q.a === "svtData") return svtData_(user, q);
+  if (!a.e) return { ok: false, error: "Only production or the admin can enter service slaughter figures." };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var r = svtDo_(q, user);
+    if (r && r.ok === false) { log_(user.nm, "Service slaughter blocked", "", q.d || "", r.error); return r; }
+    var d = svtData_(user, q); if (r && r.msg) d.msg = r.msg; return d;
+  } finally { lock.releaseLock(); }
+}
+function svtDo_(q, user) {
+  var t = today_(), why = fsTxt_(q.why, 300), at = now_(), d = iso_(q.d);
+  var cust = {}; svtCust_().forEach(function (c) { cust[c.id] = c; });
+  if (q.a === "svtBook") {                                   // planned, booked and confirmed heads for a day
+    if (!L.isISO(d) || d > L.addDays(t, 60) || d < "2020-01-01") return { ok: false, error: "Choose a day up to 60 days ahead." };
+    var eff = L.svcBookEff(svtBook_(d, d)), add = [], ch = 0, bad = "", seen = {};
+    (Array.isArray(q.lines) ? q.lines : []).forEach(function (l) {
+      var cu = cust[String(l.cu || "")], sp = String(l.sp || "");
+      if (!cu || !L.svcSp(sp) || L.svcSp(sp) === sp) { bad = bad || "A customer or species is not in the list. Reload and try again."; return; }
+      if (seen[cu.id + "|" + sp]) { bad = bad || cu.nm + ", " + L.svcSp(sp) + " is on two lines. Keep one."; return; }
+      seen[cu.id + "|" + sp] = 1;
+      var v = [svtNum_(l.pl), svtNum_(l.bk), svtNum_(l.cf)];
+      if (v.some(function (x) { return x !== null && (isNaN(x) || x < 0 || x > 100000 || Math.round(x) !== x); })) { bad = bad || "Heads for " + cu.nm + ", " + L.svcSp(sp) + " must be whole numbers."; return; }
+      var old = eff[d + "|" + cu.id + "|" + sp], same = old && String(old.pl) === String(v[0]) && String(old.bk) === String(v[1]) && String(old.cf) === String(v[2]);
+      if (same || (!old && v.every(function (x) { return x === null; }))) return;
+      if (old) ch++;
+      add.push([d, cu.id, cu.nm, sp, v[0] === null ? "" : v[0], v[1] === null ? "" : v[1], v[2] === null ? "" : v[2], user.nm, at,
+        old ? [old.pl, old.bk, old.cf].map(function (x) { return x === null ? "-" : x; }).join(" / ") : ""]);
+    });
+    if (bad) return { ok: false, error: bad };
+    if (!add.length) return { ok: true, msg: "Nothing changed." };
+    if (ch && why.length < 3) return { ok: false, error: "You changed " + ch + " saved line" + (ch > 1 ? "s" : "") + ". Give the reason in a few words.", confirm: true };
+    var sh = sheet_("svc_book"); sh.getRange(sh.getLastRow() + 1, 1, add.length, 9).setValues(add.map(function (x) { return x.slice(0, 9); }));
+    add.forEach(function (x) { if (x[9]) auditOne_(user.nm, "Service slaughter plan", x[1] + "/" + x[3], x[2] + " · " + L.svcSp(x[3]) + " · " + x[0], x[9], [x[4], x[5], x[6]].map(function (y) { return y === "" ? "-" : y; }).join(" / "), why); });
+    log_(user.nm, "Service slaughter plan saved", "", d, add.length + " line" + (add.length > 1 ? "s" : ""));
+    return { ok: true, msg: "Saved " + add.length + " line" + (add.length > 1 ? "s" : "") + " for " + d + "." };
+  }
+  if (q.a === "svtHcw") {                                    // hot carcass weights for one day, customer and species
+    var cu2 = cust[String(q.cu || "")], sp2 = String(q.sp || "");
+    if (!L.isISO(d) || d > t || d < "2020-01-01") return { ok: false, error: "Choose a day up to today." };
+    if (!cu2 || L.svcSp(sp2) === sp2) return { ok: false, error: "Choose the customer and the species." };
+    var have = L.svcHcwEff(svtHcw_(d, d).filter(function (r) { return r.cu === cu2.id && r.sp === sp2; }), true), byNo = {}, top = 0;
+    have.forEach(function (r) { byNo[r.no] = r; if (r.no > top) top = r.no; });
+    var rng = L.SVC_KG[sp2], rows = [], ch2 = 0, bad2 = "", kgOf = function (v) { var x = svtNum_(v); return x === null || isNaN(x) ? x : Math.round(x * 100) / 100; };
+    (Array.isArray(q.set) ? q.set : []).forEach(function (s) {
+      var no = Number(s.no), old = byNo[no]; if (!old) { bad2 = bad2 || "Carcass " + s.no + " is not saved. Reload and try again."; return; }
+      var kg = kgOf(s.kg);
+      if (kg !== null && !L.svcKgOk(sp2, kg)) { bad2 = bad2 || "Carcass " + no + ": " + s.kg + " kg is outside " + rng[0] + " to " + rng[1] + " kg for " + L.svcSp(sp2) + "."; return; }
+      if (kg === old.kg) return;
+      ch2++; rows.push([d, cu2.id, cu2.nm, sp2, no, kg === null ? "" : kg, user.nm, at, old.kg === null ? "removed" : old.kg]);
+    });
+    (Array.isArray(q.add) ? q.add : []).slice(0, 3000).forEach(function (v) {
+      var kg = kgOf(v);
+      if (kg === null) return;
+      if (isNaN(kg) || !L.svcKgOk(sp2, kg)) { bad2 = bad2 || v + " kg is outside " + rng[0] + " to " + rng[1] + " kg for " + L.svcSp(sp2) + ". Check it and save again."; return; }
+      top++; rows.push([d, cu2.id, cu2.nm, sp2, top, kg, user.nm, at, ""]);
+    });
+    if (bad2) return { ok: false, error: bad2 };
+    if (!rows.length) return { ok: true, msg: "Nothing changed." };
+    if (ch2 && why.length < 3) return { ok: false, error: "You changed or took out " + ch2 + " saved carcass" + (ch2 > 1 ? "es" : "") + ". Give the reason in a few words.", confirm: true };
+    var sh2 = sheet_("svc_hcw"); sh2.getRange(sh2.getLastRow() + 1, 1, rows.length, 8).setValues(rows.map(function (x) { return x.slice(0, 8); }));
+    rows.forEach(function (x) { if (x[8] !== "") auditOne_(user.nm, "Hot carcass weight", x[1] + "/" + x[3] + "/" + x[4], x[2] + " · " + L.svcSp(x[3]) + " · carcass " + x[4] + " · " + x[0], x[8], x[5] === "" ? "removed" : x[5], why); });
+    var nAdd = rows.length - ch2;
+    log_(user.nm, "Hot carcass weights saved", "", d, cu2.nm + " · " + L.svcSp(sp2) + ": " + nAdd + " added, " + ch2 + " changed");
+    return { ok: true, msg: (nAdd ? "Saved " + nAdd + " carcass" + (nAdd > 1 ? "es" : "") : "") + (nAdd && ch2 ? " and " : "") + (ch2 ? (nAdd ? "" : "Saved ") + ch2 + " change" + (ch2 > 1 ? "s" : "") : "") + " for " + cu2.nm + ", " + L.svcSp(sp2) + "." };
   }
   return { ok: false, error: "Unknown request." };
 }
