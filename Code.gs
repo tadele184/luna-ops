@@ -1862,7 +1862,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "33.0";
+var VERSION = "33.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -3957,7 +3957,7 @@ function admin_(q, user) {
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
       srv: { v: VERSION, upd: (function () { try { return JSON.parse(settingsRaw_("srvupd") || "null"); } catch (e) { return null; } })(), brief: briefUsers_() },
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), br: briefRecipients_().map(function (u) { return [u.nm, u.email]; }), brMiss: users_().filter(function (u) { return u.active && !u.email && canBrief_(u) && !isMd_(u); }).map(function (u) { return u.nm; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), relaySet: !!relayCfg_().url, keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), br: briefRecipients_().map(function (u) { return [u.nm, u.email]; }), brMiss: users_().filter(function (u) { return u.active && !u.email && canBrief_(u) && !isMd_(u); }).map(function (u) { return u.nm; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
       requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
@@ -4029,7 +4029,7 @@ function admin_(q, user) {
       if (q.from != null) { var fr = String(q.from).trim(); if (fr && !okEmail_(fr)) return { ok: false, error: "Check the sender address." }; mc.from = fr; }
       if (q.key) setSetting_("mailKey", String(q.key).trim());
       if (q.clearKey) setSetting_("mailKey", "");
-      if (q.prov) mc.prov = q.prov === "brevo" ? "brevo" : "google";
+      if (q.prov) mc.prov = q.prov === "brevo" ? "brevo" : q.prov === "relay" ? "relay" : "google";
       if (mc.prov === "brevo" && (!okEmail_(mc.from) || !settingsRaw_("mailKey"))) return { ok: false, error: "For Brevo, enter the sender address and the API key first." };
       ["d", "w", "m"].forEach(function (k) { if (q[k] != null) mc[k] = !!q[k]; });
       if (q.mdUsers != null) setSetting_("mdUsers", String(q.mdUsers).toLowerCase().split(/[\s,;]+/).filter(function (x) { return users_().some(function (u) { return u.u === x; }); }).join(","));
@@ -4291,12 +4291,29 @@ function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "nul
 // domain is verified in Brevo; the API key is kept on the server only and never sent to the app.
 function mailCfg_() {
   var c = {}; try { c = JSON.parse(settingsRaw_("mail") || "{}") || {}; } catch (e) { c = {}; }
-  return { name: c.name && c.name !== "LUNA Ops" ? c.name : "LUNA Slaughterhouse App", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
+  return { name: c.name && c.name !== "LUNA Ops" ? c.name : "LUNA Slaughterhouse App", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : c.prov === "relay" ? "relay" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
 }
 function okEmail_(x) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(x || "")); }
+// 33.1: the relay. Every email goes out from the admin's own Google Workspace address (tadele@tadelegroup.org) through
+// a small web app that runs in that account; the server sends it the email with a shared key. With the relay chosen,
+// nothing ever goes out from the account that runs this server: while the relay is not set up, or does not answer,
+// the email is held (logged, not sent).
+function relayCfg_() { var r = {}; try { r = JSON.parse(settingsRaw_("mailRelay") || "{}") || {}; } catch (e) { r = {}; } return { url: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(String(r.url || "")) ? String(r.url) : "", key: String(r.key || "") }; }
 function sendMail_(to, subject, html) {
   to = (to || []).filter(okEmail_); if (!to.length) return { ok: false, error: "No email address." };
   var c = mailCfg_(), key = settingsRaw_("mailKey");
+  if (c.prov === "relay") {
+    var R = relayCfg_();
+    if (!R.url || R.key.length < 20) { log_("Server", "Email held", "", "", subject + " · the sender address is not set up yet"); return { ok: false, held: true, error: "Emails are held until the sender address is set up." }; }
+    try {
+      var rr = UrlFetchApp.fetch(R.url, { method: "post", contentType: "application/json", muteHttpExceptions: true, followRedirects: true,
+        payload: JSON.stringify({ key: R.key, to: to, subject: subject, html: html, name: c.name, replyTo: okEmail_(c.replyTo) ? c.replyTo : "" }) });
+      var jr = {}; try { jr = JSON.parse(rr.getContentText()); } catch (e2) { jr = {}; }
+      if (rr.getResponseCode() === 200 && jr.ok) return { ok: true, via: "relay", from: jr.from || "" };
+      log_("Server", "Email held", "", "", subject + " · the sender did not accept it (" + rr.getResponseCode() + (jr.error ? ", " + String(jr.error).slice(0, 60) : "") + ")");
+    } catch (e) { log_("Server", "Email held", "", "", subject + " · the sender could not be reached"); }
+    return { ok: false, held: true, error: "The email could not go out from the sender address. Nothing was sent." };
+  }
   if (c.prov === "brevo" && key && okEmail_(c.from)) {
     try {
       var r = UrlFetchApp.fetch("https://api.brevo.com/v3/smtp/email", { method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { "api-key": key, accept: "application/json" },

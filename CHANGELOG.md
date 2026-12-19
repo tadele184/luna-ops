@@ -1,5 +1,8 @@
 # Changelog
 
+## 33.1
+- Emails can go out only from the admin's own Google Workspace address (Send through: My Google Workspace). The server hands each email to a small sender web app in that account, with a shared key kept in Settings (mailRelay). While the sender is not set up, or does not answer, the email is held and logged ("Email held"), never sent from the account that runs the server.
+
 ## 33.0
 - Service slaughter tracker (production enters, the admin, production, the briefing readers and the Managing Director read):
   - Plan & bookings: planned, booked and confirmed heads per service customer, species (Goat, BH Sheep, HL Sheep, Cattle) and day.

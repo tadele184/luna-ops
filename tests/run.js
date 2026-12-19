@@ -977,5 +977,24 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("33.0 report: species are never added together", L.svcReport([], [{ d: D, cu: "C", sp: "GOT", no: 1, kg: 10, at: "a" }, { d: D, cu: "C", sp: "CAT", no: 1, kg: 200, at: "a" }], D, D).rows.length === 2);
   ok("33.0 app: tracker tab, weigh screen, plan screen, per carcass report and Excel", /function svtTab\(\)/.test(html) && /svtSave\("svtHcw"/.test(html) && /svtSave\("svtBook"/.test(html) && /function svtExcel\(\)/.test(html) && /COUNTIFS\(/.test(html));
 }
+// 33.1: emails only from the admin's own Google Workspace address, through the sender web app; held, never sent from the server's account
+{
+  const sM = { sheets: {}, now: "2026-12-19T09:00:00Z" }; const g0 = makeEnv(CODE, sM); g0.setup();
+  const setS = (k, v) => { const r = sM.sheets.Settings.data.find(x => x[0] === k); if (r) r[1] = v; else sM.sheets.Settings.data.push([k, v]); };
+  setS("mail", JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "relay", d: true, w: true, m: true }));
+  const r1 = makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "<p>x</p>");
+  ok("33.1 relay: with the sender not set up, the email is held and nothing goes out through Google", r1.ok === false && r1.held && !(sM.mail || []).length && sM.sheets.Log.data.some(r => r[2] === "Email held"), r1);
+  let got = null; sM.fetch = (u, o) => { got = { u, b: JSON.parse(o.payload) }; return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, from: "me@example.org" }) }; };
+  setS("mailRelay", JSON.stringify({ url: "https://script.google.com/macros/s/AKfyc-test_1/exec", key: "k".repeat(32) }));
+  const r2 = makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "<p>x</p>");
+  ok("33.1 relay: set up, the email goes to the sender web app with the key, and not through Google", r2.ok && r2.via === "relay" && got.b.key === "k".repeat(32) && got.b.to[0] === "a@example.com" && !(sM.mail || []).length, r2);
+  sM.fetch = () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: false, error: "wrong key" }) });
+  const r3 = makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "<p>x</p>");
+  ok("33.1 relay: when the sender refuses, nothing falls back to Google", r3.ok === false && r3.held && !(sM.mail || []).length, r3);
+  setS("mailRelay", JSON.stringify({ url: "https://evil.example.com/exec", key: "k".repeat(32) }));
+  ok("33.1 relay: only a Google Apps Script web app address is used", makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "x").held === true);
+  const rel = require("fs").readFileSync(__dirname + "/../relay/Code.gs", "utf8");
+  ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /q\.key !== KEY/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);
