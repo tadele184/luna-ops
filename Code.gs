@@ -1872,7 +1872,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "34.1";
+var VERSION = "34.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4345,9 +4345,11 @@ function sendMail_(to, subject, html) {
         payload: JSON.stringify({ key: R.key, to: to, subject: subject, html: html, name: c.name, replyTo: okEmail_(c.replyTo) ? c.replyTo : "" }) });
       var jr = {}; try { jr = JSON.parse(rr.getContentText()); } catch (e2) { jr = {}; }
       if (rr.getResponseCode() === 200 && jr.ok) return { ok: true, via: "relay", from: jr.from || "" };
-      log_("Server", "Email held", "", "", subject + " · the sender did not accept it (" + rr.getResponseCode() + (jr.error ? ", " + String(jr.error).slice(0, 60) : "") + ")");
+      var why = rr.getResponseCode() === 401 || rr.getResponseCode() === 403 ? "the sender web app is not open to Anyone" : jr.error ? String(jr.error).slice(0, 120) : "answer " + rr.getResponseCode();
+      log_("Server", "Email held", "", "", subject + " · the sender did not accept it (" + rr.getResponseCode() + ", " + why + ")");
+      return { ok: false, held: true, error: "Nothing was sent. The sender said: " + why + "." };   // 34.2: the reason shows in the app
     } catch (e) { log_("Server", "Email held", "", "", subject + " · the sender could not be reached"); }
-    return { ok: false, held: true, error: "The email could not go out from the sender address. Nothing was sent." };
+    return { ok: false, held: true, error: "Nothing was sent. The sender web app could not be reached." };
   }
   if (c.prov === "brevo" && key && okEmail_(c.from)) {
     try {

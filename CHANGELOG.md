@@ -1,5 +1,10 @@
 # Changelog
 
+## 34.2
+- Admin, Emails and sender: "Copy the whole sender script, key inside" copies the sender script with the app's key already in it, so the key cannot go astray.
+- When the sender refuses an email, the app now shows its exact reason (no key yet, wrong key with lengths, or not open to Anyone).
+- The sender script ignores spaces around its key.
+
 ## 34.1
 - Emails from tadele@tadelegroup.org: the sender web app address that a Google Workspace account gives (with /a/macros/<domain>/) is now accepted.
 - The daily report that waits for Production is no longer dropped: a date saved in Settings stays plain text, and one Sheets turned into a date is read correctly.

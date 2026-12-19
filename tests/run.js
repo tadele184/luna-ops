@@ -992,6 +992,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("33.1 relay: set up, the email goes to the sender web app with the key, and not through Google", r2.ok && r2.via === "relay" && got.b.key === "k".repeat(32) && got.b.to[0] === "a@example.com" && !(sM.mail || []).length, r2);
   sM.fetch = () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: false, error: "wrong key" }) });
   const r3 = makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "<p>x</p>");
+  ok("34.2 relay: the refusal reason from the sender shows in the app", /wrong key/.test(r3.error || ""), r3.error);
   ok("33.1 relay: when the sender refuses, nothing falls back to Google", r3.ok === false && r3.held && !(sM.mail || []).length, r3);
   setS("mailRelay", JSON.stringify({ url: "https://evil.example.com/exec", key: "k".repeat(32) }));
   ok("33.1 relay: only a Google Apps Script web app address is used", makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "x").held === true);
@@ -1006,7 +1007,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const tst = ad({ a: "adminMailTest", w: "day" });
   ok("34.1 relay: a test that is held says so and is not logged as sent", tst.ok === false && sM.sheets.Log.data.some(r => r[2] === "Email test" && /^not sent/.test(r[5])), tst);
   const rel = require("fs").readFileSync(__dirname + "/../relay/Code.gs", "utf8");
-  ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /q\.key !== KEY/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
+  ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /Q !== K/.test(rel) && /no key in this script yet/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
 }
 // 34.0: no daily report until Production (Dr. Robel) has entered the day; it goes out once the day is entered
 {

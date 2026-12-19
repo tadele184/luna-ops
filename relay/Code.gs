@@ -4,7 +4,9 @@
 var KEY = "PASTE THE KEY HERE";
 function doPost(e) {
   var q = {}; try { q = JSON.parse(e.postData.contents); } catch (x) { q = {}; }
-  if (KEY.length < 20 || q.key !== KEY) return out_({ ok: false, error: "wrong key" });
+  var K = String(KEY).replace(/\s/g, ""), Q = String(q.key || "");
+  if (K.length < 20) return out_({ ok: false, error: "no key in this script yet" });
+  if (Q !== K) return out_({ ok: false, error: "wrong key: this script's key has " + K.length + " characters, the app sent " + Q.length });
   var ok = function (a) { return /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(String(a || "")); };
   var to = (q.to || []).filter(ok);
   if (!to.length || to.length > 25 || !q.subject || !q.html) return out_({ ok: false, error: "missing or too many recipients" });
