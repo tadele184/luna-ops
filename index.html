@@ -2886,6 +2886,11 @@ var L = (function () {
     });
     var T = function (k) { var a = out.sp.SHG[k], b = out.sp.CAT[k]; return a === null && b === null ? null : (a || 0) + (b || 0); };
     out.tot = T("tot"); out.atMin = T("atMin"); out.gap = T("gap"); out.feeV = T("feeV"); out.bypV = T("bypV");
+    // 35.0 (Tadele): the daily admin & overhead and manufacturing costs, for the period's days; performance = revenue - cost
+    var cs = cfg.cost || {}, num = function (v) { return v === undefined || v === null || v === "" || isNaN(+v) ? null : +v; }, ad = num(cs.adm), mf = num(cs.mfg);
+    out.adm = ad === null ? null : rnd(ad * (days || 1), 2); out.mfg = mf === null ? null : rnd(mf * (days || 1), 2);
+    out.cost = out.adm === null && out.mfg === null ? null : rnd((out.adm || 0) + (out.mfg || 0), 2);
+    out.perf = out.tot === null || out.cost === null ? null : rnd(out.tot - out.cost, 2);
     return out;
   }
   // 35.0: what the service performance means, in one or two short sentences
@@ -5584,13 +5589,19 @@ var XL = (function () {
         }).join("");
       }).join("") + '</table><div class="note">Yield = actual ÷ standard (animals × the item\'s standard per animal). Damage in red is not valued. Items are never added together.</div>';
       if (!mdo) H += mdPanel("Yield and performance", "this period against " + P.vs, yt);
-      H += mdFinHtml(fc, fb, fx, P, bk, labs, hi, PM, w);
-      var fnd = mdo ? B.find.filter(function (f) { return !/reject|yield|offal|condemn|kg a head|carcass weight|dressing|post mortem/i.test(f.t) && !(fc.liveMiss && /contribution/i.test(f.t)); }) : B.find;   // 35.0
+      if (mdo && EC.ok) {   // 35.0 (Tadele): service fees and by-products against the daily admin & overhead and manufacturing costs
+        var ng = function (v) { return v === null || v === undefined ? "-" : "-" + mdE(v); }, er = function (t, v, c) { return "<tr" + (c ? ' class="' + c + '"' : "") + "><td>" + t + "</td><td><b>" + v + "</b></td></tr>"; };
+        H += mdPanel("Financials", "service slaughter, ETB", '<table class="rt mdt"><tr><th>Financials</th><th>ETB</th></tr>' + er("Service fee revenue", ev(EC.feeV)) + er("Service by-product revenue", ev(EC.bypV)) + er("Revenue", ev(EC.tot), "tot") +
+          er("Admin &amp; overhead costs", ng(EC.adm)) + er("Manufacturing costs", ng(EC.mfg)) + er("Processing and fixed cost", ng(EC.cost), "tot") +
+          er("Daily performance" + (w === "day" ? "" : " (" + nd(P.c1, P.c2) + " days)"), '<span class="' + (EC.perf === null ? "" : EC.perf >= 0 ? "ok-t" : "bad-t") + '">' + ev(EC.perf) + "</span>", "tot") + '</table><div class="note">Service slaughter only; own meat is not included.</div>');
+      } else H += mdFinHtml(fc, fb, fx, P, bk, labs, hi, PM, w);
+      var fnd = mdo ? B.find.filter(function (f) { return !/reject|yield|offal|condemn|kg a head|carcass weight|dressing|post mortem|value of output|contribution/i.test(f.t); }) : B.find;   // 35.0
       // 29.0: the short version first (key figures and what they mean), the full briefing one tap away
       var full = H.slice(hLen); H = H.slice(0, hLen);
       var ik = B.sp.filter(function (x) { return x.heads || x.plO || x.plS || x.ak; }).map(function (x) { var pl = (x.plO || 0) + (x.plS || 0);
         return "<div><span>" + esc(x.l) + " slaughtered</span><b>" + fmt(x.heads) + "</b><small>" + (pl ? "of " + fmt(pl) + " planned · " : "") + fmt(x.ak) + " kg produced</small></div>"; }).join("");
-      if (fc && fc.tot) ik += "<div><span>Value of output</span><b>" + mdE(fc.tot) + "</b><small>ETB at the saved prices</small></div>";
+      if (mdo && EC.ok && EC.perf !== null) ik += "<div><span>Daily performance</span><b>" + mdE(EC.perf) + "</b><small>ETB, service slaughter</small></div>";
+      else if (fc && fc.tot) ik += "<div><span>Value of output</span><b>" + mdE(fc.tot) + "</b><small>ETB at the saved prices</small></div>";
       H += '<div class="card insight">' + (ik ? '<div class="ik">' + ik + "</div>" : "") + (fnd.length ? '<div class="h">What this means</div><ul>' + fnd.map(function (f) { return '<li class="' + (f.lv === "g" ? "" : esc(f.lv || "")) + '">' + esc(f.t) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
       H += '<details class="more"><summary>Show the full briefing</summary>' + full + "</details>";
       var txt = ["LUNA · " + (MD.own ? "" : "Managing Director ") + nm.toLowerCase() + " briefing · " + period, "", B.head, ""];

@@ -1855,6 +1855,11 @@ var L = (function () {
     });
     var T = function (k) { var a = out.sp.SHG[k], b = out.sp.CAT[k]; return a === null && b === null ? null : (a || 0) + (b || 0); };
     out.tot = T("tot"); out.atMin = T("atMin"); out.gap = T("gap"); out.feeV = T("feeV"); out.bypV = T("bypV");
+    // 35.0 (Tadele): the daily admin & overhead and manufacturing costs, for the period's days; performance = revenue - cost
+    var cs = cfg.cost || {}, num = function (v) { return v === undefined || v === null || v === "" || isNaN(+v) ? null : +v; }, ad = num(cs.adm), mf = num(cs.mfg);
+    out.adm = ad === null ? null : rnd(ad * (days || 1), 2); out.mfg = mf === null ? null : rnd(mf * (days || 1), 2);
+    out.cost = out.adm === null && out.mfg === null ? null : rnd((out.adm || 0) + (out.mfg || 0), 2);
+    out.perf = out.tot === null || out.cost === null ? null : rnd(out.tot - out.cost, 2);
     return out;
   }
   // 35.0: what the service performance means, in one or two short sentences
@@ -4522,6 +4527,14 @@ function mdMail_(w, d, own, ops, noFin) {
       td(["<b>" + (EC.gap > 0 ? "Shortfall" : "Above target") + "</b>", "", "", "", "", "", '<b style="color:' + (EC.gap > 0 ? "#A4431F" : "#276C32") + '">' + n(Math.abs(EC.gap)) + "</b>"])) +
     (ecT.length ? '<div style="font:14px/1.5 Arial;margin:10px 0 0;padding:8px 12px;background:#f7f8fa;border-left:3px solid #0076A8">' + ecT.map(e).join(" ") + "</div>" : "") +
     (EC.ok ? '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Target ' + e(mnS) + " a day. By-products at the revenue per head of " + e(EC.src || "the latest service slaughter update") + ".</p>" : "");
+  // 35.0 (Tadele): the Managing Director's financials are the service slaughter's: fees and by-products against the
+  // admin & overhead and manufacturing costs a day; own meat is not in them
+  var neg = function (v) { return v === null || v === undefined ? "-" : "-" + n(v); };
+  var h4md = tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
+      td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)]) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
+      td(["<b>Daily performance</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), '<b style="color:' + (EC.perf === null ? navy : EC.perf >= 0 ? "#276C32" : "#A4431F") + '">' + fv(EC.perf) + "</b>"])) +
+    '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Service slaughter only; own meat is not included.</p>';
+  if (md) finds = finds.filter(function (f) { return !/value of output|contribution/i.test(f.t); });
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
     period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
@@ -4566,7 +4579,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Stock reconciliation", "chiller ledger, kg") + hStk) +
     (md ? "" : bar("Yield and performance", "") + h3) +
     (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
-    bar("Financials", "at the saved prices, ETB") + h4 +
+    (md ? bar("Financials", "service slaughter, ETB") + h4md : bar("Financials", "at the saved prices, ETB") + h4) +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     mailFoot_(e(period)) + '</div></div></div>';
   return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
