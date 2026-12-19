@@ -993,6 +993,12 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("33.1 relay: when the sender refuses, nothing falls back to Google", r3.ok === false && r3.held && !(sM.mail || []).length, r3);
   setS("mailRelay", JSON.stringify({ url: "https://evil.example.com/exec", key: "k".repeat(32) }));
   ok("33.1 relay: only a Google Apps Script web app address is used", makeEnv(CODE, sM).sendMail_(["a@example.com"], "Test", "x").held === true);
+  setS("mailRelay", "");
+  const ad = (o) => JSON.parse(makeEnv(CODE, sM).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: "tadele", pin: "1234" }, o)) } }).s);
+  sM.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  const s1 = ad({ a: "adminMail", prov: "relay" }), k1 = JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]);
+  ok("33.1 relay: choosing it makes the key on the server, with no address yet", s1.ok !== false && k1.key.length >= 20 && k1.url === "", s1.error || k1);
+  ok("33.1 relay: only a Google Apps Script web app address is accepted, and the key stays", ad({ a: "adminMail", relayUrl: "https://evil.example.com/x" }).ok === false && ad({ a: "adminMail", relayUrl: "https://script.google.com/macros/s/AKfyc-x_1/exec" }).ok !== false && JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]).key === k1.key);
   const rel = require("fs").readFileSync(__dirname + "/../relay/Code.gs", "utf8");
   ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /q\.key !== KEY/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
 }

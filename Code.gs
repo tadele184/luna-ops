@@ -3957,7 +3957,7 @@ function admin_(q, user) {
     return { ok: true, cut: st.cut, opens: st.opens.filter(function (o) { return o.until >= t; }), count: count, log: lg.slice(-60).reverse(), t: t, firebase: settingsRaw_("firebase"), relay: !!settingsRaw_("turn"),
       comp: compliance_(map), remind: remindCfg_(), rlog: remindLog_().slice(-30).reverse(),
       srv: { v: VERSION, upd: (function () { try { return JSON.parse(settingsRaw_("srvupd") || "null"); } catch (e) { return null; } })(), brief: briefUsers_() },
-      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), relaySet: !!relayCfg_().url, keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), br: briefRecipients_().map(function (u) { return [u.nm, u.email]; }), brMiss: users_().filter(function (u) { return u.active && !u.email && canBrief_(u) && !isMd_(u); }).map(function (u) { return u.nm; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
+      apk: apkCfg_(), apkSeen: apkSeenAll_(), prices: pricesSaved_(), mail: { cfg: mailCfg_(), relaySet: !!relayCfg_().url, relayUrl: relayCfg_().url, relayKey: relayCfg_().key, keySet: !!settingsRaw_("mailKey"), md: mdUsers_(), to: mdRecipients_().map(function (u) { return [u.nm, u.email]; }), br: briefRecipients_().map(function (u) { return [u.nm, u.email]; }), brMiss: users_().filter(function (u) { return u.active && !u.email && canBrief_(u) && !isMd_(u); }).map(function (u) { return u.nm; }), me: !!user.email }, apkLatest: apkLatest_(), dq: dq_(map, 14), flags: flags_(), training: trainAll_(),
       requests: sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).map(function (r) { return [String(r[0]), at_(r[1]), String(r[2]), String(r[3]), String(r[4]), String(r[5]), String(r[6])]; }),
       people: users_().filter(function (u) { return u.active; }).map(function (u) { return [u.nm, u.k, u.admin, u.xl]; }),
       audit: sheet_("Audit").getDataRange().getValues().slice(1).slice(-40).reverse().map(function (r) { return [at_(r[0]), String(r[1]), String(r[2]), iso_(r[3]), String(r[4]), String(r[5]), String(r[6]), String(r[7]), String(r[8])]; }) };
@@ -4030,6 +4030,11 @@ function admin_(q, user) {
       if (q.key) setSetting_("mailKey", String(q.key).trim());
       if (q.clearKey) setSetting_("mailKey", "");
       if (q.prov) mc.prov = q.prov === "brevo" ? "brevo" : q.prov === "relay" ? "relay" : "google";
+      if (mc.prov === "relay" || q.relayUrl != null) {          // 33.1: the key is made here and never typed into a chat
+        var rc = relayCfg_(), ru = q.relayUrl == null ? rc.url : String(q.relayUrl).trim();
+        if (ru && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ru)) return { ok: false, error: "The sender web app address starts with https://script.google.com/macros/s/ and ends with /exec." };
+        setSetting_("mailRelay", JSON.stringify({ url: ru, key: rc.key.length >= 20 ? rc.key : (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "") }));
+      }
       if (mc.prov === "brevo" && (!okEmail_(mc.from) || !settingsRaw_("mailKey"))) return { ok: false, error: "For Brevo, enter the sender address and the API key first." };
       ["d", "w", "m"].forEach(function (k) { if (q[k] != null) mc[k] = !!q[k]; });
       if (q.mdUsers != null) setSetting_("mdUsers", String(q.mdUsers).toLowerCase().split(/[\s,;]+/).filter(function (x) { return users_().some(function (u) { return u.u === x; }); }).join(","));
