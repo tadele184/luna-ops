@@ -419,10 +419,7 @@ var L = (function () {
           sl: sl ? sl[k] || 0 : null, hasPm: k in pq, pmok: pq[k] || 0, pmcc: pc[k] || 0, pmpc: pp[k] || 0, iss: []
         };
         x.rem = sl && am ? x.ap - x.sl : null;
-        if (x.sl && !am) x.iss.push(["r", x.sl + " slaughtered without ante mortem"]);
-        if (x.rem !== null && x.rem < 0) x.iss.push(["r", x.sl + " slaughtered but " + x.ap + " approved: needs veterinary and management review"]);
-        if (x.rem > 0) x.iss.push(["a", x.rem + " approved not slaughtered"]);
-        if (x.hl) x.iss.push(["a", x.hl + " held, waiting for the vet"]);
+        // 34.0: ante mortem is data only, so a lot line raises no ante mortem issue
         if (x.sl && !x.hasPm) x.iss.push(["a", "post mortem missing"]);
         if (x.hasPm && sl && x.pmok + x.pmcc !== x.sl) x.iss.push(["r", "post mortem " + (x.pmok + x.pmcc) + " but " + x.sl + " slaughtered"]);
         if (x.rcv !== null && x.av !== null && x.rcv > x.av) x.iss.push(["a", x.rcv + " received but " + x.av + " available"]);
@@ -520,7 +517,7 @@ var L = (function () {
   function cleanHeads(d, rows, prodRows, getDoc) {
     var bad = function (m) { return { err: m, warn: [] }; }, out = [], at = {}, warn = [];
     if (!Array.isArray(rows) || rows.length > 100) return bad("The slaughtered heads are not valid.");
-    var am = getDoc("am", d), ap = approvedBy(am), hl = heldBy(am), prev = slHeads(getDoc("sl", d)) || {};
+    var am = getDoc("am", d), cpk = getDoc("cp", d) ? approvedBy(getDoc("cp", d)) : null, prev = slHeads(getDoc("sl", d)) || {};
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i] || {}, it = ITEM[r.ic];
       if (!it || it.st !== "AM") return bad("Slaughtered heads, line " + (i + 1) + ": unknown species.");
@@ -534,10 +531,10 @@ var L = (function () {
       at[k] = out.length; out.push({ ic: it.c, ch: "", cu: cu, q: list.reduce(function (a, b) { return a + b; }, 0), bt: list });
     }
     for (var m = 0; m < out.length; m++) {
-      var x = out[m], kk = gk(ITEM[x.ic], x.cu), who = gkName(kk), held = hl[kk] ? " " + hl[kk] + " held animal" + (hl[kk] === 1 ? " needs" : "s need") + " the veterinarian's release first." : "";
-      if (!am) return bad("No ante mortem is saved for " + d + ". Animals can be slaughtered only after ante mortem clearance.");
-      if (!ap[kk]) return bad(who + ": no animals approved at ante mortem." + held);
-      if (x.q > ap[kk]) return bad(who + ": " + x.q + " slaughtered but only " + ap[kk] + " approved at ante mortem" + (prev[kk] ? " (" + prev[kk] + " saved already, so " + Math.max(ap[kk] - prev[kk], 0) + " more at most)" : "") + "." + held);
+      var x = out[m], kk = gk(ITEM[x.ic], x.cu), who = gkName(kk);
+      // 34.0: Production enters the actual; the confirmed plan is the reference, and ante mortem is data only (no block)
+      if (cpk && cpk[kk] !== undefined && x.q > cpk[kk]) warn.push(who + ": " + x.q + " slaughtered against " + cpk[kk] + " in the confirmed plan.");
+      else if (cpk && cpk[kk] === undefined) warn.push(who + ": not in the confirmed plan for this day.");
     }
     var hs = {}, kg = {}, pcs = {};
     out.forEach(function (r) { hs[gk(ITEM[r.ic], r.cu)] = r.q; });
@@ -546,7 +543,7 @@ var L = (function () {
       var k = gk(it, r.cu);
       if (it.u === "KG") kg[k] = r1((kg[k] || 0) + r.q); else if (PGROUP[it.p] === "SHG") pcs[k] = (pcs[k] || 0) + r.q;
     });
-    for (var k2 in kg) if (kg[k2] && !hs[k2]) { if (am) return bad(gkName(k2) + ": " + n1(kg[k2]) + " kg produced. Enter the slaughtered heads too."); warn.push(gkName(k2) + ": production saved without ante mortem. Slaughtered heads can be entered once the veterinarian saves the ante mortem."); }
+    for (var k2 in kg) if (kg[k2] && !hs[k2]) warn.push(gkName(k2) + ": " + n1(kg[k2]) + " kg produced but no slaughtered heads are entered. Enter the heads slaughtered too.");
     Object.keys(hs).forEach(function (k) {
       var g = k.split("|").pop(), y = YIELD[g], per = kg[k] ? kg[k] / hs[k] : null;
       if (!kg[k]) warn.push(gkName(k) + ": " + hs[k] + " slaughtered but no kg produced yet.");
@@ -710,10 +707,10 @@ var L = (function () {
 
   function plan(S, getDoc) {
     var lvDay = addDays(S, -1);
-    var la = getDoc("lv", lvDay), am = getDoc("am", S), rs = getDoc("order", S), pr = getDoc("prod", S), sl = getDoc("sl", S), pm = getDoc("pm", S);
+    var la = getDoc("lv", lvDay), am = getDoc("am", S), rs = getDoc("order", S), pr = getDoc("prod", S), sl = getDoc("sl", S), pm = getDoc("pm", S), cp = getDoc("cp", S);
     var hd = [], hk = {};
     // ok = approved at ante mortem, hl = held, sl = slaughtered (Production), pm / cc / pc = post mortem passed, condemned, partly
-    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, hl: 0, why: [], cases: {}, sl: sl ? 0 : null, pm: null, cc: 0, pc: 0 }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
+    ["OWN", "SRV"].forEach(function (sg) { GROUPS.forEach(function (g) { var x = { sg: sg, g: g[0], nm: g[1], av: null, ok: null, rj: 0, hl: 0, why: [], cases: {}, sl: sl ? 0 : null, pm: null, cc: 0, pc: 0, cp: null }; hk[sg + "|" + g[0]] = x; hd.push(x); }); });
     (la || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.av = (x.av || 0) + r.q; });
     (am || []).forEach(function (r) {
       var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (!x) return;
@@ -721,6 +718,7 @@ var L = (function () {
       rcOf(r).forEach(function (c) { x.why.push(c[1] + " " + c[0]); x.cases[c[0]] = (x.cases[c[0]] || 0) + c[1]; });   // each case with its own count
     });
     (sl || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.sl += r.q; });
+    (cp || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (x) x.cp = (x.cp || 0) + (+r.q || 0); });   // 34.0: the confirmed plan (Production)
     (pm || []).forEach(function (r) { var it = ITEM[r.ic], x = it && hk[it.sg + "|" + it.g]; if (!x) return; x.pm = (x.pm || 0) + r.q; x.cc += r.cc || 0; x.pc += r.pc || 0; });
     var lines = {}, list = [];
     function add(rows, f) {
@@ -743,7 +741,7 @@ var L = (function () {
     var tot = { av: 0, ok: 0, rj: 0, hl: 0, sl: sl ? 0 : null, cc: 0, rp: 0, rk: 0, ap: 0, ak: 0 };
     hd.forEach(function (x) { tot.av += x.av || 0; tot.ok += x.ok || 0; tot.rj += x.rj; tot.hl += x.hl; tot.cc += x.cc; if (sl) tot.sl += x.sl || 0; });
     list.forEach(function (x) { if (x.u === "KG") tot.rk = r1(tot.rk + (x.res || 0)); else tot.rp += x.res || 0; tot.ap += x.ap || 0; tot.ak = r1(tot.ak + (x.ak || 0)); });
-    return { day: S, lvDay: lvDay, heads: hd.filter(function (x) { return x.av !== null || x.ok !== null || x.sl || x.pm !== null; }), items: list, tot: tot, la: la || [],
+    return { day: S, lvDay: lvDay, heads: hd.filter(function (x) { return x.av !== null || x.ok !== null || x.sl || x.pm !== null || x.cp !== null; }), items: list, tot: tot, la: la || [],
       has: { lv: !!la, am: !!am, order: !!rs, prod: !!pr, sl: !!sl, pm: !!pm } };
   }
   function prodOrder(p) { var o = ["VEAL", "MUTN", "LGOT", "SBFC", "SRIB", "SAGB", "RIBS", "OSSO", "SHG", "CAT"]; var i = o.indexOf(p); return i < 0 ? 99 : i; }
@@ -754,13 +752,10 @@ var L = (function () {
   function alerts(p) {
     var out = [];
     p.heads.forEach(function (x) {
-      var who = sgShort(x.sg) + " " + x.nm, ins = x.ok === null ? null : x.ok + x.rj;
-      if (x.rj) out.push(["a", who + " rejected: " + x.why.join("; ")]);
-      if (ins !== null && x.av !== null && ins > x.av) out.push(["r", who + ": " + n(ins) + " inspected but only " + n(x.av) + " available"]);
-      if (ins !== null && x.av !== null && ins < x.av) out.push(["a", who + ": " + n(x.av - ins) + " available but not inspected"]);
-      if (x.hl) out.push(["a", who + ": " + n(x.hl) + " held at ante mortem, waiting for the veterinarian's decision"]);
-      if (x.sl !== null && x.sl > (x.ok || 0)) out.push(["r", who + ": " + n(x.sl) + " slaughtered but only " + n(x.ok || 0) + " approved at ante mortem. Needs veterinary and management review"]);
-      if (x.sl !== null && x.ok && x.sl < x.ok) out.push(["a", who + ": " + n(x.ok - x.sl) + " approved but not slaughtered"]);
+      // 34.0 (Tadele): ante mortem is data only and raises nothing here; slaughter is checked against the confirmed plan
+      var who = sgShort(x.sg) + " " + x.nm;
+      if (x.sl !== null && x.cp !== null && x.sl > x.cp) out.push(["a", who + ": " + n(x.sl) + " slaughtered against " + n(x.cp) + " in the confirmed plan"]);
+      if (x.sl !== null && x.cp && x.sl < x.cp) out.push(["a", who + ": " + n(x.sl) + " of " + n(x.cp) + " confirmed slaughtered"]);
       if (x.sl && x.pm === null && p.has.pm) out.push(["a", who + ": " + n(x.sl) + " slaughtered but no post mortem entered"]);
       if (x.pm !== null && x.sl !== null && x.pm + x.cc !== x.sl) out.push(["r", who + ": post mortem " + n(x.pm + x.cc) + " carcasses but " + n(x.sl) + " slaughtered"]);
       if (x.cc) out.push(["a", who + ": " + n(x.cc) + " carcass" + (x.cc === 1 ? "" : "es") + " condemned at post mortem"]);
@@ -1235,18 +1230,12 @@ var L = (function () {
       ins: mdZ(), hl: mdZ(), cc: mdZ(), pmok: mdZ(), hasSl: false, hasPm: false,
       rk: 0, ka: 0, rkg: mdZ(), kag: mdZ(), ak: 0, kg: mdZ(), kgs: { OWN: mdZ(), SRV: mdZ() }, seg: { OWN: 0, EXP: 0, SRV: 0 }, dk: 0, dkg: mdZ(), dkp: {}, st: 0, stg: mdZ(), stp: {}, hasSt: false };
     var cu = function (c) { return x.cu[c] = x.cu[c] || mdCuRow(); };
-    // Dec 2026: once Production records slaughtered heads, the plan is the heads approved at ante mortem and the actual is
-    // the heads slaughtered. Days before that keep the old reading: plan = Livestock Availability of the day before,
-    // slaughtered = passed ante mortem.
-    var sl = getDoc("sl", d), am = getDoc("am", d) || [];
+    // 34.0 (Tadele, Dec 2026): ante mortem is collected as data only and is no part of the reports. The plan is the
+    // confirmed plan that Production enters (doc "cp", from Plan & bookings) and the actual is the heads slaughtered that
+    // Production enters (doc "sl"). A day without a confirmed plan has no plan; a day without slaughtered heads has none.
+    var sl = getDoc("sl", d), cp = getDoc("cp", d) || [];
     x.hasSl = !!sl;
-    if (sl) am.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
-    else (getDoc("lv", addDays(d, -1)) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
-    // rejected and held: Ante Mortem; inspected = approved + held + rejected
-    am.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, j = +r.rj || 0, h = +r.h || 0, g = it.g;
-      x.rj += j; x.rjg[g] += j; x.hl[g] += h; x.ins[g] += q + h + j;
-      if (it.sg === "SRV") { x.rjs.SRV[g] += j; if (r.cu) cu(r.cu)[g].rj += j; } else x.rjs.OWN[g] += j;
-      if (!sl) { x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } } });
+    cp.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
     // slaughtered: Production
     (sl || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, g = it.g;
       x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } });
@@ -1370,7 +1359,6 @@ var L = (function () {
     var unit = [], P1 = mdProducts(cur), P0 = base ? mdProducts(base) : [], pw = function (L0, p) { var o = L0.filter(function (z) { return z.p === p; })[0]; return o && o.pcs && o.kg ? o.kg / o.pcs : null; };
     MD_SP.forEach(function (g) { var k = g[0];
       P1.filter(function (o) { return o.g === k && o.pcs && o.kg; }).forEach(function (o) { unit.push({ l: "Carcass weight, " + o.nm.toLowerCase().replace("service ", "service: "), v: o.kg / o.pcs, u: "kg a carcass", b: pw(P0, o.p), d: 1 }); });
-      unit.push({ l: "Ante mortem rejection, " + g[1].toLowerCase(), v: cur.rjrg[k], u: "%", b: base ? base.rjrg[k] : null, low: true });
     });
     MD_SP.forEach(function (g) { if (cur.attg[g[0]] !== null) unit.push({ l: "Production against reservation, " + g[1].toLowerCase(), v: cur.attg[g[0]], u: "%", b: base ? base.attg[g[0]] : null }); });
     var none = !cur.heads && !cur.ak && !cur.dk;
@@ -1781,7 +1769,7 @@ var L = (function () {
     var days = diff(t, f) + 1, pf = addDays(f, -days), pt = addDays(f, -1), bk = svcBookEff(book), all = svcHcwEff(hcw);
     var inR = function (d, a, b) { return d >= a && d <= b; };
     var cur = all.filter(function (r) { return inR(r.d, f, t); }), prv = all.filter(function (r) { return inR(r.d, pf, pt); });
-    var lines = {}, line = function (cu, sp) { var k = cu + "|" + sp; return lines[k] = lines[k] || { cu: cu, nm: cuName(cu), sp: sp, spn: svcSp(sp), pl: null, bk: null, cf: null, kgs: [] }; };
+    var lines = {}, line = function (cu, sp) { var k = cu + "|" + sp; return lines[k] = lines[k] || { cu: cu, nm: cu === "OWN" ? "Own & export (LUNA)" : cuName(cu), sp: sp, spn: svcSp(sp), pl: null, bk: null, cf: null, kgs: [] }; };
     var add = function (o, f2, v) { if (v === null || v === undefined || v === "") return; o[f2] = (o[f2] || 0) + Number(v); };
     Object.keys(bk).forEach(function (k) { var b = bk[k]; if (!inR(b.d, f, t)) return; var x = line(b.cu, b.sp); add(x, "pl", b.pl); add(x, "bk", b.bk); add(x, "cf", b.cf); });
     cur.forEach(function (r) { line(r.cu, r.sp).kgs.push(r.kg); });
@@ -1827,9 +1815,31 @@ var L = (function () {
     if (!R.n) out.push(["i", "No carcass weights are entered for this period."]);
     return out;
   }
+  // ---------------- 34.0: service performance. By-products are LUNA's (offal, hides, heads, tripe, dog food ...): their
+  // sales come from Modjo local sales, entered weekly, so they are given per company week, never split to days or customers.
+  var BYP_RX = /tripe|kidney|kideny|tongue|tounge|liver|heart|hoove|intestine|pancrea|dog|pizel|penis|omasum|hide|head|lung/i;
+  function isByp(prod) { return !!prod && BYP_RX.test(prod.nm || "") && !/carcass/i.test(prod.nm || ""); }
+  // by-product sales of the company weeks that touch d1..d2: [{w, t, items: [{p, nm, u, q, t}], has}] (has: any sales entered that week)
+  function bypWeeks(lines, prod, d1, d2) {
+    var P = {}; (prod || []).forEach(function (x) { P[x.id] = x; });
+    var eff = salesEff(lines || []), out = [], w = cwOf(d1).s;
+    for (; w <= d2; w = addDays(w, 7)) {
+      var it = {}, t = 0, has = false;
+      Object.keys(eff).forEach(function (k) { var e = eff[k]; if (e.w !== w) return; has = true; var pp = P[e.p]; if (!isByp(pp)) return;
+        var o = it[e.p] = it[e.p] || { p: e.p, nm: pp.nm, u: pp.u || "kg", q: 0, t: 0 }; o.q = rnd(o.q + e.q, 3); o.t = rnd(o.t + e.t, 2); t = rnd(t + e.t, 2); });
+      out.push({ w: w, t: t, has: has, items: Object.keys(it).map(function (k) { return it[k]; }).sort(function (a, b) { return b.t - a.t; }) });
+    }
+    return out;
+  }
+  // service fee revenue at the saved fees per head: {SHG, CAT, t} (null where the fee is not saved)
+  function svcFees(sh, PM) {
+    var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
+    return o;
+  }
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1862,7 +1872,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "33.1";
+var VERSION = "34.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2693,7 +2703,22 @@ function loadData_() {
     if (k === "stock") rows = L.normStock(rows);      // pieces and kg
     map[k + "|" + d] = { rows: rows, by: String(v[i][3] || ""), at: at_(v[i][4]), row: i + 1 };
   }
+  cpDocs_(map);
   return map;
+}
+// 34.0: the confirmed plan that Production enters (Plan & bookings in the service slaughter tracker) becomes a side
+// document "cp" for each day, in the layout of the ante mortem lines: {ic: "AM-OWN-SHG" | "AM-SRV-CAT" ..., cu, q}.
+// Goat, BH sheep and HL sheep count as goat & sheep. Only confirmed heads count; a line with no confirmed heads is no plan.
+function cpDocs_(map) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("svc_book"); if (!sh || sh.getLastRow() < 2) return;
+  var eff = L.svcBookEff(svtBook_()), by = {};
+  Object.keys(eff).forEach(function (k) {
+    var b = eff[k]; if (b.cf === null || isNaN(b.cf)) return;
+    var g = b.sp === "CAT" ? "CAT" : "SHG", own = b.cu === "OWN", ic = "AM-" + (own ? "OWN" : "SRV") + "-" + g, o = by[b.d] = by[b.d] || { rows: {}, at: "", by: "" };
+    var r = o.rows[ic + "|" + (own ? "" : b.cu)] = o.rows[ic + "|" + (own ? "" : b.cu)] || { ic: ic, ch: "", cu: own ? "" : b.cu, q: 0 };
+    r.q += b.cf; if (String(b.at) > o.at) { o.at = String(b.at); o.by = b.by; }
+  });
+  Object.keys(by).forEach(function (d) { map["cp|" + d] = { rows: Object.keys(by[d].rows).map(function (k) { return by[d].rows[k]; }), by: by[d].by, at: by[d].at }; });
 }
 function stockDays_(map) {
   var out = [];
@@ -2929,7 +2954,7 @@ function ctx_(user, map) {
   }
   if (ks.indexOf("prod") >= 0) {
     pre.res = {}; pre.ap = {}; pre.hl = {}; data.sl = {};
-    days("prod").forEach(function (d) { pre.res[d] = get("order", d) || []; pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; pre.hl[d] = L.heldBy(get("am", d)); if (get("sl", d)) data.sl[d] = get("sl", d); });
+    pre.cp = {}; days("prod").forEach(function (d) { pre.cp[d] = get("cp", d) ? L.approvedBy(get("cp", d)) : null; pre.res[d] = get("order", d) || []; pre.ap[d] = get("am", d) ? L.approvedBy(get("am", d)) : null; pre.hl[d] = L.heldBy(get("am", d)); if (get("sl", d)) data.sl[d] = get("sl", d); });
   }
   data.rm = {};                            // 26.0: the remarks of each open day of the user's forms
   ks.forEach(function (k) { days(k).forEach(function (d) { if (get("rm", d)) data.rm[d] = get("rm", d); }); });
@@ -3172,8 +3197,8 @@ function svtAccess_(user) {
   var e = !!(user.admin || user.svt || (user.k || []).indexOf("prod") >= 0);
   return { v: e || canBrief_(user) || isMd_(user), e: e };
 }
-function svtCust_() {
-  return cusRows_().filter(function (r) { return r[3] !== "N"; }).map(function (r) { return { id: r[0], nm: r[1] }; });
+function svtCust_() {   // 34.0: "OWN" is LUNA's own and export slaughter, for the confirmed plan only (no carcass weights)
+  return [{ id: "OWN", nm: "Own & export (LUNA)", own: true }].concat(cusRows_().filter(function (r) { return r[3] !== "N"; }).map(function (r) { return { id: r[0], nm: r[1] }; }));
 }
 function svtNum_(v) { if (v === "" || v === null || v === undefined) return null; var x = Number(String(v).replace(/,/g, "")); return isFinite(x) ? x : NaN; }
 function svtBook_(f, t) {
@@ -3234,7 +3259,7 @@ function svtDo_(q, user) {
   if (q.a === "svtHcw") {                                    // hot carcass weights for one day, customer and species
     var cu2 = cust[String(q.cu || "")], sp2 = String(q.sp || "");
     if (!L.isISO(d) || d > t || d < "2020-01-01") return { ok: false, error: "Choose a day up to today." };
-    if (!cu2 || L.svcSp(sp2) === sp2) return { ok: false, error: "Choose the customer and the species." };
+    if (!cu2 || cu2.own || L.svcSp(sp2) === sp2) return { ok: false, error: "Choose the service customer and the species." };
     var have = L.svcHcwEff(svtHcw_(d, d).filter(function (r) { return r.cu === cu2.id && r.sp === sp2; }), true), byNo = {}, top = 0;
     have.forEach(function (r) { byNo[r.no] = r; if (r.no > top) top = r.no; });
     var rng = L.SVC_KG[sp2], rows = [], ch2 = 0, bad2 = "", kgOf = function (v) { var x = svtNum_(v); return x === null || isNaN(x) ? x : Math.round(x * 100) / 100; };
@@ -3878,7 +3903,8 @@ function export_(q, user) {
       srv = { model: srvModelCfg_(), saved: srvSavedFees_(), days: dd.map(function (x) { var s1 = L.mdSum([x]); return { d: x.d, h: { SHG: s1.sh.SHG || 0, CAT: s1.sh.CAT || 0 }, kg: { SHG: (s1.kgs.SRV || {}).SHG || 0, CAT: (s1.kgs.SRV || {}).CAT || 0 } }; }) };
     } catch (err) { srv = { error: String(err && err.message || err) }; }
   }
-  return { ok: true, d1: d1, d2: d2, docs: docs, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca, srv: srv };
+  var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), d1, d2); } catch (eB) { byp = []; }   // 34.0: by-product sales (weekly), for service performance
+  return { ok: true, d1: d1, d2: d2, docs: docs, byp: byp, led: ledg, at: now_(), items: L.ITEM_ROWS, customers: cusRows_(), resp: resp, prices: pricesSaved_(), ca: ca, srv: srv };
 }
 
 // ---------------------------------------------------------------- Private briefings (Correction: "only for Tadele & Dr. Henok")
@@ -3944,7 +3970,8 @@ function brief_(q, user) {
   var dq = dq_(map, Math.max(7, L.diff(t, d1) + 1));
   var req = sheet_("Requests").getDataRange().getValues().slice(1).filter(function (r) { return String(r[7]) === "open"; }).length;
   log_(user.nm, w ? "Weekly briefing" : "Daily briefing", "", d, "");
-  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, mnotes: mnotes_(p1, d), fs: w ? fsBrief_(d, true) : null, at: now_() };
+  var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), d1, d); } catch (eB) { byp = []; }   // 34.0: by-product sales (weekly), for service performance
+  return { ok: true, w: w, d1: d1, d2: d, p1: p1, p2: p2, docs: docs, byp: byp, led: ledg, comp: comp, dq: { score: dq.score, issues: dq.issues.filter(function (i) { return !i.d || i.d >= p1; }).slice(0, 40) }, req: req, mnotes: mnotes_(p1, d), fs: w ? fsBrief_(d, true) : null, at: now_() };
 }
 
 // ---------------------------------------------------------------- admin: cut-off, reopen, erase, activity
@@ -4359,14 +4386,15 @@ function mdMail_(w, d, own, ops, noFin) {
   var dot = function (g) { return '<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:' + col[g] + ';margin-right:6px"></span>'; };
   // plan against actual, per species
   var md = !own && !ops;     // 27.0: the Managing Director's own briefing leaves out yield and ante mortem rejections
-  var grp = function (x, t) { return '<tr><td colspan="' + (md ? 5 : 6) + '" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
+  var grp = function (x, t) { return '<tr><td colspan="5" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
   var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
   var vrS = function (a, p) { if (!cur.plDays) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
-  var h1 = tbl(th(["Slaughter", "Planned", "Slaughtered", "Variance", "Attainment"].concat(md ? [] : ["Rejected"])) + B.sp.map(function (x) {
-    if (!x.heads && !x.plan && !x.rj) return grp(x, ": none");
-    return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", vrS(x.own, x.plO), cur.plDays ? paS(x.paO) : "-"].concat(md ? [] : [n(x.rjO)])) +
-      td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"].concat(md ? [] : [n(x.rjS)]));
-  }).join("")) + (cur.plDays ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No slaughter plan was saved for these days, so there is nothing to compare with.</p>');
+  // 34.0 (Tadele): the plan is the confirmed plan Production enters, the actual the heads Production slaughtered; ante mortem is not reported
+  var h1 = tbl(th(["Slaughter", "Confirmed plan", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
+    if (!x.heads && !x.plan) return grp(x, ": none");
+    return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", vrS(x.own, x.plO), cur.plDays ? paS(x.paO) : "-"]) +
+      td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"]);
+  }).join("")) + (cur.plDays ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Production saved no confirmed plan for these days, so there is nothing to compare with.</p>');
   // per species: animals, meat produced, dispatched, stock, each with its change
   var spT = '<table style="width:100%;border-spacing:8px 0;margin:8px -8px 0"><tr>' + B.sp.map(function (x) {
     var r = function (l, v, u, c, s) { return '<tr><td style="font:12px Arial;color:' + grey + ';padding:5px 0;border-top:1px solid ' + line + '">' + l + '</td><td style="font:700 15px Arial;color:' + navy + ';text-align:right;padding:5px 0;border-top:1px solid ' + line + '">' + n(v) + ' <span style="font:11px Arial;color:' + grey + '">' + u + '</span><div style="font:11px Arial;color:' + grey + '">' + (c !== null && c !== undefined ? chg(c) + " vs " + vsS : s || "") + "</div></td></tr>"; };
@@ -4382,11 +4410,22 @@ function mdMail_(w, d, own, ops, noFin) {
       return '<tr><td style="font:11px Arial;color:' + grey + ';padding:2px 8px 2px 0;white-space:nowrap;width:1%">' + b.l + '</td><td style="padding:2px 0"><div style="height:13px;border-radius:0 3px 3px 0;width:' + (b.s.kg[g] ? p : 0) + "%;background:" + (on ? col[g] : g === "SHG" ? "#b5dcb1" : "#e8a3ae") + '"></div></td><td style="font:' + (on ? "700 " : "") + "11px Arial;color:" + navy + ';padding:2px 0 2px 8px;white-space:nowrap;width:1%;text-align:right">' + n(b.s.kg[g]) + "</td></tr>";
     }).join("") + "</table>";
   }).join("");
-  // service: per species, then per customer
-  var cs = L.mdCustomers(cur), fee = function (g) { var o = PM["SRV|" + g]; return o && o.p !== null ? o.p : null; };
-  var h2 = (md ? tbl(th(["Service", "Planned", "Slaughtered", "kg a head"]) + ["SHG", "CAT"].map(function (g) { return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", n(cur.cws[g], 1)]); }).join("")) :
-    tbl(th(["Service", "Planned", "Slaughtered", "Rejected", "kg a head", "Fee, ETB"]) + ["SHG", "CAT"].map(function (g) { return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", n(cur.rjs.SRV[g]), n(cur.cws[g], 1), fee(g) === null ? "-" : n(cur.sh[g] * fee(g))]); }).join(""))) +
-    (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Cattle", "kg a head, goat & sheep", "kg a head, cattle"]) + cs.map(function (c) { return td([e(c.nm), n(c.SHG.ok) + (c.SHG.pl && c.SHG.pl !== c.SHG.ok ? ' <span style="color:' + grey + '">of ' + n(c.SHG.pl) + "</span>" : ""), n(c.CAT.ok) + (c.CAT.pl && c.CAT.pl !== c.CAT.ok ? ' <span style="color:' + grey + '">of ' + n(c.CAT.pl) + "</span>" : ""), n(c.SHG.cw, 1), n(c.CAT.cw, 1)]); }).join("")) : "");
+  // 34.0: service performance. Per species and per customer: the confirmed plan against the heads slaughtered, and the
+  // service fee revenue at the saved fees per head. By-product sales come from Modjo local sales, entered weekly.
+  var cs = L.mdCustomers(cur), FS0 = L.svcFees(cur.sh, PM), feeP = function (g) { var o = PM["SRV|" + g]; return o && o.p !== null && o.p !== undefined ? +o.p : null; };
+  var att = function (a, pl) { return pl ? paS(a / pl) : "-"; }, fv = function (v) { return v === null || v === undefined ? "-" : n(v); };
+  var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), c1, c2); } catch (eB) { byp = []; }
+  var bypT = 0, bypAny = false; byp.forEach(function (w) { if (w.has) { bypT += w.t; bypAny = true; } });
+  var h2 = tbl(th(["Service", "Confirmed plan", "Slaughtered", "Attainment", "kg a head", "Fee revenue, ETB"]) + ["SHG", "CAT"].map(function (g) {
+      return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", att(cur.sh[g], cur.pl.SRV[g]), n(cur.cws[g], 1), fv(FS0[g])]); }).join("") +
+    td(["<b>Service fee revenue</b>", "", "", "", "", "<b>" + (FS0.any ? n(FS0.t) : "-") + "</b>"]) +
+    td(["By-product sales" + (byp.length ? " (" + byp.map(function (w) { return "W" + L.cwOf(w.w).n; }).join(", ") + ")" : ""), "", "", "", "", bypAny ? n(bypT) : "not entered"]) +
+    td(["<b>Service and by-product revenue</b>", "", "", "", "", "<b>" + (FS0.any || bypAny ? n((FS0.any ? FS0.t : 0) + bypT) : "-") + "</b>"])) +
+    (FS0.any ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No service fee is saved on the price list, so the fee revenue is not worked out.</p>') +
+    (byp.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "") +
+    (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
+      var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));
+      return td([e(c.nm), "<b>" + n(c.SHG.ok) + "</b>", c.SHG.pl ? n(c.SHG.pl) + " (" + att(c.SHG.ok, c.SHG.pl) + ")" : "-", "<b>" + n(c.CAT.ok) + "</b>", c.CAT.pl ? n(c.CAT.pl) + " (" + att(c.CAT.ok, c.CAT.pl) + ")" : "-", fv(fr)]); }).join("")) : "");
   // yield: carcass weight and rejection per species, offal item by item
   var of = L.mdOffal(cur), GC = { Excellent: "#276C32", Good: "#0076A8", Fair: "#B26A00", Poor: "#A4431F" };
   var h3a = tbl(th(["Indicator", "Now", "Before"]) + B.unit.filter(function (u) { return u.v !== null || u.b !== null; }).map(function (u) { var f = function (v) { return v === null || v === undefined ? "-" : u.u === "%" ? (v * 100).toFixed(u.low ? 1 : 0) + "%" : (+v).toFixed(u.d || 0); }; return td([u.l + (u.u !== "%" ? " (" + u.u + ")" : ""), "<b>" + f(u.v) + "</b>", f(u.b)]); }).join(""));
@@ -4487,9 +4526,11 @@ function opsMail_(d, map, get, H) {
   var pc = function (a, b) { return b ? (a / b * 100).toFixed(1) + "%" : "-"; };
   // inspection: per lot line (species and customer apart), from ante mortem to post mortem
   var rc = L.recon(d, d, get), am = get("am", d), pm = get("pm", d);
-  var hIns = rc.length ? tbl(th(["Line", "Inspected", "Approved", "Held", "Rejected", "Slaughtered", "PM passed", "PM condemned"]) + rc.map(function (x) {
-    return td([e(x.nm), x.ins === null ? "-" : n(x.ins), x.ap === null ? "-" : n(x.ap), x.hl ? n(x.hl) : "-", x.rj ? n(x.rj) : "-", x.sl === null ? "-" : n(x.sl), x.hasPm ? n(x.pmok) : "-", x.hasPm ? n(x.pmcc) + (x.pmpc ? " (+" + n(x.pmpc) + " part)" : "") : "-"]);
-  }).join("")) : p1("No ante mortem or post mortem entered for this day.");
+  // 34.0 (Tadele): ante mortem is collected as data only and is not reported; post mortem stays
+  var rcP = rc.filter(function (x) { return x.sl || x.hasPm; });
+  var hIns = rcP.length ? tbl(th(["Line", "Slaughtered", "PM passed", "PM condemned"]) + rcP.map(function (x) {
+    return td([e(x.nm), x.sl === null ? "-" : n(x.sl), x.hasPm ? n(x.pmok) : "-", x.hasPm ? n(x.pmcc) + (x.pmpc ? " (+" + n(x.pmpc) + " part)" : "") : "-"]);
+  }).join("")) : p1("No slaughter or post mortem entered for this day.");
   // livers: actual counts per species, the 7 days before for comparison (no standard)
   var lp = L.livPerf(d, d, get), lw = L.livPerf(L.addDays(d, -7), L.addDays(d, -1), get), lrows = L.LIVER_SP.filter(function (s) { return lp.sp[s[0]].n || lw.sp[s[0]].n; });
   var hLiv = lrows.length ? tbl(th(["Livers", "Inspected", "Approved", "of which trimmed", "Rejected", "Rejected %", "7 days before"]) + lrows.map(function (s) {
@@ -4498,10 +4539,9 @@ function opsMail_(d, map, get, H) {
   }).join("")) : p1("No liver inspection entered for this day.");
   var lr = []; L.LIVER_SP.forEach(function (s) { lp.sp[s[0]].list.forEach(function (c) { lr.push(s[1] + ": " + c[0] + " " + c[1]); }); });
   var obs = [];
-  (am || []).forEach(function (r) { if (r.ob) obs.push(["Ante mortem, " + ((L.ITEM[r.ic] || {}).nm || r.ic), r.ob]); });
   (get("liv", d) || []).forEach(function (r) { if (r.ob) obs.push(["Livers, " + L.livName(r.lsp), r.ob]); });
   var rm = get("rm", d) || [];
-  rm.forEach(function (r) { if (r.fm === "am" || r.fm === "pm") obs.push([L.rmName(r.fm) + " remarks (" + r.by + ")", r.t]); });
+  rm.forEach(function (r) { if (r.fm === "pm") obs.push([L.rmName(r.fm) + " remarks (" + r.by + ")", r.t]); });
   var hObs = obs.length ? tbl(obs.map(function (o) { return td([e(o[0]), e(o[1])]); }).join("")) : p1("No observations recorded.");
   // the Production Manager's remarks first, then the other remarks
   var pmr = L.rmOf(rm, "pmr"), oth = rm.filter(function (r) { return r.fm !== "pmr" && r.fm !== "am" && r.fm !== "pm"; });
@@ -4512,7 +4552,7 @@ function opsMail_(d, map, get, H) {
   rc.forEach(function (x) { x.iss.forEach(function (i) { crit.push([i[0], x.nm + ": " + i[1]]); }); });
   L.livPerf(d, d, get).flags.forEach(function (f) { crit.push(["r", f.t]); });
   var us = users_().filter(function (u) { return u.active && !u.admin; });
-  ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"].forEach(function (k) {
+  ["lv", "order", "prod", "pm", "stock", "offal", "pack"].forEach(function (k) {     // 34.0: ante mortem is data only
     if (k === "pm" && !get("sl", d)) return;
     var dd = k === "lv" ? L.addDays(d, 1) : d; if (map[k + "|" + dd] || (k === "lv" && map["lv|" + d])) return;
     var who = us.filter(function (u) { return u.k.indexOf(k) >= 0; }).map(function (u) { return u.nm; });
@@ -4534,7 +4574,7 @@ function opsMail_(d, map, get, H) {
     '<h2 style="margin:10px 0 2px;color:' + navy + '">Daily management briefing</h2><div style="font:13px Arial;color:' + grey + '">' + nR + " critical point" + (nR === 1 ? "" : "s") + ", " + ca.length + " open corrective action" + (ca.length === 1 ? "" : "s") + (nLate ? " (" + nLate + " late)" : "") + "</div>" +
     bar("1. Executive overview", e(H.period)) + '<p style="font:15px/1.45 Arial;margin:12px 0;padding-left:10px;border-left:3px solid #E6332A">' + e(H.B.head) + "</p>" + sub("Key findings") + H.findT +
     bar("2. Species performance", "planned against actual") + H.h1 + (H.srv ? sub("Service slaughter") + H.h2 : "") + sub("Output, dispatch and stock") + H.spT + H.bars + sub("Yield") + H.h3a +
-    bar("3. Inspection and food safety", "actual results") + sub("Ante mortem to post mortem, per line") + hIns + sub("Liver inspection, per species") + hLiv + (lr.length ? p1("Rejection reasons: " + e(lr.join("; ")) + ".") : "") + sub("Veterinary observations") + hObs +
+    bar("3. Inspection and food safety", "actual results") + sub("Slaughter to post mortem, per line") + hIns + sub("Liver inspection, per species") + hLiv + (lr.length ? p1("Rejection reasons: " + e(lr.join("; ")) + ".") : "") + sub("Veterinary observations") + hObs +
     bar("4. Offal", "each item against its own standard") + (H.h3b || p1("No offal yield entered for this day.")) +
     bar("5. Production management observations", "") + hPm +
     bar("6. Critical observations", "") + hCrit +
@@ -4546,11 +4586,29 @@ function opsMail_(d, map, get, H) {
 }
 function mails_(list) { return list.map(function (u) { return u.email; }); }
 // Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
+// 34.0 (Tadele): no daily report goes out until Production (Dr. Robel) has entered the day: the production with the
+// heads slaughtered. Until then the daily emails wait ("dailyWait" in Settings), and the hourly job sends them as soon as
+// the day is entered, up to 23:00; a day that is never entered sends nothing.
+function prodDone_(d, map) { map = map || loadData_(); return !!(map["prod|" + d] || map["sl|" + d]); }
 function mdEvening() {
   stdMasters_();     // 27.1: products added in the app (e.g. Goat Carcass); without them the reservation and production that use them read as not entered
-  var c = mailCfg_(); if (!c.d) return; var to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
-  if (to.length) mdSend_("day", today_(), to);
-  if (br.length) mdSend_("day", today_(), br, true, true);       // 26.0: the briefing people get the Daily Management Briefing (with the financials)
+  var c = mailCfg_(), t = today_(); if (!c.d) return;
+  if (!prodDone_(t)) { setSetting_("dailyWait", t); log_("Server", "Daily report waiting", "prod", t, "Production is not entered yet, so the daily report is not sent"); return; }
+  mdEveningSend_(t);
+}
+function mdEveningSend_(t) {
+  var to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
+  if (to.length) mdSend_("day", t, to);
+  if (br.length) mdSend_("day", t, br, true, true);       // 26.0: the briefing people get the Daily Management Briefing (with the financials)
+}
+// called every hour: the daily reports that waited for Production go out once the day is entered (until 23:00)
+function dailyWaitTick_() {
+  var t = today_(), w = settingsRaw_("dailyWait"); if (!w) return;
+  if (w !== t || now_().slice(11, 13) >= "23") { setSetting_("dailyWait", ""); if (w !== t) log_("Server", "Daily report not sent", "prod", w, "Production was not entered that day"); return; }
+  var map = loadData_(); if (!prodDone_(t, map)) return;
+  setSetting_("dailyWait", "");
+  if (mailCfg_().d) mdEveningSend_(t);
+  dailyDigestSend_(t);
 }
 function mdMorning() {
   stdMasters_();     // 27.1: same as mdEvening
@@ -4573,6 +4631,15 @@ function dailyDigest() {
   var to = users_().filter(function (u) { return u.active && u.email && u.mgr && !have[u.email.toLowerCase()]; }).map(function (u) { return u.email; });
   if (!to.length) return;
   if (settingsRaw_("opsSent") === t) return;                      // sent once a day only
+  if (!prodDone_(t)) { setSetting_("dailyWait", t); return; }    // 34.0: waits for Production, see dailyWaitTick_
+  setSetting_("opsSent", t);
+  mdSend_("day", t, to, true, true, true);
+}
+function dailyDigestSend_(t) {
+  var c = mailCfg_(), have = {};
+  if (c.d) mdRecipients_().concat(briefRecipients_()).forEach(function (u) { have[u.email.toLowerCase()] = 1; });
+  var to = users_().filter(function (u) { return u.active && u.email && u.mgr && !have[u.email.toLowerCase()]; }).map(function (u) { return u.email; });
+  if (!to.length || settingsRaw_("opsSent") === t) return;
   setSetting_("opsSent", t);
   mdSend_("day", t, to, true, true, true);
 }
@@ -4608,7 +4675,8 @@ function remindLog_() {
 }
 function remindTick(force) {
   stdMasters_();
-  try { mmTick_(); } catch (e) { log_("Server", "MM report not sent", "", "", String(e && e.message || e)); }                                    // products, species and customers added in the app
+  try { mmTick_(); } catch (e) { log_("Server", "MM report not sent", "", "", String(e && e.message || e)); }
+  try { dailyWaitTick_(); } catch (e) { log_("Server", "Daily report not sent", "", "", String(e && e.message || e)); }                                    // products, species and customers added in the app
   var cfg = remindCfg_(), t = today_(), hm = now_().slice(11), wd = new Date(t + "T00:00:00Z").getUTCDay();
   if (!force && (!cfg.on || hm < cfg.from || hm >= cfg.to || (wd === 0 && !cfg.sun))) return { skipped: true };
   var map = loadData_(), us = users_().filter(function (u) { return u.active; }), log = remindLog_().filter(function (r) { return r.at.slice(0, 10) === t; });

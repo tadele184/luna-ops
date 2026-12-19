@@ -1,5 +1,12 @@
 # Changelog
 
+## 34.0
+- Ante mortem is collected as data only and is no part of any report (Tadele): no ante mortem columns, rejections, held animals or "inspected / available" observations in the daily management briefing, the MD briefing (email and app) or the in-app reports; the Ante Mortem form stays as it is.
+- The plan is the confirmed plan that Production enters (service slaughter tracker, Plan & bookings, now with an "Own & export (LUNA)" line); the actual is the heads Production slaughtered. Own and service alike.
+- Production enters the heads slaughtered against the confirmed plan, with "Add a line" for animals not in the plan; ante mortem no longer limits the entry (its approval shows for information).
+- Service performance in the briefings: per species and per customer the confirmed plan against the heads slaughtered, attainment, service fee revenue at the saved fees, by-product sales from Modjo local sales (per company week) and the total.
+- No daily report is sent until Production has entered the day; the hourly job sends it once the day is entered (until 23:00).
+
 ## 33.1
 - Emails can go out only from the admin's own Google Workspace address (Send through: My Google Workspace). The server hands each email to a small sender web app in that account, with a shared key kept in Settings (mailRelay). While the sender is not set up, or does not answer, the email is held and logged ("Email held"), never sent from the account that runs the server.
 

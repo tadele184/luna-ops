@@ -298,7 +298,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("note via messages: the new server copies it into MgmtNotes once and the briefing shows it", s6.sheets.MgmtNotes.data.length === 2 && b6.mnotes && b6.mnotes[d] && b6.mnotes[d].note.ch[0] === "Power cut 2 hours" && s6.sheets.Settings.data.some(r => r[0] === "mnmsg"));
   c6({ a: "ctx" }, "tadele"); ok("note via messages: copied only once", s6.sheets.MgmtNotes.data.length === 2);
   ok("note: the app writes it on any server and hides the parts from the chat", /function canMn\(\)/.test(html) && /mnOld\(\) && \(!!X\.su \|\| MN_OLD_BY/.test(html) && /function chatOnly\(list\)/.test(html) && (html.match(/TM\.list = j\.list;/g) || []).length === 0);
-  ok("briefing: plain sentences, Dr. Robel's note in its own layout, a short follow-up list", /function briefBuild\(j\)[\s\S]*?at ante mortem: [\s\S]*?passed and[\s\S]*?To follow up/.test(html) && !/"Key performance indicators"/.test(html));
+  ok("briefing (34.0): plain sentences, no ante mortem, a short follow-up list", /function briefBuild\(j\)[\s\S]*?To follow up/.test(html) && !/at ante mortem: /.test(html) && !/"Key performance indicators"/.test(html));
 }
 {
   // Dr. Gebeyehu: Ante Mortem only (also when his Users row said more), enforced by the server
@@ -489,15 +489,17 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   // 22.8: Managing Director briefing per species: plan against actual, service by customer, offal item by item
   const day = "2026-12-10", prev = "2026-12-09";
   const docs = {
-    ["lv|" + prev]: [{ ic: "LA-OWN-GOT", q: 50 }, { ic: "LA-OWN-BUL-OWN", q: 5 }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 100 }, { ic: "LA-SRV-BUL-OWN", cu: "CUS-003", q: 4 }],
-    ["am|" + day]: [{ ic: "AM-OWN-SHG", q: 48, rj: 2 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90, rj: 1 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
+    // 34.0: the plan is Production's confirmed plan ("cp"), the actual Production's slaughtered heads ("sl"); ante mortem is not read
+    ["cp|" + day]: [{ ic: "AM-OWN-SHG", q: 50 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 100 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 4 }],
+    ["sl|" + day]: [{ ic: "AM-OWN-SHG", q: 48 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
+    ["am|" + day]: [{ ic: "AM-OWN-SHG", q: 999, rj: 2 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 999, rj: 1 }],
     ["offal|" + day]: [{ c: "GLIV", pcs: 48, kg: 20, dmg: 8 }, { c: "STRP", pcs: 48, kg: 46 }]
   };
   const g = (k, x) => docs[k + "|" + x] || null;
   const x = L.mdDay(day, g, {});
-  ok("md 22.8: planned comes from availability of the day before, per species", x.pl.OWN.SHG === 50 && x.pl.OWN.CAT === 5 && x.pl.SRV.SHG === 100 && x.pl.SRV.CAT === 4);
+  ok("md 34.0: planned comes from the confirmed plan, per species", x.pl.OWN.SHG === 50 && x.pl.OWN.CAT === 5 && x.pl.SRV.SHG === 100 && x.pl.SRV.CAT === 4);
   ok("md 22.8: slaughtered per species, own and service apart", x.hd.SHG === 138 && x.hd.CAT === 8 && x.oh.SHG === 48 && x.sh.SHG === 90 && x.sh.CAT === 3);
-  ok("md 22.8: service planned, slaughtered and rejected per customer and species", x.cu["CUS-001"].SHG.pl === 100 && x.cu["CUS-001"].SHG.ok === 90 && x.cu["CUS-001"].SHG.rj === 1 && x.cu["CUS-003"].CAT.ok === 3);
+  ok("md 34.0: service planned and slaughtered per customer and species; ante mortem is not read", x.cu["CUS-001"].SHG.pl === 100 && x.cu["CUS-001"].SHG.ok === 90 && x.cu["CUS-001"].SHG.rj === 0 && x.cu["CUS-003"].CAT.ok === 3 && x.rj === 0);
   ok("md 22.8: offal kept per item, damage on its own", x.ofl.GLIV.kg === 20 && x.ofl.GLIV.dmg === 8 && x.ofl.STRP.kg === 46 && x.of.GLIV === 12 && !("kg" in x.of));
   const s = L.mdSum([x]);
   ok("md 22.8: plan against actual per species", s.plan.SHG === 150 && s.plan.CAT === 9 && Math.abs(s.pa.SHG - 138 / 150) < 1e-9 && Math.abs(s.pa.CAT - 8 / 9) < 1e-9);
@@ -522,15 +524,15 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   // 22.9: shorter findings, slaughter against plan with own and service apart (species kept apart)
   const day = "2026-12-10", prev = "2026-12-09";
   const docs = {
-    ["lv|" + prev]: [{ ic: "LA-OWN-GOT", q: 50 }, { ic: "LA-OWN-BUL-OWN", q: 5 }, { ic: "LA-SRV-GOT", cu: "CUS-001", q: 100 }, { ic: "LA-SRV-BUL-OWN", cu: "CUS-003", q: 4 }],
-    ["am|" + day]: [{ ic: "AM-OWN-SHG", q: 48, rj: 2 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90, rj: 1 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
+    ["cp|" + day]: [{ ic: "AM-OWN-SHG", q: 50 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 100 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 4 }],
+    ["sl|" + day]: [{ ic: "AM-OWN-SHG", q: 48 }, { ic: "AM-OWN-CAT", q: 5 }, { ic: "AM-SRV-SHG", cu: "CUS-001", q: 90 }, { ic: "AM-SRV-CAT", cu: "CUS-003", q: 3 }],
     ["offal|" + day]: [{ c: "GLIV", pcs: 48, kg: 20, dmg: 8 }, { c: "STRP", pcs: 48, kg: 46 }]
   };
   const s = L.mdSum([L.mdDay(day, (k, x) => docs[k + "|" + x] || null, {})]);
   ok("md 22.9: own and service each against their own plan", Math.abs(s.pao.SHG - 48 / 50) < 1e-9 && Math.abs(s.pas.SHG - 90 / 100) < 1e-9 && s.pao.CAT === 1 && Math.abs(s.pas.CAT - 3 / 4) < 1e-9);
   const b = L.mdBrief(s, null, { when: "on 10 Dec" });
   const sp0 = b.sp[0], sp1 = b.sp[1];
-  ok("md 22.9: species rows carry own and service plan, slaughter and rejection", sp0.plO === 50 && sp0.plS === 100 && sp0.own === 48 && sp0.srv === 90 && sp0.rjO === 2 && sp0.rjS === 1 && sp1.plS === 4 && sp1.srv === 3);
+  ok("md 34.0: species rows carry own and service confirmed plan and slaughter, no ante mortem rejection", sp0.plO === 50 && sp0.plS === 100 && sp0.own === 48 && sp0.srv === 90 && !sp0.rjO && !sp0.rjS && sp1.plS === 4 && sp1.srv === 3);
   const pl = b.find[0].t;
   ok("md 22.9: first finding is slaughter against plan, own and service apart per species", /^Slaughter against plan: goat & sheep own 48 of 50 \(96%\), service 90 of 100 \(90%\); cattle own 5 of 5 \(100%\), service 3 of 4 \(75%\)\.$/.test(pl), pl);
   ok("md 22.9: findings are few and short", b.find.length <= 5 && b.find.every(f => f.t.length <= 200 && f.t.split(/\.(\s|$)/).filter(x => x && x.trim()).length <= 1), b.find.map(f => f.t));
@@ -561,12 +563,11 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("acc 1: remaining approved balance is 50", ap["OWN|SHG"] - sl["OWN|SHG"] === 50, [ap, sl]);
   // 2. 900 slaughtered, 60 more is blocked
   x = c({ a: "save", k: "prod", d: D, rows: prodRows, sl: [{ ic: "AM-OWN-SHG", bt: [900, 60] }], why: "Second batch" }, "robel");
-  ok("acc 2: 900 + 60 blocked, 50 remain", !x.ok && /only 950 approved/.test(x.error) && /50 more at most/.test(x.error), x.error);
-  ok("acc 2: the saved heads are unchanged", L.slHeads(doc("sl"))["OWN|SHG"] === 900);
+  ok("acc 2 (34.0): 900 + 60 saves; ante mortem no longer limits what Production enters", x.ok && L.slHeads(doc("sl"))["OWN|SHG"] === 960, x.error);
   // 3. held animals cannot be slaughtered: with nothing approved for a group, the held ones are named
   c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 950, h: 30, hn: "Fever, re-check", rj: 20, rc: [["Sick / fever", 20]] }, { ic: "AM-OWN-CAT", q: 0, h: 5, hn: "Lame, re-check" }], why: "Cattle held" }, "gebeyehu");
   x = c({ a: "save", k: "prod", d: D, rows: prodRows, sl: [{ ic: "AM-OWN-SHG", bt: [900] }, { ic: "AM-OWN-CAT", bt: [5] }], why: "Add cattle" }, "robel");
-  ok("acc 3: held animals selected for slaughter are blocked", !x.ok && /no animals approved/.test(x.error) && /5 held animals need the veterinarian's release/.test(x.error), x.error);
+  ok("acc 3 (34.0): heads held at ante mortem do not block Production's actual", x.ok, x.error);
   ok("acc 3: production users cannot approve or change ante mortem", !c({ a: "save", k: "am", d: D, rows: [{ ic: "AM-OWN-SHG", q: 980, rj: 20, rc: [["Sick / fever", 20]] }], why: "x" }, "robel").ok);
   // 4. the vet releases 20 of the 30 held: eligible rises by 20, history kept, no duplicate line
   const hist0 = sa.sheets.History.data.length;
@@ -587,7 +588,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   x = c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 150] }] }, "robel");
   const sl5 = JSON.parse(s5.sheets.Data.data.find(r => r[0] === "sl")[2]).rows[0];
   ok("acc 5: three batches saved, total 950, remaining 0", x.ok && sl5.q === 950 && JSON.stringify(sl5.bt) === "[500,300,150]", [x.error, sl5]);
-  ok("acc 5: one more head is blocked", !c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 151] }], why: "x" }, "robel").ok);
+  ok("acc 5 (34.0): one more head than approved is not blocked; the change only asks its reason", c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 151] }] }, "robel").needWhy === true);
   ok("acc 5: a line entered twice is blocked", /entered twice/.test(c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500] }, { ic: "AM-OWN-SHG", bt: [450] }], why: "x" }, "robel").error || ""));
   // 6. a correction keeps the original, the amended value, the user, the time and the reason
   x = c5({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [500, 300, 140] }], why: "Recount: 10 not slaughtered" }, "robel");
@@ -619,7 +620,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const s7 = { sheets: {}, now: "2026-12-11T09:00:00Z" };
   makeEnv(CODE, s7).setup(); s7.sheets.Users.data.forEach((r, i) => { if (i) r[3] = "1234"; });
   const c7 = (o, u) => JSON.parse(makeEnv(CODE, s7).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
-  ok("no ante mortem: production saves (as before), heads cannot be entered", c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [] }, "robel").ok && !c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [10] }], why: "x" }, "robel").ok);
+  ok("no ante mortem (34.0): production saves, and the heads slaughtered can be entered", c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [] }, "robel").ok && c7({ a: "save", k: "prod", d: D, rows: pr5, sl: [{ ic: "AM-OWN-SHG", bt: [10] }], why: "x" }, "robel").ok);
   ok("older phones (no heads sent) still save production", c7({ a: "save", k: "prod", d: Y, rows: pr5 }, "robel").ok);
 }
 
@@ -678,10 +679,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const get8 = (k, d) => rdoc(k, d);
   let rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
   ok("recon: received, inspected, approved, held, rejected per slaughter lot", rc && rc.rcv === 1100 && rc.ins === 1100 && rc.ap === 1050 && rc.hl === 20 && rc.rj === 30 && rc.rl.length === 4, rc);
-  ok("recon: not slaughtered yet is open, with the reason", rc.st === "Open" && rc.iss.some(i => /held/.test(i[1])), rc);
+  ok("recon (34.0): before slaughter, ante mortem raises nothing on the lot line", !rc.iss.some(i => /held|approved|ante mortem/.test(i[1])), rc);
   x = c8({ a: "save", k: "prod", d: D, rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 9000 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 1000 }], sl: [{ ic: "AM-OWN-SHG", bt: [1000] }] }, "robel");
   rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
-  ok("recon: 50 approved not slaughtered and post mortem missing", x.ok && rc.rem === 50 && rc.iss.some(i => /approved not slaughtered/.test(i[1])) && rc.iss.some(i => /post mortem missing/.test(i[1])), [x.error, rc]);
+  ok("recon (34.0): post mortem missing still shows, approved-not-slaughtered does not", x.ok && rc.rem === 50 && !rc.iss.some(i => /approved not slaughtered/.test(i[1])) && rc.iss.some(i => /post mortem missing/.test(i[1])), [x.error, rc]);
   x = c8({ a: "save", k: "pm", d: D, rows: [{ ic: "AM-OWN-SHG", q: 996, cc: 4, rc: [["Tuberculosis", 4]] }] }, "tekeste");
   rc = L.recon(D, D, get8).find(t => t.k === "OWN|SHG");
   ok("recon: post mortem counted, the lot still shows what is left", x.ok && rc.hasPm && rc.pmok === 996 && rc.pmcc === 4 && !rc.iss.some(i => /post mortem/.test(i[1])), [x.error, rc]);
@@ -952,7 +953,8 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sV = { sheets: {}, now: "2026-12-18T09:00:00Z" }; makeEnv(CODE, sV).setup(); sV.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
   sV.sheets.Users.data.push(["vw1", "Viewer One", "Viewer", "1234", "", "no", "no", "Y", ""]);
   const cV = (o, u) => JSON.parse(makeEnv(CODE, sV).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
-  const D = "2026-12-18", cu = cV({ a: "svtData" }, "robel").cust[0].id;
+  const D = "2026-12-18", cu = cV({ a: "svtData" }, "robel").cust.filter(c => !c.own)[0].id;
+  ok("34.0 tracker: Own & export is in the plan list, and takes no carcass weights", cV({ a: "svtData" }, "robel").cust[0].id === "OWN" && !cV({ a: "svtHcw", d: D, cu: "OWN", sp: "GOT", add: [10] }, "robel").ok);
   const x1 = cV({ a: "ctx" }, "robel").ctx.svt, x2 = cV({ a: "ctx" }, "henok").ctx.svt, x3 = cV({ a: "ctx" }, "vw1").ctx.svt, x4 = cV({ a: "ctx" }, "getamesay").ctx.svt;
   ok("33.0 access: production enters, the plant manager reads, others see nothing", x1.e && x1.v && x2.v && !x2.e && !x3.v && !x4.v, [x1, x2, x3, x4]);
   ok("33.0 access: a reader can't save, and an ordinary user can't read", !cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", cf: 5 }] }, "henok").ok && !cV({ a: "svtData" }, "vw1").ok);
@@ -1001,6 +1003,28 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("33.1 relay: only a Google Apps Script web app address is accepted, and the key stays", ad({ a: "adminMail", relayUrl: "https://evil.example.com/x" }).ok === false && ad({ a: "adminMail", relayUrl: "https://script.google.com/macros/s/AKfyc-x_1/exec" }).ok !== false && JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]).key === k1.key);
   const rel = require("fs").readFileSync(__dirname + "/../relay/Code.gs", "utf8");
   ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /q\.key !== KEY/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
+}
+// 34.0: no daily report until Production (Dr. Robel) has entered the day; it goes out once the day is entered
+{
+  const sD = { sheets: {}, now: "2026-12-19T15:00:00Z" }; makeEnv(CODE, sD).setup();
+  sD.sheets.Users.data.forEach((r2, i) => { if (i) { r2[3] = "1234"; if (r2[0] === "tadele") r2[8] = "t@example.com"; } });
+  const mrow = sD.sheets.Settings.data.find(r => r[0] === "mail"); const mv = JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true });
+  if (mrow) mrow[1] = mv; else sD.sheets.Settings.data.push(["mail", mv]);
+  makeEnv(CODE, sD).mdEvening();
+  ok("34.0 daily report: without Production for the day, nothing is sent and it waits", !(sD.mail || []).length && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === "2026-12-19"));
+  const cD = (o, u) => JSON.parse(makeEnv(CODE, sD).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const sv = cD({ a: "save", k: "prod", d: "2026-12-19", rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 100 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 10 }], sl: [{ ic: "AM-OWN-SHG", bt: [10] }] }, "robel");
+  makeEnv(CODE, sD).dailyWaitTick_();
+  ok("34.0 daily report: once Production is saved, the hourly job sends it", sv.ok && (sD.mail || []).length >= 1 && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === ""), [sv.error, (sD.mail || []).length]);
+  ok("34.0 emails: ante mortem columns are gone from the daily briefing, service performance has fees and by-product sales", /\["Line", "Slaughtered", "PM passed", "PM condemned"\]/.test(gs) && /Service fee revenue/.test(gs) && /By-product sales/.test(gs) && !/"Inspected", "Approved", "Held", "Rejected"/.test(gs));
+}
+// 34.0: by-product sales per company week and service fee revenue
+{
+  const prod = [{ id: "P1", nm: "Shoat Tripe", u: "kg" }, { id: "P2", nm: "Goat Carcass", u: "kg" }, { id: "P3", nm: "Goat & Sheep", u: "head" }];
+  const W = "2026-12-18", B = L.bypWeeks([{ w: W, c: "C1", p: "P1", q: 10, pr: 100 }, { w: W, c: "C1", p: "P2", q: 5, pr: 1000 }, { w: W, c: "C2", p: "P3", q: 50, pr: 200 }], prod, "2026-12-19", "2026-12-19");
+  ok("34.0 by-products: only by-product lines count (no carcass, no service fee), for the company week", B.length === 1 && B[0].w === W && B[0].t === 1000 && B[0].has && B[0].items.length === 1, B);
+  const F = L.svcFees({ SHG: 10, CAT: 2 }, { "SRV|SHG": { p: 200 }, "SRV|CAT": { p: 2300 } });
+  ok("34.0 fees: service fee revenue per species at the saved fee per head", F.SHG === 2000 && F.CAT === 4600 && F.t === 6600);
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);
