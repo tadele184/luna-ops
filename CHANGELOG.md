@@ -1,5 +1,10 @@
 # Changelog
 
+## 34.1
+- Emails from tadele@tadelegroup.org: the sender web app address that a Google Workspace account gives (with /a/macros/<domain>/) is now accepted.
+- The daily report that waits for Production is no longer dropped: a date saved in Settings stays plain text, and one Sheets turned into a date is read correctly.
+- A test email that is held now says so in the app and the log, instead of "sent".
+
 ## 34.0
 - Ante mortem is collected as data only and is no part of any report (Tadele): no ante mortem columns, rejections, held animals or "inspected / available" observations in the daily management briefing, the MD briefing (email and app) or the in-app reports; the Ante Mortem form stays as it is.
 - The plan is the confirmed plan that Production enters (service slaughter tracker, Plan & bookings, now with an "Own & export (LUNA)" line); the actual is the heads Production slaughtered. Own and service alike.

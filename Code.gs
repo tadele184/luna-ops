@@ -1872,7 +1872,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "34.0";
+var VERSION = "34.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2736,8 +2736,8 @@ function settings_() {
 function setSetting_(key, value) {
   var sh = sheet_("Settings"), v = sh.getDataRange().getValues();
   SETV_ = null;
-  for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) { sh.getRange(i + 1, 2).setValue(value); return; }
-  sh.appendRow([key, value]);
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) { sh.getRange(i + 1, 2).setNumberFormat("@").setValue(value); return; }   // 34.1: plain text, so 2026-12-19 stays text
+  sh.appendRow([key, ""]); sh.getRange(sh.getLastRow(), 2).setNumberFormat("@").setValue(value);
 }
 function isOpen_(st, k, d, t) { return st.opens.some(function (o) { return (o.k === k || o.k === "all") && o.d === d && o.until >= t; }); }
 // A date may be saved when the admin reopened it, or when it is after the cut-off and inside the normal window.
@@ -4059,7 +4059,7 @@ function admin_(q, user) {
       if (q.prov) mc.prov = q.prov === "brevo" ? "brevo" : q.prov === "relay" ? "relay" : "google";
       if (mc.prov === "relay" || q.relayUrl != null) {          // 33.1: the key is made here and never typed into a chat
         var rc = relayCfg_(), ru = q.relayUrl == null ? rc.url : String(q.relayUrl).trim();
-        if (ru && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ru)) return { ok: false, error: "The sender web app address starts with https://script.google.com/macros/s/ and ends with /exec." };
+        if (ru && !RELAY_RX_.test(ru)) return { ok: false, error: "The sender web app address starts with https://script.google.com/ and ends with /exec." };
         setSetting_("mailRelay", JSON.stringify({ url: ru, key: rc.key.length >= 20 ? rc.key : (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "") }));
       }
       if (mc.prov === "brevo" && (!okEmail_(mc.from) || !settingsRaw_("mailKey"))) return { ok: false, error: "For Brevo, enter the sender address and the API key first." };
@@ -4071,7 +4071,8 @@ function admin_(q, user) {
     } else if (q.a === "adminMailTest") {           // 22.7: send an MD briefing to the admin's own email, to see it
       if (!okEmail_(user.email)) return { ok: false, error: "Add your email in the Users sheet (column I) first." };
       var own = canBrief_(user) && !isMd_(user), sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email], own, own);   // 26.0: the daily one as received: the Daily Management Briefing
-      log_(user.nm, "Email test", "", "", "sent through " + sm.via);
+      log_(user.nm, "Email test", "", "", sm.ok ? "sent through " + sm.via : "not sent: " + (sm.error || "unknown"));
+      if (!sm.ok) return { ok: false, error: sm.error || "The test email was not sent." };
     } else if (q.a === "adminFlags") {              // v21: switches for new behaviour
       var fl = flags_(); if (q.reasons != null) fl.reasons = !!q.reasons;
       setSetting_("flags", JSON.stringify(fl));
@@ -4234,7 +4235,7 @@ var SETV_ = null;
 function setRows_() { if (!SETV_) SETV_ = sheet_("Settings").getDataRange().getValues(); return SETV_; }
 function settingsRaw_(key) {
   var v = setRows_();
-  for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) return String(v[i][1] || "");
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]) === key) return Object.prototype.toString.call(v[i][1]) === "[object Date]" ? Utilities.formatDate(v[i][1], TZ, "yyyy-MM-dd") : String(v[i][1] || "");   // 34.1: a date-like value comes back as a Date
   return "";
 }
 function messages_() {
@@ -4330,7 +4331,9 @@ function okEmail_(x) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(Str
 // a small web app that runs in that account; the server sends it the email with a shared key. With the relay chosen,
 // nothing ever goes out from the account that runs this server: while the relay is not set up, or does not answer,
 // the email is held (logged, not sent).
-function relayCfg_() { var r = {}; try { r = JSON.parse(settingsRaw_("mailRelay") || "{}") || {}; } catch (e) { r = {}; } return { url: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(String(r.url || "")) ? String(r.url) : "", key: String(r.key || "") }; }
+// 34.1: a Google Workspace account gives a web app address with /a/macros/<domain>/ in it
+var RELAY_RX_ = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+\/|macros\/)s\/[\w-]+\/exec$/i;
+function relayCfg_() { var r = {}; try { r = JSON.parse(settingsRaw_("mailRelay") || "{}") || {}; } catch (e) { r = {}; } return { url: RELAY_RX_.test(String(r.url || "")) ? String(r.url) : "", key: String(r.key || "") }; }
 function sendMail_(to, subject, html) {
   to = (to || []).filter(okEmail_); if (!to.length) return { ok: false, error: "No email address." };
   var c = mailCfg_(), key = settingsRaw_("mailKey");

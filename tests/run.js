@@ -1001,6 +1001,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const s1 = ad({ a: "adminMail", prov: "relay" }), k1 = JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]);
   ok("33.1 relay: choosing it makes the key on the server, with no address yet", s1.ok !== false && k1.key.length >= 20 && k1.url === "", s1.error || k1);
   ok("33.1 relay: only a Google Apps Script web app address is accepted, and the key stays", ad({ a: "adminMail", relayUrl: "https://evil.example.com/x" }).ok === false && ad({ a: "adminMail", relayUrl: "https://script.google.com/macros/s/AKfyc-x_1/exec" }).ok !== false && JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]).key === k1.key);
+  ok("34.1 relay: a Google Workspace web app address (with /a/macros/<domain>/) is accepted and used", ad({ a: "adminMail", relayUrl: "https://script.google.com/a/macros/example.org/s/AKfyc-x_2/exec" }).ok !== false && JSON.parse(sM.sheets.Settings.data.find(r => r[0] === "mailRelay")[1]).url.indexOf("/a/macros/example.org/") > 0 && ad({ a: "adminMail", relayUrl: "https://script.google.com/a/macros/ex ample/s/x/exec" }).ok === false);
+  sM.sheets.Users.data.forEach((r2) => { if (r2[0] === "tadele") r2[8] = "t@example.com"; });
+  const tst = ad({ a: "adminMailTest", w: "day" });
+  ok("34.1 relay: a test that is held says so and is not logged as sent", tst.ok === false && sM.sheets.Log.data.some(r => r[2] === "Email test" && /^not sent/.test(r[5])), tst);
   const rel = require("fs").readFileSync(__dirname + "/../relay/Code.gs", "utf8");
   ok("33.1 relay script: it refuses a wrong key and keeps no key in the repository", /q\.key !== KEY/.test(rel) && /var KEY = "PASTE THE KEY HERE";/.test(rel));
 }
@@ -1016,6 +1020,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sv = cD({ a: "save", k: "prod", d: "2026-12-19", rows: [{ ic: "PR-OWN-LGOT", ch: "FC", q: 100 }, { ic: "PR-OWN-LGOT-PCS", ch: "FC", q: 10 }], sl: [{ ic: "AM-OWN-SHG", bt: [10] }] }, "robel");
   makeEnv(CODE, sD).dailyWaitTick_();
   ok("34.0 daily report: once Production is saved, the hourly job sends it", sv.ok && (sD.mail || []).length >= 1 && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === ""), [sv.error, (sD.mail || []).length]);
+  // 34.1: a date-like setting read back by Sheets as a Date still matches today, so the wait is kept
+  const wr = sD.sheets.Settings.data.find(r => r[0] === "dailyWait"); wr[1] = new Date("2026-12-18T21:00:00Z");
+  sD.mail = []; makeEnv(CODE, sD).dailyWaitTick_();
+  ok("34.1 daily report: a wait date that Sheets turned into a Date still sends the day's report", (sD.mail || []).length >= 1, (sD.mail || []).length);
   ok("34.0 emails: ante mortem columns are gone from the daily briefing, service performance has fees and by-product sales", /\["Line", "Slaughtered", "PM passed", "PM condemned"\]/.test(gs) && /Service fee revenue/.test(gs) && /By-product sales/.test(gs) && !/"Inspected", "Approved", "Held", "Rejected"/.test(gs));
 }
 // 34.0: by-product sales per company week and service fee revenue
