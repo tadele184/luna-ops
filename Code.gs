@@ -1955,7 +1955,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.2";
+var VERSION = "36.3";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4520,8 +4520,9 @@ function mdMail_(w, d, own, ops, noFin) {
     (md && cs.length ? (function () {   // 36.0 (Tadele): customers ranked by revenue (fee and by-products per head), plan and actual, Shoat for goat & sheep
       var E0 = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()), rv = function (c) { var t = null; ["SHG", "CAT"].forEach(function (g) { var pr = E0.ok ? E0.sp[g].per : null; if (c[g].ok && pr !== null) t = (t || 0) + c[g].ok * pr; }); return t; };
       var hs = function (c, k) { var a = []; if (c.SHG[k]) a.push(n(c.SHG[k]) + " shoat"); if (c.CAT[k]) a.push(n(c.CAT[k]) + " cattle"); return a.join("<br>") || (k === "ok" ? "0" : "-"); };
-      return tbl(th(["#", "Customer", "Confirmed plan", "Slaughtered", "Revenue, ETB"]) + cs.map(function (c) { return { c: c, r: rv(c) }; }).sort(function (a, b) { return (b.r || 0) - (a.r || 0); }).map(function (o, i) {
-        return td([String(i + 1), e(o.c.nm), hs(o.c, "pl"), "<b>" + hs(o.c, "ok") + "</b>", "<b>" + fv(o.r) + "</b>"]); }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Revenue = fee and by-products per head × heads slaughtered.</p>';
+      var at = function (c) { return ["SHG", "CAT"].filter(function (g) { return c[g].pl || c[g].ok; }).map(function (g) { return c[g].pl ? paS(c[g].ok / c[g].pl) : "-"; }).join("<br>") || "-"; };   // 36.3 (Tadele)
+      return tbl(th(["#", "Customer", "Plan", "Actual", "Attainment", "Revenue, ETB"]) + cs.map(function (c) { return { c: c, r: rv(c) }; }).sort(function (a, b) { return (b.r || 0) - (a.r || 0); }).map(function (o, i) {
+        return td([String(i + 1), e(o.c.nm), hs(o.c, "pl"), "<b>" + hs(o.c, "ok") + "</b>", at(o.c), "<b>" + fv(o.r) + "</b>"]); }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Revenue = fee and by-products per head × heads slaughtered.</p>';
     })() : "") +
     (!md && cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
       var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));

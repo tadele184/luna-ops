@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.3
+- The MD card and email list each customer's plan, actual and attainment, then revenue.
+
 ## 36.2
 - A day's reports set for a time can go to the Managing Director alone, leaving the management briefing unsent.
 
