@@ -4,7 +4,7 @@
 - The Managing Director briefing shows service slaughter only against the confirmed plan, with no form coverage, reserved kg, no-plan or weekly by-product notes.
 - Daily performance is now Daily net revenue.
 - A confirmed plan can be saved as a day total for all service customers.
-- New Card button: the briefing as one picture to save or share on WhatsApp.
+- New Card button: the briefing as one picture to save or share on WhatsApp, with customers ranked by revenue (plan, actual and revenue).
 
 ## 35.5
 - When no slaughtered heads are entered for a service customer, its carcass pieces count as heads, so service fees, by-products and daily performance are not left at zero. The briefing says so.

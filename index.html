@@ -5645,7 +5645,10 @@ var XL = (function () {
       $("mdPrint").onclick = function () { openAllMore(); window.print(); };
       // 36.0 (Tadele): a card picture of the briefing to save and share on WhatsApp; the app sends nothing
       var npT = w === "day" ? L.nextPlanText(L.nextPlan(addDays(d, 1), get)) : "";
-      $("mdCardB").onclick = function () { mdCardMake({ title: nm.toUpperCase() + " BRIEFING", period: period, sp: B.sp, plDays: cur.plDays, EC: EC.ok ? EC : null, ecT: ecT,
+      // 36.0 (Tadele): customers with plan, actual and revenue (fee and by-products per head), ranked by revenue
+      var cuC = L.mdCustomers(cur).map(function (c) { var rv = null; ["SHG", "CAT"].forEach(function (g) { var pr = EC.ok ? EC.sp[g].per : null; if (c[g].ok && pr !== null) rv = (rv || 0) + c[g].ok * pr; });
+        return { nm: c.nm, SHG: { pl: c.SHG.pl, ok: c.SHG.ok }, CAT: { pl: c.CAT.pl, ok: c.CAT.ok }, rv: rv }; }).sort(function (a, b) { return (b.rv || 0) - (a.rv || 0); });
+      $("mdCardB").onclick = function () { mdCardMake({ title: nm.toUpperCase() + " BRIEFING", period: period, sp: B.sp, plDays: cur.plDays, EC: EC.ok ? EC : null, ecT: ecT, cu: cuC,
         next: npT ? { d: L.dLong(addDays(d, 1)), t: npT } : null, w: w, days: nd(P.c1, P.c2) }); };
     }).catch(function (e) { el.innerHTML = '<div class="empty">' + esc(errText(e)) + "</div>"; });
   }
@@ -5696,6 +5699,16 @@ var XL = (function () {
       t2(s.l, 104, y, "30px " + F, navy); t2(C.plDays ? n0(s.plS) : "-", 600, y, "30px " + F, navy, "right"); t2(n0(s.srv), 820, y, "700 30px " + F, navy, "right");
       var a = C.plDays && s.plS ? s.srv / s.plS : null; t2(a === null ? "-" : Math.round(a * 100) + "%", W - 72, y, "700 30px " + F, a === null ? navy : a >= 0.95 ? "#276C32" : "#A4431F", "right");
       x.fillStyle = line; x.fillRect(60, y + 18, W - 120, 2); return y + 6; }); });
+    if (C.cu && C.cu.length) {
+      sec("CUSTOMERS");
+      rows.push(function (y) { y += 50; t2("#", 72, y, "700 22px " + F, grey); t2("Customer", 112, y, "700 22px " + F, grey); t2("Plan", 640, y, "700 22px " + F, grey, "right"); t2("Actual", 830, y, "700 22px " + F, grey, "right"); t2("Revenue", W - 72, y, "700 22px " + F, grey, "right"); return y; });
+      var hs = function (o, k) { var a = []; if (o.SHG[k]) a.push(n0(o.SHG[k]) + " G&S"); if (o.CAT[k]) a.push(n0(o.CAT[k]) + " cattle"); return a; };
+      C.cu.forEach(function (c, i) { rows.push(function (y) { var pl = hs(c, "pl"), ok = hs(c, "ok"), nl = Math.max(1, pl.length, ok.length); y += 50;
+        t2(String(i + 1), 72, y, "700 26px " + F, navy); var nmL = wrap(c.nm, "26px " + F, 400); t2(nmL[0] + (nmL.length > 1 ? "…" : ""), 112, y, "26px " + F, navy);
+        for (var k = 0; k < nl; k++) { t2(pl[k] || (k ? "" : "-"), 640, y + k * 34, "24px " + F, navy, "right"); t2(ok[k] || (k ? "" : "0"), 830, y + k * 34, "700 24px " + F, navy, "right"); }
+        t2(c.rv === null ? "-" : n0(c.rv), W - 72, y, "700 26px " + F, navy, "right"); y += (nl - 1) * 34; x.fillStyle = line; x.fillRect(60, y + 16, W - 120, 2); return y + 4; }); });
+      rows.push(function (y) { y += 34; t2("Revenue = fee and by-products per head × heads. G&S = goat & sheep.", 72, y, "20px " + F, grey); return y; });
+    }
     if (C.EC) {
       sec("FINANCIALS, ETB");
       kv("Service fee revenue", n0(C.EC.feeV)); kv("Service by-product revenue", n0(C.EC.bypV)); kv("Revenue", n0(C.EC.tot), true);
