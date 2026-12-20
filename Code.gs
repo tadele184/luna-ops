@@ -1251,7 +1251,9 @@ var L = (function () {
       x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } });
     // post mortem: carcasses passed and condemned
     (getDoc("pm", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; x.hasPm = true; x.pmok[it.g] += +r.q || 0; x.cc[it.g] += +r.cc || 0; });
-    p.items.forEach(function (it) { if (it.u === "KG" && it.res) { x.rk = r1(x.rk + it.res); x.ka = r1(x.ka + (it.act || 0)); if (PGROUP[it.p]) { x.rkg[PGROUP[it.p]] = r1(x.rkg[PGROUP[it.p]] + it.res); x.kag[PGROUP[it.p]] = r1(x.kag[PGROUP[it.p]] + (it.act || 0)); } } var k = it.ak || 0, n = it.ap || 0, g = PGROUP[it.p], K = it.sg + "|" + it.p;
+    x.rcu = {};
+    p.items.forEach(function (it) { if (it.u === "KG" && it.res && it.sg === "SRV" && it.cu && PGROUP[it.p]) { var rq = x.rcu[it.cu + "|" + PGROUP[it.p]] = x.rcu[it.cu + "|" + PGROUP[it.p]] || { cu: it.cu, g: PGROUP[it.p], res: 0, act: 0 }; rq.res = r1(rq.res + it.res); rq.act = r1(rq.act + (it.act || 0)); }   // 36.1
+      if (it.u === "KG" && it.res) { x.rk = r1(x.rk + it.res); x.ka = r1(x.ka + (it.act || 0)); if (PGROUP[it.p]) { x.rkg[PGROUP[it.p]] = r1(x.rkg[PGROUP[it.p]] + it.res); x.kag[PGROUP[it.p]] = r1(x.kag[PGROUP[it.p]] + (it.act || 0)); } } var k = it.ak || 0, n = it.ap || 0, g = PGROUP[it.p], K = it.sg + "|" + it.p;
       if (n) x.pp[K] = (x.pp[K] || 0) + n;
       if (it.sg === "SRV" && it.cu && g) { cu(it.cu)[g].kg = r1(cu(it.cu)[g].kg + k); cu(it.cu)[g].pcs += n; }
       if (!k) return; if (g) { x.kg[g] = r1(x.kg[g] + k); x.kgs[it.sg === "SRV" ? "SRV" : "OWN"][g] = r1(x.kgs[it.sg === "SRV" ? "SRV" : "OWN"][g] + k); }
@@ -1288,6 +1290,7 @@ var L = (function () {
       Object.keys(x.ofl || {}).forEach(function (k) { var a = x.ofl[k], o = s.ofl[k] = s.ofl[k] || { pcs: 0, sk: 0, kg: 0, dmg: 0, u: a.u }; o.pcs += a.pcs; o.sk = r2(o.sk + a.sk); o.kg = r2(o.kg + a.kg); o.dmg = r2(o.dmg + a.dmg); });
       Object.keys(x.dkp || {}).forEach(function (k) { s.dkp[k] = r1((s.dkp[k] || 0) + x.dkp[k]); });
       Object.keys(x.cu || {}).forEach(function (c) { var a = x.cu[c], o = s.cu[c] = s.cu[c] || mdCuRow(); ["SHG", "CAT"].forEach(function (g) { ["pl", "ok", "rj", "pcs"].forEach(function (f) { o[g][f] += a[g][f]; }); o[g].kg = r1(o[g].kg + a[g].kg); }); });
+      s.rcu = s.rcu || {}; Object.keys(x.rcu || {}).forEach(function (k) { var a = x.rcu[k], o = s.rcu[k] = s.rcu[k] || { cu: a.cu, g: a.g, res: 0, act: 0 }; o.res = r1(o.res + a.res); o.act = r1(o.act + a.act); });
       if (x.shPcs) { s.shPcs = s.shPcs || mdZ(); s.shPcs.SHG += x.shPcs.SHG; s.shPcs.CAT += x.shPcs.CAT; } s.own += x.own; s.srv += x.srv; s.rj += x.rj; s.rk = r1(s.rk + x.rk); s.ka = r1(s.ka + x.ka); s.ak = r1(s.ak + x.ak); s.dk = r1(s.dk + x.dk);
       if (x.hasPl) s.plDays++;
       if (x.ak || x.own + x.srv) s.op++;
@@ -1880,6 +1883,17 @@ var L = (function () {
     if (E.pcs && (E.pcs.SHG || E.pcs.CAT)) t.push("Service heads counted from carcass pieces (" + ["SHG", "CAT"].filter(function (g) { return E.pcs[g]; }).map(function (g) { return f0(E.pcs[g]) + " " + nm[g]; }).join(", ") + "), as no slaughtered heads were entered.");
     return t;
   }
+  // 36.1 (Tadele): the top line in tons: reserved (the plan) against carcass kg produced, and the customer furthest below
+  // its reservation when that is half a ton or more
+  function tonHead(s) {
+    if (!s || !s.rk) return "";
+    var tn = function (kg) { return Math.round(kg / 1000).toLocaleString("en-US") + " ton"; }, nm = { SHG: "shoat", CAT: "cattle" };
+    var tc = function (t) { return String(t).toLowerCase().replace(/(^|[\s(&-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); };
+    var t = "Plan " + tn(s.rk) + ", actual " + tn(s.ak) + " (" + Math.round(s.ak / s.rk * 100) + "%).";
+    var lo = null; Object.keys(s.rcu || {}).forEach(function (k) { var o = s.rcu[k], gap = o.res - o.act; if (gap >= 500 && (!lo || gap > lo.gap)) lo = { cu: o.cu, g: o.g, gap: gap }; });
+    if (lo) t += " " + tc(cuName(lo.cu)) + " " + nm[lo.g] + " " + (Math.round(lo.gap / 100) / 10).toFixed(1).replace(/\.0$/, "") + " ton below the reservation.";
+    return t;
+  }
   // 35.2 (Tadele): the next plan, from the heads approved at ante mortem for the next day (own and service, each species
   // apart). Ante mortem is used only here, as the briefing's last part, never in the report figures.
   function nextPlan(d, getDoc) {
@@ -1895,7 +1909,8 @@ var L = (function () {
     var f0 = function (v) { return Math.round(v).toLocaleString("en-US"); }, nm = { SHG: "goat & sheep", CAT: "cattle" }, sw = { SHG: "shoat", CAT: "cattle" };
     var tc = function (t) { return String(t).toLowerCase().replace(/(^|[\s(&-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); };
     var tn = function (kg) { var t = Math.round(kg / 100) / 10; return (t % 1 ? t.toFixed(1) : String(t)) + " ton"; };
-    var res = (N.res || []).length ? " Reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
+    var resT = (N.res || []).reduce(function (a, r) { return a + r.kg; }, 0);
+    var res = (N.res || []).length ? " Plan " + tn(resT) + ", reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
     if (!N.has) return "No ante mortem entered yet for this day." + res;
     // 36.0 (Tadele): the service heads in brackets, as he writes it
     return "Ante mortem approved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
@@ -1907,7 +1922,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1940,7 +1955,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.0";
+var VERSION = "36.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4601,6 +4616,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
     '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + (md ? "" : " · against " + e(vs)) + "</div>" +
     '<div style="font:700 28px/1.15 Arial;color:#fff;margin:8px 0 0;letter-spacing:-.5px">' + nm + " briefing</div>" +
+    (md && L.tonHead(cur) ? '<div style="font:700 18px/1.4 Arial;color:#fff;margin:12px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(L.tonHead(cur)) + "</div>" : "") +   // 36.1 (Tadele)
     '<div style="font:15px/1.5 Arial;color:#DCE5EF;margin:10px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(headT) + "</div></div>";
   var html = '<div style="background:#F5F5F7;padding:16px 8px"><div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730;background:#fff;border-radius:18px;overflow:hidden;padding:0 0 16px">' +
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div><div style="padding:0 18px">' +

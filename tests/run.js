@@ -1079,6 +1079,14 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   makeEnv(CODE, sU).dailyWaitTick_();
   ok("35.4 set time: at the set time the reports go out even without Production", sU.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time"));
 }
+{ // 36.1: the top line in tons, reserved against produced, and the customer furthest below its reservation
+  const day = "2026-12-12";
+  const docs = { ["order|" + day]: [{ ic: "RS-SRV-SHG", cu: "CUS-001", q: 7000 }, { ic: "RS-SRV-CAT", cu: "CUS-002", q: 5000 }, { ic: "RS-OWN-VEAL", ch: "FC", q: 6 }, { ic: "RS-OWN-VEAL-KG", ch: "FC", q: 1000 }],
+    ["prod|" + day]: [{ ic: "PR-SRV-SHG", cu: "CUS-001", q: 7100 }, { ic: "PR-SRV-SHG-PCS", cu: "CUS-001", q: 700 }, { ic: "PR-SRV-CAT", cu: "CUS-002", q: 3000 }, { ic: "PR-SRV-CAT-PCS", cu: "CUS-002", q: 25 }] };
+  const s = L.mdSum([L.mdDay(day, (k, d) => (docs[k + "|" + d] || null), {})]), T = L.tonHead(s);
+  ok("36.1 top line: plan and actual in tons, and the customer furthest below its reservation", T === "Plan 13 ton, actual 10 ton (78%). Bilasot cattle 2 ton below the reservation.", T);
+}
+
 { // 35.2: the next plan from the next day's ante mortem
   const Ly = makeEnv(CODE, { sheets: {} }).L;
   const rows = [{ ic: "AM-OWN-SHG", q: 300 }, { ic: "AM-SRV-SHG", cu: "X", q: 650 }, { ic: "AM-OWN-CAT", q: 20 }];
@@ -1086,7 +1094,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (650 service) and 20 cattle (0 service).", Ly.nextPlanText(N));
   const res = [{ ic: "RS-SRV-CAT", cu: "CUS-002", q: 5000 }, { ic: "RS-SRV-CAT-PCS", cu: "CUS-002", q: 50 }, { ic: "RS-SRV-SHG", cu: "CUS-001", q: 6000 }, { ic: "RS-SRV-SHG", cu: "CUS-003", q: 2500 }];
   const N2 = Ly.nextPlan("2026-12-20", (k, d) => k === "am" ? rows : k === "order" ? res : null), T2 = Ly.nextPlanText(N2);
-  ok("36.0 next plan: service reservations of the day in tons per customer, shoat and cattle", / Reserved: Bilasot 5 ton cattle, Yabu 6 ton shoat, Bbm 2.5 ton shoat\.$/.test(T2), T2);
+  ok("36.0 next plan: service reservations of the day in tons per customer, shoat and cattle", / Plan 13\.5 ton, reserved: Bilasot 5 ton cattle, Yabu 6 ton shoat, Bbm 2\.5 ton shoat\.$/.test(T2), T2);
   ok("35.2 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No ante mortem entered yet for this day.");
 }
 { // 35.3: reservations in pieces and kg for every line, service too; compared with production in each unit

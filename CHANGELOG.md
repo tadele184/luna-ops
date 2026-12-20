@@ -1,5 +1,9 @@
 # Changelog
 
+## 36.1
+- The MD briefing, email and card open with a top line in tons: reserved (the plan) against carcass kg produced, and the customer furthest below its reservation.
+- The next plan gives the next day's reserved tons as its plan.
+
 ## 36.0
 - The Managing Director briefing shows service slaughter only against the confirmed plan, with no form coverage, reserved kg, no-plan or weekly by-product notes.
 - Daily performance is now Daily net revenue.
