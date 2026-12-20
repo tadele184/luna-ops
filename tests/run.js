@@ -527,14 +527,14 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ["prod|" + day]: [{ ic: "PR-SRV-SHG-PCS", cu: "CUS-001", q: 120 }, { ic: "PR-SRV-SHG", cu: "CUS-001", q: 1300 }, { ic: "PR-SRV-CAT-PCS", cu: "CUS-003", q: 4 }, { ic: "PR-SRV-CAT", cu: "CUS-003", q: 480 }]
   };
   const x = L.mdDay(day, (k, d) => docs[k + "|" + d] || null, {});
-  ok("35.5: service heads come from carcass pieces when none are entered", x.sh.SHG === 120 && x.sh.CAT === 4 && x.srv === 124 && x.shPcs === 124 && x.cu["CUS-001"].SHG.ok === 120, JSON.stringify(x.sh));
+  ok("35.5: service heads come from carcass pieces when none are entered", x.sh.SHG === 120 && x.sh.CAT === 4 && x.srv === 124 && x.shPcs.SHG === 120 && x.shPcs.CAT === 4 && x.cu["CUS-001"].SHG.ok === 120, JSON.stringify(x.sh));
   const s = L.mdSum([x]);
   const E = L.svcEcon(s.sh, 1, {}, { min: { SHG: 100, CAT: 4 }, fee: { SHG: 10, CAT: 100 }, byp: { SHG: 20, CAT: 150 } }); E.pcs = s.shPcs;
   ok("35.5: service revenue is worked out from those heads", E.sp.SHG.tot === 3600 && E.sp.CAT.tot === 1000, JSON.stringify(E.sp));
-  ok("35.5: the briefing says the heads were counted from carcass pieces", /counted from carcass pieces \(124\)/.test(L.svcEconText(E, "today").join(" ")));
+  ok("35.5: the briefing says the heads were counted from carcass pieces", /counted from carcass pieces \(120 goat & sheep, 4 cattle\)/.test(L.svcEconText(E, "today").join(" ")));
   const docs2 = Object.assign({ ["sl|" + day]: [{ ic: "AM-SRV-SHG", cu: "CUS-001", q: 118 }] }, docs);
   const x2 = L.mdDay(day, (k, d) => docs2[k + "|" + d] || null, {});
-  ok("35.5: entered slaughtered heads win; a customer without them still counts its pieces", x2.cu["CUS-001"].SHG.ok === 118 && x2.cu["CUS-003"].CAT.ok === 4 && x2.sh.SHG === 118 && x2.shPcs === 4);
+  ok("35.5: entered slaughtered heads win; a customer without them still counts its pieces", x2.cu["CUS-001"].SHG.ok === 118 && x2.cu["CUS-003"].CAT.ok === 4 && x2.sh.SHG === 118 && x2.shPcs.CAT === 4 && x2.shPcs.SHG === 0);
 }
 
 {
@@ -1083,7 +1083,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const Ly = makeEnv(CODE, { sheets: {} }).L;
   const rows = [{ ic: "AM-OWN-SHG", q: 300 }, { ic: "AM-SRV-SHG", cu: "X", q: 650 }, { ic: "AM-OWN-CAT", q: 20 }];
   const N = Ly.nextPlan("2026-12-20", (k, d) => k === "am" && d === "2026-12-20" ? rows : null);
-  ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (300 own, 650 service) and 20 cattle (20 own, 0 service).", Ly.nextPlanText(N));
+  ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (650 service) and 20 cattle (0 service).", Ly.nextPlanText(N));
+  const res = [{ ic: "RS-SRV-CAT", cu: "CUS-002", q: 5000 }, { ic: "RS-SRV-CAT-PCS", cu: "CUS-002", q: 50 }, { ic: "RS-SRV-SHG", cu: "CUS-001", q: 6000 }, { ic: "RS-SRV-SHG", cu: "CUS-003", q: 2500 }];
+  const N2 = Ly.nextPlan("2026-12-20", (k, d) => k === "am" ? rows : k === "order" ? res : null), T2 = Ly.nextPlanText(N2);
+  ok("36.0 next plan: service reservations of the day in tons per customer, shoat and cattle", / Reserved: Bilasot 5 ton cattle, Yabu 6 ton shoat, Bbm 2.5 ton shoat\.$/.test(T2), T2);
   ok("35.2 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No ante mortem entered yet for this day.");
 }
 { // 35.3: reservations in pieces and kg for every line, service too; compared with production in each unit

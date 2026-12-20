@@ -4,6 +4,8 @@
 - The Managing Director briefing shows service slaughter only against the confirmed plan, with no form coverage, reserved kg, no-plan or weekly by-product notes.
 - Daily performance is now Daily net revenue.
 - A confirmed plan can be saved as a day total for all service customers.
+- Next plan: ante mortem heads with the service share in brackets, and the day's service reservations in tons per customer.
+- The MD email lists customers ranked by revenue, with plan and slaughtered heads (shoat and cattle).
 - New Card button: the briefing as one picture to save or share on WhatsApp, with customers ranked by revenue (plan, actual and revenue).
 
 ## 35.5

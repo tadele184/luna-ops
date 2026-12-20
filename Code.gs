@@ -1259,7 +1259,7 @@ var L = (function () {
     // 35.5 (Tadele): a service customer with carcasses produced but no slaughtered heads entered is counted at one head
     // a carcass piece, per species
     Object.keys(x.cu).forEach(function (c) { ["SHG", "CAT"].forEach(function (g) { var o = x.cu[c][g]; if (o.ok || !o.pcs) return;
-      o.ok = o.pcs; x.sh[g] += o.pcs; x.hd[g] += o.pcs; x.srv += o.pcs; x.shPcs = (x.shPcs || 0) + o.pcs; }); });
+      o.ok = o.pcs; x.sh[g] += o.pcs; x.hd[g] += o.pcs; x.srv += o.pcs; x.shPcs = x.shPcs || mdZ(); x.shPcs[g] += o.pcs; }); });
     // offal: each item on its own (net of damage for its value; standard, actual and damage for its yield)
     (getDoc("offal", d) || []).forEach(function (r) { if (!r || !r.c) return; var l = offalLine(r), q = (+r.kg || 0) - (+r.dmg || 0), o = x.ofl[r.c] = x.ofl[r.c] || { pcs: 0, sk: 0, kg: 0, dmg: 0, u: l.u };
       o.pcs += +r.pcs || 0; o.sk = r2(o.sk + l.sk); o.kg = r2(o.kg + (+r.kg || 0)); o.dmg = r2(o.dmg + (+r.dmg || 0)); if (q > 0) x.of[r.c] = r2((x.of[r.c] || 0) + q); });
@@ -1288,7 +1288,7 @@ var L = (function () {
       Object.keys(x.ofl || {}).forEach(function (k) { var a = x.ofl[k], o = s.ofl[k] = s.ofl[k] || { pcs: 0, sk: 0, kg: 0, dmg: 0, u: a.u }; o.pcs += a.pcs; o.sk = r2(o.sk + a.sk); o.kg = r2(o.kg + a.kg); o.dmg = r2(o.dmg + a.dmg); });
       Object.keys(x.dkp || {}).forEach(function (k) { s.dkp[k] = r1((s.dkp[k] || 0) + x.dkp[k]); });
       Object.keys(x.cu || {}).forEach(function (c) { var a = x.cu[c], o = s.cu[c] = s.cu[c] || mdCuRow(); ["SHG", "CAT"].forEach(function (g) { ["pl", "ok", "rj", "pcs"].forEach(function (f) { o[g][f] += a[g][f]; }); o[g].kg = r1(o[g].kg + a[g].kg); }); });
-      s.shPcs = (s.shPcs || 0) + (x.shPcs || 0); s.own += x.own; s.srv += x.srv; s.rj += x.rj; s.rk = r1(s.rk + x.rk); s.ka = r1(s.ka + x.ka); s.ak = r1(s.ak + x.ak); s.dk = r1(s.dk + x.dk);
+      if (x.shPcs) { s.shPcs = s.shPcs || mdZ(); s.shPcs.SHG += x.shPcs.SHG; s.shPcs.CAT += x.shPcs.CAT; } s.own += x.own; s.srv += x.srv; s.rj += x.rj; s.rk = r1(s.rk + x.rk); s.ka = r1(s.ka + x.ka); s.ak = r1(s.ak + x.ak); s.dk = r1(s.dk + x.dk);
       if (x.hasPl) s.plDays++;
       if (x.ak || x.own + x.srv) s.op++;
       if (x.hasSt) { s.st = x.st; s.stg = { SHG: x.stg.SHG, CAT: x.stg.CAT }; s.stp = x.stp; }
@@ -1876,7 +1876,8 @@ var L = (function () {
     t.push(on.map(function (g, i) { var x = E.sp[g]; return (i ? nm[g] : nm[g].charAt(0).toUpperCase() + nm[g].slice(1)) + " " + Math.round(x.pct * 100) + "% of the " + f0(x.min) + " target (" + f0(x.h) + ")"; }).join(", ") + ".");
     if (E.gap !== null && Math.round(E.gap)) t.push(E.gap > 0 ? "The shortfall cost about " + f0(E.gap) + " ETB in fees and by-products." : "Volume above target added about " + f0(-E.gap) + " ETB.");
     // 35.5: say when service heads were counted from carcass pieces because no slaughtered heads were entered
-    if (E.pcs) t.push("Service heads counted from carcass pieces (" + f0(E.pcs) + "), as no slaughtered heads were entered.");
+    // species are never added together
+    if (E.pcs && (E.pcs.SHG || E.pcs.CAT)) t.push("Service heads counted from carcass pieces (" + ["SHG", "CAT"].filter(function (g) { return E.pcs[g]; }).map(function (g) { return f0(E.pcs[g]) + " " + nm[g]; }).join(", ") + "), as no slaughtered heads were entered.");
     return t;
   }
   // 35.2 (Tadele): the next plan, from the heads approved at ante mortem for the next day (own and service, each species
@@ -1884,12 +1885,20 @@ var L = (function () {
   function nextPlan(d, getDoc) {
     var o = { d: d, has: false, OWN: { SHG: 0, CAT: 0 }, SRV: { SHG: 0, CAT: 0 } };
     (getDoc("am", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !o[it.sg] || !(it.g in o[it.sg])) return; o.has = true; o[it.sg][it.g] += +r.q || 0; });
+    // 36.0 (Tadele): the service reservations of that day, kg per customer and species
+    o.res = []; var rk = {};
+    (getDoc("order", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || it.sg !== "SRV" || it.u !== "KG" || !r.cu || !+r.q) return; var g = PGROUP[it.p] || it.g; if (g !== "SHG" && g !== "CAT") return;
+      var k = r.cu + "|" + g; if (!rk[k]) { rk[k] = { cu: r.cu, nm: cuName(r.cu), g: g, kg: 0 }; o.res.push(rk[k]); } rk[k].kg += +r.q; });
     return o;
   }
   function nextPlanText(N) {
-    if (!N.has) return "No ante mortem entered yet for this day.";
-    var f0 = function (v) { return Math.round(v).toLocaleString("en-US"); }, nm = { SHG: "goat & sheep", CAT: "cattle" };
-    return "Ante mortem approved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.OWN[g]) + " own, " + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + ".";
+    var f0 = function (v) { return Math.round(v).toLocaleString("en-US"); }, nm = { SHG: "goat & sheep", CAT: "cattle" }, sw = { SHG: "shoat", CAT: "cattle" };
+    var tc = function (t) { return String(t).toLowerCase().replace(/(^|[\s(&-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); };
+    var tn = function (kg) { var t = Math.round(kg / 100) / 10; return (t % 1 ? t.toFixed(1) : String(t)) + " ton"; };
+    var res = (N.res || []).length ? " Reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
+    if (!N.has) return "No ante mortem entered yet for this day." + res;
+    // 36.0 (Tadele): the service heads in brackets, as he writes it
+    return "Ante mortem approved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
   }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
@@ -4493,7 +4502,13 @@ function mdMail_(w, d, own, ops, noFin) {
     td(["<b>Service and by-product revenue</b>", "", "", "", "", "<b>" + (FS0.any || bypAny ? n((FS0.any ? FS0.t : 0) + bypT) : "-") + "</b>"])) +
     (FS0.any ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No service fee is saved on the price list, so the fee revenue is not worked out.</p>') +
     (byp.length && !md ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "")) +
-    (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
+    (md && cs.length ? (function () {   // 36.0 (Tadele): customers ranked by revenue (fee and by-products per head), plan and actual, Shoat for goat & sheep
+      var E0 = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()), rv = function (c) { var t = null; ["SHG", "CAT"].forEach(function (g) { var pr = E0.ok ? E0.sp[g].per : null; if (c[g].ok && pr !== null) t = (t || 0) + c[g].ok * pr; }); return t; };
+      var hs = function (c, k) { var a = []; if (c.SHG[k]) a.push(n(c.SHG[k]) + " shoat"); if (c.CAT[k]) a.push(n(c.CAT[k]) + " cattle"); return a.join("<br>") || (k === "ok" ? "0" : "-"); };
+      return tbl(th(["#", "Customer", "Confirmed plan", "Slaughtered", "Revenue, ETB"]) + cs.map(function (c) { return { c: c, r: rv(c) }; }).sort(function (a, b) { return (b.r || 0) - (a.r || 0); }).map(function (o, i) {
+        return td([String(i + 1), e(o.c.nm), hs(o.c, "pl"), "<b>" + hs(o.c, "ok") + "</b>", "<b>" + fv(o.r) + "</b>"]); }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Revenue = fee and by-products per head × heads slaughtered.</p>';
+    })() : "") +
+    (!md && cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
       var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));
       return td([e(c.nm), "<b>" + n(c.SHG.ok) + "</b>", c.SHG.pl ? n(c.SHG.pl) + " (" + att(c.SHG.ok, c.SHG.pl) + ")" : "-", "<b>" + n(c.CAT.ok) + "</b>", c.CAT.pl ? n(c.CAT.pl) + " (" + att(c.CAT.ok, c.CAT.pl) + ")" : "-", fv(fr)]); }).join("")) : "");
   // yield: carcass weight and rejection per species, offal item by item
@@ -4540,7 +4555,7 @@ function mdMail_(w, d, own, ops, noFin) {
       return ln.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">For reference, the saved price list has ' + e(ln.join("; ")) + ". It is used in Financials, not in this forecast, until the fee is set here.</p>" : ""; })();
   // 35.0 (Tadele): service economics against the daily minimum volume (heads a day per species), with the fee and
   // the by-product revenue per head; the rates live in Settings ("srvEcon"), never in the code
-  var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()); EC.pcs = cur.shPcs || 0; var ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
+  var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()); EC.pcs = cur.shPcs || null; var ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
   var mnS = ["SHG", "CAT"].filter(function (g) { return EC.sp[g].min; }).map(function (g) { return n(EC.sp[g].min / nd(c1, c2)) + (g === "CAT" ? " cattle" : " goat & sheep"); }).join(" and ");
   var hEcon = !EC.ok ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">The daily target and the by-product rates are not set yet.</p>' :
     tbl(th(["Service", "Slaughtered", "Target", "Of target", "Fee", "By-products", "Total, ETB"]) + ["SHG", "CAT"].map(function (g) { var x = EC.sp[g];
@@ -4595,7 +4610,7 @@ function mdMail_(w, d, own, ops, noFin) {
     '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
     (md ? bar("Service performance", "against the daily target") + hEcon : "") +
     bar(md ? "Service slaughter: planned against actual" : "Slaughter: planned against actual", e(period)) + h1 +
-    ((cur.srv || cs.length) ? bar("Service slaughter", md ? "per customer" : "heads per species and customer") + h2 : "") +
+    ((cur.srv || cs.length) ? bar(md ? "Customers" : "Service slaughter", md ? "ranked by revenue" : "heads per species and customer") + h2 : "") +
     (md ? "" : bar("Service performance", "against the daily target") + hEcon) +
     bar(md ? "Daily volume" : "Meat produced, period by period", md ? "carcass kg" : "against " + e(vs)) + bars +
     bar(md ? "Carcass production" : "Carcass production and dispatch", md ? "kg, by production type" : "by species and production type") + hCar +
