@@ -1089,6 +1089,15 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   makeEnv(CODE, sM).dailyWaitTick_();
   const toM = (sM.mail || []).map(m => m.to);
   ok("36.2 MD only: just the Managing Director's email goes out, nothing to management", !!mdRow && toM.length === 1 && toM[0] === mdRow[0] + "@example.com" && sM.sheets.Log.data.some(r => r[2] === "MD briefing sent at the set time"), JSON.stringify(toM));
+  // 36.4 (Tadele): the admin's Send to MD sends that day's MD briefing now, to the MD only, and clears that day's set time
+  sM.sheets.Settings.data.find(r => r[0] === "dailyAt")[1] = JSON.stringify({ d: "2026-12-19", at: "2026-12-20 23:00", only: "md" });
+  sM.mail = []; sM.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  const rN = JSON.parse(makeEnv(CODE, sM).doPost({ postData: { contents: JSON.stringify({ u: "tadele", pin: "1234", a: "adminMdNow", d: "2026-12-19" }) } }).s);
+  const toN = (sM.mail || []).map(m => m.to);
+  ok("36.4 Send to MD: the MD alone gets it at once, and the set time of that day is cleared", rN.ok && toN.length === 1 && toN[0] === "mdtest@example.com" && sM.sheets.Settings.data.find(r => r[0] === "dailyAt")[1] === "" && sM.sheets.Log.data.some(r => r[2] === "MD briefing sent now"), JSON.stringify([rN.error, toN]));
+  const rX = JSON.parse(makeEnv(CODE, sM).doPost({ postData: { contents: JSON.stringify({ u: "robel", pin: "1234", a: "adminMdNow", d: "2026-12-19" }) } }).s);
+  ok("36.4 Send to MD: only the admin can send it", !rX.ok);
+  ok("36.4 Send to MD: the button shows to the admin on the daily briefing", /X\.su && w === "day" \? '<button class="fsbtn" id="mdSendB">/.test(html));
 }
 { // 36.1: the top line in tons, reserved against produced, and the customer furthest below its reservation
   const day = "2026-12-12";

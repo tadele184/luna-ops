@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.4
+- Send to MD: on the daily MD briefing, the admin can send that day's Managing Director email at once, to the MD only.
+
 ## 36.3
 - The MD card and email list each customer's plan, actual and attainment, then revenue.
 

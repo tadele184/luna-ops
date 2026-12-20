@@ -1955,7 +1955,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.3";
+var VERSION = "36.4";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4151,6 +4151,13 @@ function admin_(q, user) {
       setSetting_("mail", JSON.stringify(mc));
       mdTriggers_();
       log_(user.nm, "Email settings", "", "", mc.prov + " · " + mc.name + " · daily " + (mc.d ? "on" : "off") + ", weekly " + (mc.w ? "on" : "off") + ", monthly " + (mc.m ? "on" : "off"));
+    } else if (q.a === "adminMdNow") {               // 36.4 (Tadele): send a day's Managing Director briefing to the MD now, nothing else
+      if (!L.isISO(q.d) || q.d > t) return { ok: false, error: "Choose a date up to today." };
+      var toM = mails_(mdRecipients_()); if (!toM.length) return { ok: false, error: "No Managing Director has an email in the Users sheet." };
+      var A0 = dailyAtCfg_(); if (A0 && A0.d === q.d) setSetting_("dailyAt", "");     // the set-time send of that day is then not needed
+      var smM = mdSend_("day", q.d, toM);
+      log_(user.nm, "MD briefing sent now", "prod", q.d, smM.ok ? toM.length + " recipient(s), sent through " + smM.via : "not sent: " + (smM.error || "unknown"));
+      if (!smM.ok) return { ok: false, error: "Nothing was sent. " + (smM.error || "") };
     } else if (q.a === "adminMailTest") {           // 22.7: send an MD briefing to the admin's own email, to see it
       if (!okEmail_(user.email)) return { ok: false, error: "Add your email in the Users sheet (column I) first." };
       var own = canBrief_(user) && !isMd_(user), sm = mdSend_(q.w === "week" || q.w === "month" ? q.w : "day", t, [user.email], own, own);   // 26.0: the daily one as received: the Daily Management Briefing
