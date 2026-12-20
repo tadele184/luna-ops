@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.5
+- Every email subject ends with the app's name: "Daily briefing · date · LUNA Slaughterhouse App".
+
 ## 36.4
 - Send to MD: on the daily MD briefing, the admin can send that day's Managing Director email at once, to the MD only.
 

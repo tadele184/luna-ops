@@ -1097,6 +1097,8 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("36.4 Send to MD: the MD alone gets it at once, and the set time of that day is cleared", rN.ok && toN.length === 1 && toN[0] === "mdtest@example.com" && sM.sheets.Settings.data.find(r => r[0] === "dailyAt")[1] === "" && sM.sheets.Log.data.some(r => r[2] === "MD briefing sent now"), JSON.stringify([rN.error, toN]));
   const rX = JSON.parse(makeEnv(CODE, sM).doPost({ postData: { contents: JSON.stringify({ u: "robel", pin: "1234", a: "adminMdNow", d: "2026-12-19" }) } }).s);
   ok("36.4 Send to MD: only the admin can send it", !rX.ok);
+  ok("36.5 subject: ends with the app's name", (sM.mail || [])[0] && sM.mail[0].subject === "Daily briefing · Saturday 19 December 2026 · LUNA Slaughterhouse App", JSON.stringify((sM.mail || []).map(m => m.subject)));
+  ok("36.5 subject: the management briefing and the material report end with it too", /subj_\("Daily management briefing · "/.test(gs) && /subj_\("Material report · "/.test(gs) && !/"LUNA [a-z ]*briefing · "/.test(gs));
   ok("36.4 Send to MD: the button shows to the admin on the daily briefing", /X\.su && w === "day" \? '<button class="fsbtn" id="mdSendB">/.test(html));
 }
 { // 36.1: the top line in tons, reserved against produced, and the customer furthest below its reservation

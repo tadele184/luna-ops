@@ -1955,7 +1955,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.4";
+var VERSION = "36.5";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -3866,7 +3866,7 @@ function mmSendReport_(d, why) {
       '<div style="margin:10px 0 0;padding:3px 0 3px 10px;border-left:3px solid #0076A8;font:13px/1.5 Arial;color:#52627A">' + R.below.length + " below minimum, " + R.pend.length + " waiting for approval, " + R.openReq.length + " open request(s).</div>" + kpis + mmHtml_(R, H) +
       '<table style="width:100%;border-top:1px solid #E3E8EF;margin-top:20px;padding-top:8px"><tr><td style="font:700 10px Arial;letter-spacing:2px;color:#52627A">LUNA EXPORT SLAUGHTERHOUSE PLC</td><td style="text-align:right;font:11px Arial;color:#52627A">All amounts in ETB unless stated</td></tr></table>' +
       '<p style="font:11px Arial;color:#52627A;margin:6px 0 0">Approved movements only. Values use the receipt price or the price list in force on the day; items without a price show "no price".</p></div></div></div>';
-    res = to.length ? sendMail_(to, "LUNA material report · " + L.dLong(d), html) : { ok: false, error: "No recipients set." };
+    res = to.length ? sendMail_(to, subj_("Material report · " + L.dLong(d)), html) : { ok: false, error: "No recipients set." };
   } catch (err) { res = { ok: false, error: String(err && err.message || err) }; }
   raw.last = { at: now_(), ok: !!res.ok, error: res.ok ? "" : String(res.error || ""), to: to.length, via: res.via || "", why: why || "schedule" };
   mmSaveCfg_(raw);
@@ -4413,6 +4413,8 @@ function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "nul
 // The sender. Google (default): the email goes from the account that runs this server, with the name and reply-to
 // address set here. Brevo: the email goes from your own address (for example reports@lunafarmexport.com) once that
 // domain is verified in Brevo; the API key is kept on the server only and never sent to the app.
+// 36.5 (Tadele): every email subject ends with the app's name, the sender name: "Daily briefing · <date> · LUNA Slaughterhouse App"
+function subj_(t) { return t + " · " + mailCfg_().name; }
 function mailCfg_() {
   var c = {}; try { c = JSON.parse(settingsRaw_("mail") || "{}") || {}; } catch (e) { c = {}; }
   return { name: c.name && c.name !== "LUNA Ops" ? c.name : "LUNA Slaughterhouse App", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : c.prov === "relay" ? "relay" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
@@ -4645,7 +4647,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     (w === "day" ? (function () { var d1 = L.addDays(d, 1); return bar("Next plan", e(L.dLong(d1))) + '<p style="font:14px/1.5 Arial;margin:8px 0">' + e(L.nextPlanText(L.nextPlan(d1, get))) + "</p>"; })() : "") +   // 35.2 (Tadele)
     mailFoot_(e(period)) + '</div></div></div>';
-  return { subject: "LUNA " + nm.toLowerCase() + " briefing · " + period, html: html, find: B.find };
+  return { subject: subj_(nm + " briefing · " + period), html: html, find: B.find };
 }
 // 35.0 (Tadele): an email footer holds the company on the left and the date on the right, nothing else
 function mailFoot_(per) { return '<table style="width:100%;border-top:1px solid #e3e7eb;margin-top:18px;padding-top:8px"><tr><td style="font:700 10px Arial;letter-spacing:1.5px;color:#6e8592">LUNA EXPORT SLAUGHTERHOUSE PLC</td><td style="text-align:right;font:11px Arial;color:#6e8592">' + per + "</td></tr></table>"; }
@@ -4718,7 +4720,7 @@ function opsMail_(d, map, get, H) {
     (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
     bar("Next plan", e(L.dLong(L.addDays(d, 1)))) + p1(e(L.nextPlanText(L.nextPlan(L.addDays(d, 1), get)))) +   // 35.2 (Tadele)
     mailFoot_(e(H.period)) + '</div>';
-  return { subject: "LUNA daily management briefing · " + H.period, html: html, find: H.B.find };
+  return { subject: subj_("Daily management briefing · " + H.period), html: html, find: H.B.find };
 }
 function mails_(list) { return list.map(function (u) { return u.email; }); }
 // Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
