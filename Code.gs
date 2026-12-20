@@ -1245,7 +1245,7 @@ var L = (function () {
     // Production enters (doc "sl"). A day without a confirmed plan has no plan; a day without slaughtered heads has none.
     var sl = getDoc("sl", d), cp = getDoc("cp", d) || [];
     x.hasSl = !!sl;
-    cp.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu) cu(r.cu)[it.g].pl += q; });
+    cp.forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.pl[it.sg]) return; var q = +r.q || 0; x.hasPl = true; x.pl[it.sg][it.g] += q; if (it.sg === "SRV" && r.cu && r.cu !== "ALL") cu(r.cu)[it.g].pl += q; });
     // slaughtered: Production
     (sl || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; var q = +r.q || 0, g = it.g;
       x.hd[g] += q; if (it.sg === "SRV") { x.srv += q; x.sh[g] += q; if (r.cu) cu(r.cu)[g].ok += q; } else { x.own += q; x.oh[g] += q; } });
@@ -1931,7 +1931,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "35.5";
+var VERSION = "36.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4457,11 +4457,14 @@ function mdMail_(w, d, own, ops, noFin) {
   var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
   var vrS = function (a, p) { if (!cur.plDays) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
   // 34.0 (Tadele): the plan is the confirmed plan Production enters, the actual the heads Production slaughtered; ante mortem is not reported
-  var h1 = tbl(th(["Slaughter", "Confirmed plan", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
+  var h1 = tbl(th([md ? "Service slaughter" : "Slaughter", "Confirmed plan", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
+    if (md && !x.srv && !x.plS) return td([dot(x.g) + x.l, "-", "<b>0</b>", "-", "-"]);
     if (!x.heads && !x.plan) return grp(x, ": none");
+    // 36.0 (Tadele): the Managing Director sees service slaughter only
+    if (md) return td([dot(x.g) + x.l, cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"]);
     return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", vrS(x.own, x.plO), cur.plDays ? paS(x.paO) : "-"]) +
       td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"]);
-  }).join("")) + (cur.plDays ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Production saved no confirmed plan for these days, so there is nothing to compare with.</p>');
+  }).join("")) + (cur.plDays || md ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Production saved no confirmed plan for these days, so there is nothing to compare with.</p>');
   // per species: animals, meat produced, dispatched, stock, each with its change
   var spT = '<table style="width:100%;border-spacing:8px 0;margin:8px -8px 0"><tr>' + B.sp.map(function (x) {
     var r = function (l, v, u, c, s) { return '<tr><td style="font:12px Arial;color:' + grey + ';padding:5px 0;border-top:1px solid ' + line + '">' + l + '</td><td style="font:700 15px Arial;color:' + navy + ';text-align:right;padding:5px 0;border-top:1px solid ' + line + '">' + n(v) + ' <span style="font:11px Arial;color:' + grey + '">' + u + '</span><div style="font:11px Arial;color:' + grey + '">' + (c !== null && c !== undefined ? chg(c) + " vs " + vsS : s || "") + "</div></td></tr>"; };
@@ -4489,7 +4492,7 @@ function mdMail_(w, d, own, ops, noFin) {
     td(["By-product sales" + (byp.length ? " (" + byp.map(function (w) { return "W" + L.cwOf(w.w).n; }).join(", ") + ")" : ""), "", "", "", "", bypAny ? n(bypT) : "not entered"]) +
     td(["<b>Service and by-product revenue</b>", "", "", "", "", "<b>" + (FS0.any || bypAny ? n((FS0.any ? FS0.t : 0) + bypT) : "-") + "</b>"])) +
     (FS0.any ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No service fee is saved on the price list, so the fee revenue is not worked out.</p>') +
-    (byp.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "")) +
+    (byp.length && !md ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "")) +
     (cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
       var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));
       return td([e(c.nm), "<b>" + n(c.SHG.ok) + "</b>", c.SHG.pl ? n(c.SHG.pl) + " (" + att(c.SHG.ok, c.SHG.pl) + ")" : "-", "<b>" + n(c.CAT.ok) + "</b>", c.CAT.pl ? n(c.CAT.pl) + " (" + att(c.CAT.ok, c.CAT.pl) + ")" : "-", fv(fr)]); }).join("")) : "");
@@ -4507,7 +4510,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
   var NOYLD_ = /reject|yield|offal|condemn|kg a head|carcass weight|dressing/i;
-  if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t) && !/post mortem/i.test(f.t) && !(fc.liveMiss && /contribution/i.test(f.t)); });   // 35.0
+  if (md) finds = finds.filter(function (f) { return !NOYLD_.test(f.t) && !/post mortem|expected forms|of reserved .*kg was produced/i.test(f.t) && !(fc.liveMiss && /contribution/i.test(f.t)); });   // 35.0, 36.0
   var headT = B.head, hi1 = headT.indexOf(". "); if (md && hi1 > 0 && NOYLD_.test(headT.slice(hi1))) headT = headT.slice(0, hi1 + 1);
   // 27.0: carcass produced per species and production type, then dispatch and the stock at the end
   var PT = L.mdProdTypes(cur), hCar = tbl(th(["Carcass, kg", "Own local", "Export", "Service", "Produced"].concat(md ? [] : ["Dispatched", "Stock at the end"])) + B.sp.map(function (x) {
@@ -4552,7 +4555,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var neg = function (v) { return v === null || v === undefined ? "-" : "-" + n(v); };
   var h4md = tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
       td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)]) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
-      td(["<b>Daily performance</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), '<b style="color:' + (EC.perf === null ? navy : EC.perf >= 0 ? "#276C32" : "#A4431F") + '">' + fv(EC.perf) + "</b>"])) +
+      td(["<b>Daily net revenue</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), '<b style="color:' + (EC.perf === null ? navy : EC.perf >= 0 ? "#276C32" : "#A4431F") + '">' + fv(EC.perf) + "</b>"])) +
     '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Service slaughter only; own meat is not included.</p>';
   if (md) finds = finds.filter(function (f) { return !/value of output|contribution/i.test(f.t); });
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
@@ -4591,7 +4594,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money) +
     '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
     (md ? bar("Service performance", "against the daily target") + hEcon : "") +
-    bar("Slaughter: planned against actual", e(period)) + h1 +
+    bar(md ? "Service slaughter: planned against actual" : "Slaughter: planned against actual", e(period)) + h1 +
     ((cur.srv || cs.length) ? bar("Service slaughter", md ? "per customer" : "heads per species and customer") + h2 : "") +
     (md ? "" : bar("Service performance", "against the daily target") + hEcon) +
     bar(md ? "Daily volume" : "Meat produced, period by period", md ? "carcass kg" : "against " + e(vs)) + bars +
