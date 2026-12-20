@@ -1955,7 +1955,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.1";
+var VERSION = "36.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4740,7 +4740,10 @@ function dailyAtTick_() {
   var A = dailyAtCfg_(); if (!A) return null;
   if (A.at && now_() < String(A.at)) return A;
   // 35.4 (Tadele): at the set time the reports go out, with or without Production
-  setSetting_("dailyAt", ""); if (mailCfg_().d) mdEveningSend_(A.d); dailyDigestSend_(A.d);
+  setSetting_("dailyAt", "");
+  // 36.2 (Tadele): "only": "md" sends the Managing Director's own email alone; the management briefing stays unsent
+  if (A.only === "md") { var to = mails_(mdRecipients_()); if (to.length) mdSend_("day", A.d, to); log_("Server", "MD briefing sent at the set time", "prod", A.d, String(A.at || "") + " · " + to.length + " recipient(s)"); return null; }
+  if (mailCfg_().d) mdEveningSend_(A.d); dailyDigestSend_(A.d);
   log_("Server", "Daily report sent at the set time", "prod", A.d, String(A.at || ""));
   return null;
 }

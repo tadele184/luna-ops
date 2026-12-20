@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.2
+- A day's reports set for a time can go to the Managing Director alone, leaving the management briefing unsent.
+
 ## 36.1
 - The MD briefing, email and card open with a top line in tons: reserved (the plan) against carcass kg produced, and the customer furthest below its reservation.
 - The next plan gives the next day's reserved tons as its plan.

@@ -1078,6 +1078,16 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   sU.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" })]);
   makeEnv(CODE, sU).dailyWaitTick_();
   ok("35.4 set time: at the set time the reports go out even without Production", sU.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time"));
+  // 36.2 (Tadele): "only": "md" sends the Managing Director's own email alone
+  const sM = { sheets: {}, now: "2026-12-20T06:40:00Z" }; makeEnv(CODE, sM).setup();
+  sM.sheets.Users.data.push(["mdtest", "MD Test", "Managing Director", "1234", "rep", "no", "no", "Y", ""]);
+  const mdRow = sM.sheets.Users.data.find((r2, i) => i && /managing director/i.test(String(r2[2])));
+  sM.sheets.Users.data.forEach((r2, i) => { if (i) r2[8] = r2[0] + "@example.com"; });
+  sM.sheets.Settings.data.push(["mail", JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true })]);
+  sM.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 09:30", until: "2026-12-20 12:00", only: "md" })]);
+  makeEnv(CODE, sM).dailyWaitTick_();
+  const toM = (sM.mail || []).map(m => m.to);
+  ok("36.2 MD only: just the Managing Director's email goes out, nothing to management", !!mdRow && toM.length === 1 && toM[0] === mdRow[0] + "@example.com" && sM.sheets.Log.data.some(r => r[2] === "MD briefing sent at the set time"), JSON.stringify(toM));
 }
 { // 36.1: the top line in tons, reserved against produced, and the customer furthest below its reservation
   const day = "2026-12-12";
