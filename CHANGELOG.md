@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.7
+- Without reservations, the MD top line gives the confirmed plan in heads per species against the heads slaughtered, and the tons produced.
+
 ## 36.6
 - No daily email without the day's data: the daily reports and Send to MD wait until Production is entered.
 - A day's actual processing and overhead cost can replace the standard daily cost.

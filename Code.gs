@@ -1892,7 +1892,15 @@ var L = (function () {
   // 36.1 (Tadele): the top line in tons: reserved (the plan) against carcass kg produced, and the customer furthest below
   // its reservation when that is half a ton or more
   function tonHead(s) {
-    if (!s || !s.rk) return "";
+    if (!s) return "";
+    // 36.7 (Tadele): without reservations, the top line gives the confirmed plan in heads against the service heads, per
+    // species (never added together), and the tons produced
+    if (!s.rk) {
+      var pl = s.pl && s.pl.SRV, hd = s.sh || {}, sw = { SHG: "shoat", CAT: "cattle" }, f0 = function (v) { return Math.round(v).toLocaleString("en-US"); };
+      var gs = ["SHG", "CAT"].filter(function (g) { return pl && pl[g]; }); if (!gs.length) return "";
+      return "Plan " + gs.map(function (g) { return f0(pl[g]) + " " + sw[g]; }).join(" and ") + ", actual " + gs.map(function (g) { return f0(hd[g] || 0) + " " + sw[g] + " (" + Math.round((hd[g] || 0) / pl[g] * 100) + "%)"; }).join(" and ") +
+        (s.ak ? ", " + Math.round(s.ak / 1000).toLocaleString("en-US") + " ton produced" : "") + ".";
+    }
     var tn = function (kg) { return Math.round(kg / 1000).toLocaleString("en-US") + " ton"; }, nm = { SHG: "shoat", CAT: "cattle" };
     var tc = function (t) { return String(t).toLowerCase().replace(/(^|[\s(&-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); };
     var t = "Plan " + tn(s.rk) + ", actual " + tn(s.ak) + " (" + Math.round(s.ak / s.rk * 100) + "%).";
@@ -1961,7 +1969,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.6";
+var VERSION = "36.7";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],

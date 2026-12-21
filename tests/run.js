@@ -1112,6 +1112,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ["prod|" + day]: [{ ic: "PR-SRV-SHG", cu: "CUS-001", q: 7100 }, { ic: "PR-SRV-SHG-PCS", cu: "CUS-001", q: 700 }, { ic: "PR-SRV-CAT", cu: "CUS-002", q: 3000 }, { ic: "PR-SRV-CAT-PCS", cu: "CUS-002", q: 25 }] };
   const s = L.mdSum([L.mdDay(day, (k, d) => (docs[k + "|" + d] || null), {})]), T = L.tonHead(s);
   ok("36.1 top line: plan and actual in tons, and the customer furthest below its reservation", T === "Plan 13 ton, actual 10 ton (78%). Bilasot cattle 2 ton below the reservation.", T);
+  const docs2 = { ["prod|" + day]: docs["prod|" + day], ["cp|" + day]: [{ ic: "AM-SRV-SHG", cu: "CUS-001", q: 800 }, { ic: "AM-SRV-CAT", cu: "CUS-002", q: 20 }] };
+  const T2 = L.tonHead(L.mdSum([L.mdDay(day, (k, d) => (docs2[k + "|" + d] || null), {})]));
+  ok("36.7 top line: without reservations, the confirmed plan in heads per species against the heads, and the tons produced", T2 === "Plan 800 shoat and 20 cattle, actual 700 shoat (88%) and 25 cattle (125%), 10 ton produced.", T2);
 }
 
 { // 35.2: the next plan from the next day's ante mortem
