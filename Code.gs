@@ -1852,7 +1852,7 @@ var L = (function () {
   // 35.0 (Tadele): the economics of service slaughter against a daily minimum volume. cfg (kept in Settings, never in
   // the code): min = heads a day per species, byp = by-product revenue per head, fee = fee per head when the price list
   // has none, src = where the rates come from. days = the days in the period. Each species stays on its own.
-  function svcEcon(sh, days, PM, cfg) {
+  function svcEcon(sh, days, PM, cfg, dates) {
     cfg = cfg || {}; var mn = cfg.min || {}, bp = cfg.byp || {}, fe = cfg.fee || {}, out = { sp: {}, ok: false, src: cfg.src || "" };
     ["SHG", "CAT"].forEach(function (g) {
       var f = PM && PM["SRV|" + g], fee = f && f.p !== null && f.p !== undefined && f.p !== "" ? +f.p : fe[g] !== undefined && fe[g] !== "" ? +fe[g] : null;
@@ -1868,6 +1868,12 @@ var L = (function () {
     var cs = cfg.cost || {}, num = function (v) { return v === undefined || v === null || v === "" || isNaN(+v) ? null : +v; }, ad = num(cs.adm), mf = num(cs.mfg);
     out.adm = ad === null ? null : rnd(ad * (days || 1), 2); out.mfg = mf === null ? null : rnd(mf * (days || 1), 2);
     out.cost = out.adm === null && out.mfg === null ? null : rnd((out.adm || 0) + (out.mfg || 0), 2);
+    // 36.6 (Tadele): a day's actual processing and overhead cost, when given, replaces the standard for that day; the
+    // split into admin & overhead and manufacturing is then not shown
+    var cd = cfg.costDay || {};
+    if (dates && dates.some(function (d) { return num(cd[d]) !== null; })) {
+      var per0 = (ad || 0) + (mf || 0); out.cost = rnd(dates.reduce(function (a, d) { return a + (num(cd[d]) !== null ? num(cd[d]) : per0); }, 0), 2); out.adm = null; out.mfg = null; out.actual = true;
+    }
     out.perf = out.tot === null || out.cost === null ? null : rnd(out.tot - out.cost, 2);
     return out;
   }
@@ -1955,7 +1961,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.5";
+var VERSION = "36.6";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4153,6 +4159,7 @@ function admin_(q, user) {
       log_(user.nm, "Email settings", "", "", mc.prov + " · " + mc.name + " · daily " + (mc.d ? "on" : "off") + ", weekly " + (mc.w ? "on" : "off") + ", monthly " + (mc.m ? "on" : "off"));
     } else if (q.a === "adminMdNow") {               // 36.4 (Tadele): send a day's Managing Director briefing to the MD now, nothing else
       if (!L.isISO(q.d) || q.d > t) return { ok: false, error: "Choose a date up to today." };
+      if (!prodDone_(q.d)) return { ok: false, error: "Production for " + L.dLong(q.d) + " is not entered yet, so nothing was sent." };   // 36.6 (Tadele): no email without the day's data
       var toM = mails_(mdRecipients_()); if (!toM.length) return { ok: false, error: "No Managing Director has an email in the Users sheet." };
       var A0 = dailyAtCfg_(); if (A0 && A0.d === q.d) setSetting_("dailyAt", "");     // the set-time send of that day is then not needed
       var smM = mdSend_("day", q.d, toM);
@@ -4527,7 +4534,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (FS0.any ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">No service fee is saved on the price list, so the fee revenue is not worked out.</p>') +
     (byp.length && !md ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">By-product sales (offal, hides, heads, tripe, dog food) are entered weekly in Modjo local sales, so they are for the whole company week' + (byp.length > 1 ? "s" : "") + ", not for these days only.</p>" : "")) +
     (md && cs.length ? (function () {   // 36.0 (Tadele): customers ranked by revenue (fee and by-products per head), plan and actual, Shoat for goat & sheep
-      var E0 = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()), rv = function (c) { var t = null; ["SHG", "CAT"].forEach(function (g) { var pr = E0.ok ? E0.sp[g].per : null; if (c[g].ok && pr !== null) t = (t || 0) + c[g].ok * pr; }); return t; };
+      var E0 = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_(), L.range(c1, c2)), rv = function (c) { var t = null; ["SHG", "CAT"].forEach(function (g) { var pr = E0.ok ? E0.sp[g].per : null; if (c[g].ok && pr !== null) t = (t || 0) + c[g].ok * pr; }); return t; };
       var hs = function (c, k) { var a = []; if (c.SHG[k]) a.push(n(c.SHG[k]) + " shoat"); if (c.CAT[k]) a.push(n(c.CAT[k]) + " cattle"); return a.join("<br>") || (k === "ok" ? "0" : "-"); };
       var at = function (c) { return ["SHG", "CAT"].filter(function (g) { return c[g].pl || c[g].ok; }).map(function (g) { return c[g].pl ? paS(c[g].ok / c[g].pl) : "-"; }).join("<br>") || "-"; };   // 36.3 (Tadele)
       return tbl(th(["#", "Customer", "Plan", "Actual", "Attainment", "Revenue, ETB"]) + cs.map(function (c) { return { c: c, r: rv(c) }; }).sort(function (a, b) { return (b.r || 0) - (a.r || 0); }).map(function (o, i) {
@@ -4580,7 +4587,7 @@ function mdMail_(w, d, own, ops, noFin) {
       return ln.length ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">For reference, the saved price list has ' + e(ln.join("; ")) + ". It is used in Financials, not in this forecast, until the fee is set here.</p>" : ""; })();
   // 35.0 (Tadele): service economics against the daily minimum volume (heads a day per species), with the fee and
   // the by-product revenue per head; the rates live in Settings ("srvEcon"), never in the code
-  var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_()); EC.pcs = cur.shPcs || null; var ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
+  var EC = L.svcEcon(cur.sh, nd(c1, c2), PM, srvEconCfg_(), L.range(c1, c2)); EC.pcs = cur.shPcs || null; var ecT = L.svcEconText(EC, w === "day" ? "today" : w === "week" ? "this week" : "this month");
   var mnS = ["SHG", "CAT"].filter(function (g) { return EC.sp[g].min; }).map(function (g) { return n(EC.sp[g].min / nd(c1, c2)) + (g === "CAT" ? " cattle" : " goat & sheep"); }).join(" and ");
   var hEcon = !EC.ok ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">The daily target and the by-product rates are not set yet.</p>' :
     tbl(th(["Service", "Slaughtered", "Target", "Of target", "Fee", "By-products", "Total, ETB"]) + ["SHG", "CAT"].map(function (g) { var x = EC.sp[g];
@@ -4594,7 +4601,7 @@ function mdMail_(w, d, own, ops, noFin) {
   // admin & overhead and manufacturing costs a day; own meat is not in them
   var neg = function (v) { return v === null || v === undefined ? "-" : "-" + n(v); };
   var h4md = tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
-      td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)]) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
+      (EC.actual ? "" : td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)])) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
       td(["<b>Daily net revenue</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), '<b style="color:' + (EC.perf === null ? navy : EC.perf >= 0 ? "#276C32" : "#A4431F") + '">' + fv(EC.perf) + "</b>"])) +
     '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Service slaughter only; own meat is not included.</p>';
   if (md) finds = finds.filter(function (f) { return !/value of output|contribution/i.test(f.t); });
@@ -4732,7 +4739,8 @@ function mdEvening() {
   stdMasters_();     // 27.1: products added in the app (e.g. Goat Carcass); without them the reservation and production that use them read as not entered
   var c = mailCfg_(), t = today_(); if (!c.d) return;
   var A0 = dailyAtCfg_(); if (A0 && A0.d === t) return;     // 35.1: this day goes out at its set time
-  // 35.4 (Tadele): the reports go out whether or not Production is entered; a day without production reads as none
+  // 36.6 (Tadele, Dec 21): no email without the day's data; the reports wait for Production (see dailyWaitTick_)
+  if (!prodDone_(t)) { setSetting_("dailyWait", t); log_("Server", "Daily report waiting", "prod", t, "Production is not entered yet, so the daily report is not sent"); return; }
   mdEveningSend_(t);
 }
 function mdEveningSend_(t) {
@@ -4748,8 +4756,9 @@ function mdEveningSend_(t) {
 function dailyAtCfg_() { try { var o = JSON.parse(settingsRaw_("dailyAt") || "{}") || {}; return /^\d{4}-\d{2}-\d{2}$/.test(String(o.d || "")) ? o : null; } catch (e) { return null; } }
 function dailyAtTick_() {
   var A = dailyAtCfg_(); if (!A) return null;
-  if (A.at && now_() < String(A.at)) return A;
-  // 35.4 (Tadele): at the set time the reports go out, with or without Production
+  var nw = now_(); if (A.at && nw < String(A.at)) return A;
+  // 36.6 (Tadele): at the set time the reports go out only once the day's Production is entered; at "until" without it, nothing goes
+  if (!prodDone_(A.d)) { if (A.until && nw >= String(A.until)) { setSetting_("dailyAt", ""); log_("Server", "Daily report not sent", "prod", A.d, "Production was not entered by " + A.until); return null; } return A; }
   setSetting_("dailyAt", "");
   // 36.2 (Tadele): "only": "md" sends the Managing Director's own email alone; the management briefing stays unsent
   if (A.only === "md") { var to = mails_(mdRecipients_()); if (to.length) mdSend_("day", A.d, to); log_("Server", "MD briefing sent at the set time", "prod", A.d, String(A.at || "") + " · " + to.length + " recipient(s)"); return null; }
@@ -4788,7 +4797,7 @@ function dailyDigest() {
   var to = users_().filter(function (u) { return u.active && u.email && u.mgr && !have[u.email.toLowerCase()]; }).map(function (u) { return u.email; });
   if (!to.length) return;
   if (settingsRaw_("opsSent") === t) return;                      // sent once a day only
-  // 35.4 (Tadele): no longer waits for Production
+  if (!prodDone_(t)) { setSetting_("dailyWait", t); return; }    // 36.6 (Tadele): waits for Production again, see dailyWaitTick_
   setSetting_("opsSent", t);
   mdSend_("day", t, to, true, true, true);
 }

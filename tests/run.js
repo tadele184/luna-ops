@@ -1040,7 +1040,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const mrow = sD.sheets.Settings.data.find(r => r[0] === "mail"); const mv = JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true });
   if (mrow) mrow[1] = mv; else sD.sheets.Settings.data.push(["mail", mv]);
   makeEnv(CODE, sD).mdEvening();
-  ok("35.4 daily report: it goes out even when Production is not entered", (sD.mail || []).length >= 1 && !sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === "2026-12-19"));
+  ok("36.6 daily report: nothing goes out while Production is not entered; it waits", !(sD.mail || []).length && sD.sheets.Settings.data.some(r => r[0] === "dailyWait" && r[1] === "2026-12-19"));
   sD.sheets.Settings.data.push(["dailyWait", new (makeEnv(CODE, sD).Date || Date)("2026-12-18T21:00:00Z")]);
   ok("34.1 settings: a date that Sheets turned into a Date is read as the day", makeEnv(CODE, sD).settingsRaw_("dailyWait") === "2026-12-19", makeEnv(CODE, sD).settingsRaw_("dailyWait"));
   ok("34.0 emails: ante mortem columns are gone from the daily briefing, service performance has fees and by-product sales", /\["Line", "Slaughtered", "PM passed", "PM condemned"\]/.test(gs) && /Service fee revenue/.test(gs) && /By-product sales/.test(gs) && !/"Inspected", "Approved", "Held", "Rejected"/.test(gs));
@@ -1061,6 +1061,8 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("35 service performance: one or two short sentences with the net shortfall", T === "Goat & sheep 80% of the 100 target (80), cattle 125% of the 4 target (5). The shortfall cost about 350 ETB in fees and by-products.", T);
   const E2 = Lx.svcEcon({ SHG: 80, CAT: 5 }, 2, { "SRV|SHG": { p: 10 } }, { min: { SHG: 100, CAT: 4 }, byp: { SHG: 20, CAT: 150 }, fee: { CAT: 100 }, cost: { adm: 100.5, mfg: 20.25 } });
   ok("35 service financials: daily costs for the days, performance = revenue - cost", E2.adm === 201 && E2.mfg === 40.5 && E2.cost === 241.5 && E2.perf === 3650 - 241.5, E2);
+  const E3 = Lx.svcEcon({ SHG: 80, CAT: 5 }, 2, {}, { fee: { SHG: 10, CAT: 100 }, byp: { SHG: 20, CAT: 150 }, cost: { adm: 100, mfg: 20 }, costDay: { "2026-12-20": 500 } }, ["2026-12-19", "2026-12-20"]);
+  ok("36.6 service economics: a day's actual cost replaces the standard for that day, and the split is not shown", E3.cost === 620 && E3.adm === null && E3.mfg === null && E3.actual === true && E3.perf === E3.tot - 620, JSON.stringify([E3.cost, E3.perf]));
   ok("35 service economics: no rates, nothing shown", Lx.svcEcon({ SHG: 5, CAT: 0 }, 1, {}, {}).ok === false);
 }
 { // 35.1: a day's reports at a set time, only once Production is entered
@@ -1078,7 +1080,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sU = { sheets: {}, now: "2026-12-20T03:10:00Z" }; makeEnv(CODE, sU).setup();
   sU.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 00:00", until: "2026-12-20 06:00" })]);
   makeEnv(CODE, sU).dailyWaitTick_();
-  ok("35.4 set time: at the set time the reports go out even without Production", sU.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time"));
+  ok("36.6 set time: without Production nothing goes out at the set time", !sU.sheets.Log.data.some(r => r[2] === "Daily report sent at the set time") && !(sU.mail || []).length);
+  sU.now = "2026-12-20T07:10:00Z"; makeEnv(CODE, sU).dailyWaitTick_();
+  ok("36.6 set time: still no Production at the end time, so nothing is sent and the setting clears", !(sU.mail || []).length && sU.sheets.Log.data.some(r => r[2] === "Daily report not sent"));
   // 36.2 (Tadele): "only": "md" sends the Managing Director's own email alone
   const sM = { sheets: {}, now: "2026-12-20T06:40:00Z" }; makeEnv(CODE, sM).setup();
   sM.sheets.Users.data.push(["mdtest", "MD Test", "Managing Director", "1234", "rep", "no", "no", "Y", ""]);
@@ -1086,6 +1090,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   sM.sheets.Users.data.forEach((r2, i) => { if (i) r2[8] = r2[0] + "@example.com"; });
   sM.sheets.Settings.data.push(["mail", JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true })]);
   sM.sheets.Settings.data.push(["dailyAt", JSON.stringify({ d: "2026-12-19", at: "2026-12-20 09:30", until: "2026-12-20 12:00", only: "md" })]);
+  sM.sheets.Data.data.push(["prod", "2026-12-19", JSON.stringify({ rows: [{ ic: "PR-SRV-SHG", ch: "", cu: "CUS-001", q: 500 }, { ic: "PR-SRV-SHG-PCS", ch: "", cu: "CUS-001", q: 60 }] }), "robel", "2026-12-19 18:00"]);
   makeEnv(CODE, sM).dailyWaitTick_();
   const toM = (sM.mail || []).map(m => m.to);
   ok("36.2 MD only: just the Managing Director's email goes out, nothing to management", !!mdRow && toM.length === 1 && toM[0] === mdRow[0] + "@example.com" && sM.sheets.Log.data.some(r => r[2] === "MD briefing sent at the set time"), JSON.stringify(toM));

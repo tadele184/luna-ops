@@ -1,5 +1,9 @@
 # Changelog
 
+## 36.6
+- No daily email without the day's data: the daily reports and Send to MD wait until Production is entered.
+- A day's actual processing and overhead cost can replace the standard daily cost.
+
 ## 36.5
 - Every email subject ends with the app's name: "Daily briefing · date · LUNA Slaughterhouse App".
 
