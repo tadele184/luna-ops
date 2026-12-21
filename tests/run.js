@@ -1117,6 +1117,15 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("36.7 top line: without reservations, the confirmed plan in heads per species against the heads, and the tons produced", T2 === "Plan 800 shoat and 20 cattle, actual 700 shoat (88%) and 25 cattle (125%), 10 ton produced.", T2);
 }
 
+{ // 36.8 (Tadele): with emails on hold, nothing goes out, the management digest included
+  const sH = { sheets: {}, now: "2026-12-21T15:10:00Z" }; makeEnv(CODE, sH).setup();
+  sH.sheets.Users.data.forEach((r2, i) => { if (i) { r2[3] = "1234"; r2[8] = r2[0] + "@example.com"; } });
+  sH.sheets.Settings.data.push(["mail", JSON.stringify({ name: "LUNA Slaughterhouse App", prov: "google", d: true, w: true, m: true, hold: true })]);
+  sH.sheets.Data.data.push(["prod", "2026-12-21", JSON.stringify({ rows: [{ ic: "PR-SRV-SHG", ch: "", cu: "CUS-001", q: 500 }, { ic: "PR-SRV-SHG-PCS", ch: "", cu: "CUS-001", q: 60 }] }), "robel", "2026-12-21 17:00"]);
+  const eH = makeEnv(CODE, sH); eH.mdEvening(); eH.dailyDigest(); eH.dailyDigestSend_("2026-12-21");
+  ok("36.8 hold: no email at all, the management digest included, and the Log says so", !(sH.mail || []).length && sH.sheets.Log.data.some(r => r[2] === "Email held"), JSON.stringify((sH.mail || []).map(m => m.to)));
+}
+
 { // 35.2: the next plan from the next day's ante mortem
   const Ly = makeEnv(CODE, { sheets: {} }).L;
   const rows = [{ ic: "AM-OWN-SHG", q: 300 }, { ic: "AM-SRV-SHG", cu: "X", q: 650 }, { ic: "AM-OWN-CAT", q: 20 }];

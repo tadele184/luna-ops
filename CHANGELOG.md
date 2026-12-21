@@ -1,5 +1,8 @@
 # Changelog
 
+## 36.8
+- Email hold: with "hold" on in the email settings, the app sends no email at all until it is lifted.
+
 ## 36.7
 - Without reservations, the MD top line gives the confirmed plan in heads per species against the heads slaughtered, and the tons produced.
 

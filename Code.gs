@@ -1969,7 +1969,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.7";
+var VERSION = "36.8";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4432,7 +4432,7 @@ function pricesSaved_() { try { return JSON.parse(settingsRaw_("prices") || "nul
 function subj_(t) { return t + " · " + mailCfg_().name; }
 function mailCfg_() {
   var c = {}; try { c = JSON.parse(settingsRaw_("mail") || "{}") || {}; } catch (e) { c = {}; }
-  return { name: c.name && c.name !== "LUNA Ops" ? c.name : "LUNA Slaughterhouse App", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : c.prov === "relay" ? "relay" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
+  return { hold: !!c.hold, name: c.name && c.name !== "LUNA Ops" ? c.name : "LUNA Slaughterhouse App", replyTo: c.replyTo || "", prov: c.prov === "brevo" ? "brevo" : c.prov === "relay" ? "relay" : "google", from: c.from || "", d: !!c.d, w: !!c.w, m: !!c.m };
 }
 function okEmail_(x) { return /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i.test(String(x || "")); }
 // 33.1: the relay. Every email goes out from the admin's own Google Workspace address (tadele@tadelegroup.org) through
@@ -4445,6 +4445,8 @@ var RELAY_RX_ = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+\/|macro
 function srvEconCfg_() { try { return JSON.parse(settingsRaw_("srvEcon") || "{}") || {}; } catch (e) { return {}; } }
 function relayCfg_() { var r = {}; try { r = JSON.parse(settingsRaw_("mailRelay") || "{}") || {}; } catch (e) { r = {}; } return { url: RELAY_RX_.test(String(r.url || "")) ? String(r.url) : "", key: String(r.key || "") }; }
 function sendMail_(to, subject, html) {
+  // 36.8 (Tadele, Dec 21): "hold" in the email settings stops every email the app sends until he lifts it
+  if (mailCfg_().hold) { log_("Server", "Email held", "", "", "On hold: " + String(subject).slice(0, 80)); return { ok: false, error: "Emails are on hold." }; }
   to = (to || []).filter(okEmail_); if (!to.length) return { ok: false, error: "No email address." };
   var c = mailCfg_(), key = settingsRaw_("mailKey");
   if (c.prov === "relay") {
