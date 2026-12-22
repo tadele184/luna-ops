@@ -96,7 +96,7 @@ var L = (function () {
   // that is physically possible. Used to check that kg reserved or produced can come from the heads that passed.
   var YIELD = { SHG: { lo: 8, hi: 22, max: 35 }, CAT: { lo: 90, hi: 300, max: 450 } };
   // which animals each product comes from
-  var PGROUP = { VEAL: "CAT", MUTN: "SHG", LGOT: "SHG", SBFC: "CAT", SRIB: "CAT", SAGB: "CAT", RIBS: "CAT", OSSO: "CAT", SHG: "SHG", CAT: "CAT" };
+  var PGROUP = { VEAL: "CAT", MUTN: "SHG", LGOT: "SHG", GOACAR: "SHG", SPEGOA: "SHG", BHMUTC: "SHG", SBFC: "CAT", SRIB: "CAT", SAGB: "CAT", RIBS: "CAT", OSSO: "CAT", SHG: "SHG", CAT: "CAT" };
 
   var ITEM = {}, ITEMS = [];
   // v20: items and customers can come from the item_master and customer_master sheets (products and species added in the
@@ -1252,6 +1252,10 @@ var L = (function () {
     // post mortem: carcasses passed and condemned
     (getDoc("pm", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !it.g || !x.hd.hasOwnProperty(it.g)) return; x.hasPm = true; x.pmok[it.g] += +r.q || 0; x.cc[it.g] += +r.cc || 0; });
     x.rcu = {};
+    // 37.0 (Tadele): own and export slaughter by product, reserved against produced, in pieces and kg, from the forms
+    x.ownP = {};
+    [["order", "r"], ["prod", "a"]].forEach(function (dk) { (getDoc(dk[0], d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || (it.sg !== "OWN" && it.sg !== "EXP")) return; var q = +r.q || 0; if (!q) return;
+      var o = x.ownP[it.p] = x.ownP[it.p] || { p: it.p, g: PGROUP[it.p] || "", rk: 0, rp: 0, ak: 0, ap: 0 }; o[dk[1] + (it.u === "KG" ? "k" : "p")] = r1(o[dk[1] + (it.u === "KG" ? "k" : "p")] + q); }); });
     p.items.forEach(function (it) { if (it.u === "KG" && it.res && it.sg === "SRV" && it.cu && PGROUP[it.p]) { var rq = x.rcu[it.cu + "|" + PGROUP[it.p]] = x.rcu[it.cu + "|" + PGROUP[it.p]] || { cu: it.cu, g: PGROUP[it.p], res: 0, act: 0 }; rq.res = r1(rq.res + it.res); rq.act = r1(rq.act + (it.act || 0)); }   // 36.1
       if (it.u === "KG" && it.res) { x.rk = r1(x.rk + it.res); x.ka = r1(x.ka + (it.act || 0)); if (PGROUP[it.p]) { x.rkg[PGROUP[it.p]] = r1(x.rkg[PGROUP[it.p]] + it.res); x.kag[PGROUP[it.p]] = r1(x.kag[PGROUP[it.p]] + (it.act || 0)); } } var k = it.ak || 0, n = it.ap || 0, g = PGROUP[it.p], K = it.sg + "|" + it.p;
       if (n) x.pp[K] = (x.pp[K] || 0) + n;
@@ -1284,6 +1288,7 @@ var L = (function () {
         ["OWN", "SRV"].forEach(function (sg) { s.pl[sg][g] += ((x.pl || {})[sg] || {})[g] || 0; s.rjs[sg][g] += ((x.rjs || {})[sg] || {})[g] || 0; s.kgs[sg][g] = r1(s.kgs[sg][g] + (((x.kgs || {})[sg] || {})[g] || 0)); });
       });
       ["OWN", "EXP", "SRV"].forEach(function (g) { s.seg[g] = r1(s.seg[g] + (x.seg[g] || 0)); });
+      s.ownP = s.ownP || {}; Object.keys(x.ownP || {}).forEach(function (k) { var a = x.ownP[k], o = s.ownP[k] = s.ownP[k] || { p: a.p, g: a.g, rk: 0, rp: 0, ak: 0, ap: 0 }; ["rk", "rp", "ak", "ap"].forEach(function (f) { o[f] = r1(o[f] + a[f]); }); });   // 37.0
       Object.keys(x.pk || {}).forEach(function (k) { s.pk[k] = r1((s.pk[k] || 0) + x.pk[k]); });
       Object.keys(x.pp || {}).forEach(function (k) { s.pp[k] = (s.pp[k] || 0) + x.pp[k]; });
       Object.keys(x.of || {}).forEach(function (k) { s.of[k] = r2((s.of[k] || 0) + x.of[k]); });
@@ -1889,6 +1894,25 @@ var L = (function () {
     if (E.pcs && (E.pcs.SHG || E.pcs.CAT)) t.push("Service heads counted from carcass pieces (" + ["SHG", "CAT"].filter(function (g) { return E.pcs[g]; }).map(function (g) { return f0(E.pcs[g]) + " " + nm[g]; }).join(", ") + "), as no slaughtered heads were entered.");
     return t;
   }
+  // 37.0 (Tadele): own and export slaughter for the Managing Director, product by product (never added across
+  // species): reserved against produced in pieces and kg, and the value at the saved prices
+  function mdOwn(s, PM) {
+    PM = PM || {};
+    var rows = Object.keys(s.ownP || {}).map(function (k) { var o = s.ownP[k], pr = PM["OWN|" + k] || PM["EXP|" + k], pv = pr && pr.p !== null && pr.p !== undefined && pr.p !== "" ? +pr.p : null;
+      return { p: k, nm: mdPName(k), g: o.g, rk: o.rk, rp: o.rp, ak: o.ak, ap: o.ap, att: o.rk ? o.ak / o.rk : o.rp ? o.ap / o.rp : null, pr: pv, val: pv === null ? null : rnd(o.ak * pv, 2) }; })
+      .filter(function (r) { return r.rk || r.rp || r.ak || r.ap; }).sort(function (a, b) { return (a.g === b.g ? 0 : a.g === "SHG" ? -1 : 1) || b.ak - a.ak; });
+    var t = { rk: 0, ak: 0, val: 0, priced: true }; rows.forEach(function (r) { t.rk = r1(t.rk + r.rk); t.ak = r1(t.ak + r.ak); if (r.val === null) { if (r.ak) t.priced = false; } else t.val = rnd(t.val + r.val, 2); });
+    return { rows: rows, t: t, heads: { SHG: (s.oh || {}).SHG || 0, CAT: (s.oh || {}).CAT || 0 } };
+  }
+  function mdTop(s, PM) {
+    var tn = function (kg) { var t = kg / 1000; return (t >= 10 ? Math.round(t).toLocaleString("en-US") : (Math.round(t * 10) / 10).toFixed(1).replace(/\.0$/, "")) + " ton"; };
+    var O = mdOwn(s, PM), own = "", srv = "";
+    if (O.t.rk || O.t.ak) own = "Own: " + (O.t.rk ? "reserved " + tn(O.t.rk) + ", produced " + tn(O.t.ak) + " (" + Math.round(O.t.ak / O.t.rk * 100) + "%)" : "produced " + tn(O.t.ak) + ", no reservation entered") + ".";
+    var sk = (s.seg || {}).SRV || 0, pl = s.pl && s.pl.SRV, hd = s.sh || {}, sw = { SHG: "shoat", CAT: "cattle" }, f0 = function (v) { return Math.round(v).toLocaleString("en-US"); };
+    var gs = ["SHG", "CAT"].filter(function (g) { return (pl && pl[g]) || hd[g]; });
+    if (gs.length || sk) srv = "Service: " + gs.map(function (g) { return f0(hd[g] || 0) + " " + sw[g] + (pl && pl[g] ? " of " + f0(pl[g]) + " planned (" + Math.round((hd[g] || 0) / pl[g] * 100) + "%)" : ""); }).join(" and ") + (sk ? (gs.length ? ", " : "") + tn(sk) + " produced" : "") + ".";
+    return { own: own, srv: srv, t: [own, srv].filter(String).join(" ") };
+  }
   // 36.1 (Tadele): the top line in tons: reserved (the plan) against carcass kg produced, and the customer furthest below
   // its reservation when that is half a ton or more
   function tonHead(s) {
@@ -1936,7 +1960,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1969,7 +1993,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "36.8";
+var VERSION = "37.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4640,17 +4664,30 @@ function mdMail_(w, d, own, ops, noFin) {
       ["Value of output", fc.tot, fbT ? (fc.tot - fbT) / fbT : null, "#0076A8", "at the saved prices"],
       [fc.liveMiss ? "Contribution before own livestock" : "Contribution", fc.margin, null, fc.margin >= 0 ? "#3DAA35" : "#E6332A", "after processing and fixed cost" + (fc.liveMiss || !fc.cost.live ? "" : " and own livestock")]
     ].map(function (k) { return '<td style="width:50%;vertical-align:top;padding:0 6px"><div style="border:1px solid ' + line + ";border-left:4px solid " + k[3] + ';border-radius:12px;padding:12px 14px;background:#fff"><div style="font:10px Arial;letter-spacing:.6px;text-transform:uppercase;color:' + grey + '">' + k[0] + '</div><div style="font:700 24px Arial;color:' + navy + ';margin-top:4px;letter-spacing:-.3px">' + n(k[1]) + ' <span style="font:12px Arial;color:' + grey + '">ETB</span></div><div style="font:11px Arial;color:' + grey + ';margin-top:3px">' + (k[2] !== null ? pill(k[2]) + " vs " + e(vsS) + " · " : "") + k[4] + "</div></div></td>"; }).join("") + "</tr></table>";
+  // 37.0 (Tadele): the Managing Director's briefing reports own and service slaughter apart: one top line each, an own
+  // section (reserved against produced per product, valued at the saved prices) and the service sections
+  var TOP = md ? L.mdTop(cur, PM) : null, OWN = md ? L.mdOwn(cur, PM) : null;
+  var hOwn = "";
+  if (md && OWN.rows.length) {
+    var pk = function (p, k) { var a = []; if (p) a.push(n(p) + " pcs"); if (k) a.push(n(k, k % 1 ? 1 : 0) + " kg"); return a.join(" · ") || "-"; };
+    hOwn = tbl(th(["Product", "Reserved", "Produced", "Attainment", "Value, ETB"]) + OWN.rows.map(function (r) {
+      return td([(r.g ? dot(r.g) : "") + e(r.nm), pk(r.rp, r.rk), "<b>" + pk(r.ap, r.ak) + "</b>", r.att === null ? "-" : paS(r.att), r.val === null ? "no price" : n(r.val)]); }).join("") +
+      td(["<b>Own total</b>", OWN.t.rk ? n(OWN.t.rk) + " kg" : "-", "<b>" + n(OWN.t.ak) + " kg</b>", OWN.t.rk ? paS(OWN.t.ak / OWN.t.rk) : "-", "<b>" + n(OWN.t.val) + "</b>"])) +
+      '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">' + (OWN.heads.SHG || OWN.heads.CAT ? "Own heads slaughtered: " + [OWN.heads.SHG ? n(OWN.heads.SHG) + " shoat" : "", OWN.heads.CAT ? n(OWN.heads.CAT) + " cattle" : ""].filter(String).join(" and ") + ". " : "") +
+      "Value at the saved prices" + (OWN.t.priced ? "" : ", for the products that have a price") + "; own livestock cost is not part of it." + "</p>";
+  }
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
     '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + (md ? "" : " · against " + e(vs)) + "</div>" +
     '<div style="font:700 28px/1.15 Arial;color:#fff;margin:8px 0 0;letter-spacing:-.5px">' + nm + " briefing</div>" +
-    (md && L.tonHead(cur) ? '<div style="font:700 18px/1.4 Arial;color:#fff;margin:12px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(L.tonHead(cur)) + "</div>" : "") +   // 36.1 (Tadele)
-    '<div style="font:15px/1.5 Arial;color:#DCE5EF;margin:10px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(headT) + "</div></div>";
+    (md && TOP.t ? [TOP.own, TOP.srv].filter(String).map(function (t, i) { return '<div style="font:700 17px/1.4 Arial;color:#fff;margin:' + (i ? 8 : 12) + 'px 0 0;padding-left:12px;border-left:3px solid ' + (i || !TOP.own ? "#0076A8" : "#3DAA35") + '">' + e(t) + "</div>"; }).join("") :   // 37.0
+    '<div style="font:15px/1.5 Arial;color:#DCE5EF;margin:10px 0 0;padding-left:12px;border-left:3px solid #F39200">' + e(headT) + "</div>") + "</div>";
   var html = '<div style="background:#F5F5F7;padding:16px 8px"><div style="max-width:660px;margin:0 auto;font-family:Arial;color:#1c2730;background:#fff;border-radius:18px;overflow:hidden;padding:0 0 16px">' +
     '<div style="height:5px;background:#E6332A;background:linear-gradient(90deg,#E6332A 25%,#F39200 25% 50%,#3DAA35 50% 75%,#0076A8 75%)"></div><div style="padding:0 18px">' +
     '<table style="width:100%;margin:14px 0 0"><tr><td><img src="https://tadele184.github.io/luna-ops/logo.png" alt="LUNA" height="34" style="height:34px"></td><td style="text-align:right;font:700 10px Arial;letter-spacing:1.5px;color:' + grey + '">' + (own ? nm.toUpperCase() + " BRIEFING" : "MANAGING DIRECTOR BRIEFING") + "</td></tr></table>" +
     hero +
     (md ? "" : '<table style="width:100%;border-spacing:0;margin:14px -6px 0;width:calc(100% + 12px)"><tr>' + B.sp.map(spCard).join("") + "</tr></table>" + money) +
     '<div style="font:700 15px Arial;color:' + navy + ';margin:20px 0 2px">What this means</div>' + findT +
+    (md && hOwn ? bar("Own slaughter", "reserved against produced, " + e(period)) + hOwn : "") +
     (md ? bar("Service performance", "against the daily target") + hEcon : "") +
     bar(md ? "Service slaughter: planned against actual" : "Slaughter: planned against actual", e(period)) + h1 +
     ((cur.srv || cs.length) ? bar(md ? "Customers" : "Service slaughter", md ? "ranked by revenue" : "heads per species and customer") + h2 : "") +
@@ -4660,7 +4697,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Stock reconciliation", "chiller ledger, kg") + hStk) +
     (md ? "" : bar("Yield and performance", "") + h3) +
     (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
-    (md ? bar("Financials", "service slaughter, ETB") + h4md : bar("Financials", "at the saved prices, ETB") + h4) +
+    (md ? bar("Service financials", "service slaughter, ETB") + h4md : bar("Financials", "at the saved prices, ETB") + h4) +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     (w === "day" ? (function () { var d1 = L.addDays(d, 1); return bar("Next plan", e(L.dLong(d1))) + '<p style="font:14px/1.5 Arial;margin:8px 0">' + e(L.nextPlanText(L.nextPlan(d1, get))) + "</p>"; })() : "") +   // 35.2 (Tadele)
     mailFoot_(e(period)) + '</div></div></div>';

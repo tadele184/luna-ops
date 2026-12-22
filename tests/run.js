@@ -1117,6 +1117,18 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("36.7 top line: without reservations, the confirmed plan in heads per species against the heads, and the tons produced", T2 === "Plan 800 shoat and 20 cattle, actual 700 shoat (88%) and 25 cattle (125%), 10 ton produced.", T2);
 }
 
+{ // 37.0 (Tadele): own and service kept apart in the MD briefing, each against its own plan
+  const day = "2026-12-12";
+  const docs = { ["order|" + day]: [{ ic: "RS-OWN-VEAL", ch: "FC", q: 6 }, { ic: "RS-OWN-VEAL-KG", ch: "FC", q: 1000 }],
+    ["prod|" + day]: [{ ic: "PR-OWN-VEAL", ch: "FC", q: 6 }, { ic: "PR-OWN-VEAL-KG", ch: "FC", q: 900 }, { ic: "PR-SRV-SHG", cu: "CUS-001", q: 7100 }, { ic: "PR-SRV-SHG-PCS", cu: "CUS-001", q: 700 }, { ic: "PR-SRV-CAT", cu: "CUS-002", q: 3000 }, { ic: "PR-SRV-CAT-PCS", cu: "CUS-002", q: 25 }] };
+  const s = L.mdSum([L.mdDay(day, (k, d) => (docs[k + "|" + d] || null), {})]), PM = { "OWN|VEAL": { p: 100 } };
+  const O = L.mdOwn(s, PM), T = L.mdTop(s, PM);
+  ok("37.0 own: reserved against produced kg per product, valued at the saved price", O.rows.length === 1 && O.rows[0].rk === 1000 && O.rows[0].ak === 900 && Math.round(O.rows[0].att * 100) === 90 && O.t.val === 90000, JSON.stringify(O));
+  ok("37.0 top line: own against its own reservation", T.own === "Own: reserved 1 ton, produced 0.9 ton (90%).", T.own);
+  ok("37.0 top line: service on its own line, never against the own reservation", T.srv === "Service: 700 shoat and 25 cattle, 10 ton produced.", T.srv);
+  ok("37.0 MD email: own and service sections, and service financials", /bar\("Own slaughter"/.test(gs) && /"Service financials"/.test(gs) && /TOP\.own/.test(gs) && /TOP\.srv/.test(gs));
+}
+
 { // 36.8 (Tadele): with emails on hold, nothing goes out, the management digest included
   const sH = { sheets: {}, now: "2026-12-21T15:10:00Z" }; makeEnv(CODE, sH).setup();
   sH.sheets.Users.data.forEach((r2, i) => { if (i) { r2[3] = "1234"; r2[8] = r2[0] + "@example.com"; } });

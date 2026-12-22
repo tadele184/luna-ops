@@ -1,5 +1,10 @@
 # Changelog
 
+## 37.0
+- MD briefing keeps own and service apart: an own top line (reserved against produced, tons) and a service top line (heads and tons), each against its own plan.
+- New Own slaughter section per product: reserved and produced kg, attainment, value at the saved prices. The financials section is now Service financials.
+- The same split in the in-app MD briefing and the WhatsApp card. Goat carcass counts as goat and sheep.
+
 ## 36.8
 - Email hold: with "hold" on in the email settings, the app sends no email at all until it is lifted.
 
