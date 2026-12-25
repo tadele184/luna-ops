@@ -818,7 +818,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     if (process.env.DUMP) { require("fs").writeFileSync("/tmp/md.html", M); require("fs").writeFileSync("/tmp/mdw.html", W); }
     ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
     ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
-    ok("27 MD briefing: planned, actual, variance and attainment", /Confirmed plan/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
+    ok("27 MD briefing: planned, actual, variance and attainment", /Plan \(reservation\)/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
     ok("35 MD briefing: minimal: carcass production and service economics, no dispatch, stock or forecast tables", ["Carcass production", "Service performance", "Daily volume"].every(t => M.indexOf(t) >= 0) && !/Stock reconciliation|Service slaughter economics|>Dispatched<|Stock at the end/.test(M));
     const OW = makeEnv(CODE, sA).mdMail_("week", D, true, false).html;
     ok("35 own briefing: keeps dispatch, stock reconciliation and the forecast", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => OW.indexOf(t) >= 0));

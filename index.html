@@ -3038,7 +3038,7 @@ var L = (function () {
     var res = (N.res || []).length ? " Plan " + tn(resT) + ", reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
     if (!N.has) return res ? res.slice(1) : "No reservation entered yet for this day.";
     // 36.0 (Tadele): the service heads in brackets, as he writes it; 38.0: from the reservation of that day
-    return "Reserved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
+    return "Reserved " + ["SHG", "CAT"].filter(function (g) { return N.OWN[g] + N.SRV[g]; }).map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + " (" + f0(N.SRV[g]) + " service)"; }).join(" and ") + "." + res;
   }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
@@ -5658,7 +5658,7 @@ var XL = (function () {
       // 1. planned against actual slaughter, per species, own and service each against its own plan
       var paC = function (v) { return '<b class="' + (v === null || v === undefined ? "" : v >= 0.95 ? "ok-t" : "bad-t") + '">' + mdPct(v) + "</b>"; };
       var mdo = !MD.own;
-      var pv = '<table class="rt mdt"><tr><th>' + (mdo ? "Service slaughter" : "Slaughter") + '</th><th>Confirmed plan</th><th>Slaughtered</th><th>Variance</th><th>Attainment</th></tr>' + B.sp.map(function (x) {
+      var pv = '<table class="rt mdt"><tr><th>' + (mdo ? "Service slaughter" : "Slaughter") + '</th><th>Plan (reservation)</th><th>Slaughtered</th><th>Variance</th><th>Attainment</th></tr>' + B.sp.map(function (x) {
         // 36.0 (Tadele): the Managing Director sees service slaughter only
         if (mdo) { var dS = x.srv - (x.plS || 0); return '<tr><td><i class="mddot" style="background:' + MD_COL[x.g] + '"></i>' + esc(x.l) + "</td><td>" + (cur.plDays ? fmt(x.plS) : "-") + "</td><td><b>" + fmt(x.srv) + "</b></td><td>" + (cur.plDays ? (dS > 0 ? "+" : "") + fmt(dS) + "</td><td>" + paC(x.paS) : "-</td><td>-") + "</td></tr>"; }
         if (!x.heads && !x.plan) return '<tr class="mdgrp"><td colspan="5"><i class="mddot" style="background:' + MD_COL[x.g] + '"></i>' + esc(x.l) + ': none</td></tr>';
@@ -5682,7 +5682,7 @@ var XL = (function () {
       if (cur.srv || cs.length) {
         // 34.0: service performance: the confirmed plan against the heads slaughtered, fee revenue, and by-product sales (weekly)
         var FS0 = L.svcFees(cur.sh, PM), byp = (r.byp || []).filter(function (w) { return w.w <= P.c2 && addDays(w.w, 6) >= P.c1; }), bypT = 0, bypAny = false; byp.forEach(function (w) { if (w.has) { bypT += w.t; bypAny = true; } });
-        var sv = '<table class="rt mdt"><tr><th>Service</th><th>Confirmed plan</th><th>Slaughtered</th><th>Attainment</th><th>kg a head</th><th>Fee revenue, ETB</th></tr>' + SP.map(function (g) {
+        var sv = '<table class="rt mdt"><tr><th>Service</th><th>Plan (reservation)</th><th>Slaughtered</th><th>Attainment</th><th>kg a head</th><th>Fee revenue, ETB</th></tr>' + SP.map(function (g) {
           var k = g[0]; return "<tr><td><i class=\"mddot\" style=\"background:" + MD_COL[k] + '"></i>' + esc(g[1]) + "</td><td>" + fmt(cur.pl.SRV[k]) + "</td><td><b>" + fmt(cur.sh[k]) + "</b></td><td>" + (cur.pl.SRV[k] ? paC(cur.sh[k] / cur.pl.SRV[k]) : "-") + "</td><td>" + fmt(cur.cws[k], 1) + "</td><td>" + (fee(k) === null ? "-" : mdE(cur.sh[k] * fee(k))) + "</td></tr>";
         }).join("") + '<tr class="tot"><td>Service fee revenue</td><td></td><td></td><td></td><td></td><td>' + (FS0.any ? mdE(FS0.t) : "-") + "</td></tr>" +
           (mdo ? "</table>" : "<tr><td>By-product sales" + (byp.length ? " (" + byp.map(function (w) { return "W" + L.cwOf(w.w).n; }).join(", ") + ")" : "") + "</td><td></td><td></td><td></td><td></td><td>" + (bypAny ? mdE(bypT) : "not entered") + "</td></tr>" +

@@ -2007,7 +2007,7 @@ var L = (function () {
     var res = (N.res || []).length ? " Plan " + tn(resT) + ", reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
     if (!N.has) return res ? res.slice(1) : "No reservation entered yet for this day.";
     // 36.0 (Tadele): the service heads in brackets, as he writes it; 38.0: from the reservation of that day
-    return "Reserved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
+    return "Reserved " + ["SHG", "CAT"].filter(function (g) { return N.OWN[g] + N.SRV[g]; }).map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + " (" + f0(N.SRV[g]) + " service)"; }).join(" and ") + "." + res;
   }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
@@ -4584,7 +4584,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
   var vrS = function (a, p) { if (!cur.plDays) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
   // 34.0 (Tadele): the plan is the confirmed plan Production enters, the actual the heads Production slaughtered; ante mortem is not reported
-  var h1 = tbl(th([md ? "Service slaughter" : "Slaughter", "Confirmed plan", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
+  var h1 = tbl(th([md ? "Service slaughter" : "Slaughter", "Plan (reservation)", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
     if (md && !x.srv && !x.plS) return td([dot(x.g) + x.l, "-", "<b>0</b>", "-", "-"]);
     if (!x.heads && !x.plan) return grp(x, ": none");
     // 36.0 (Tadele): the Managing Director sees service slaughter only
@@ -4613,7 +4613,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var att = function (a, pl) { return pl ? paS(a / pl) : "-"; }, fv = function (v) { return v === null || v === undefined ? "-" : n(v); };
   var byp = []; try { byp = L.bypWeeks(fsLines_(), fsProd_(), c1, c2); } catch (eB) { byp = []; }
   var bypT = 0, bypAny = false; byp.forEach(function (w) { if (w.has) { bypT += w.t; bypAny = true; } });
-  var h2 = (md ? "" : tbl(th(["Service", "Confirmed plan", "Slaughtered", "Attainment", "kg a head", "Fee revenue, ETB"]) + ["SHG", "CAT"].map(function (g) {
+  var h2 = (md ? "" : tbl(th(["Service", "Plan (reservation)", "Slaughtered", "Attainment", "kg a head", "Fee revenue, ETB"]) + ["SHG", "CAT"].map(function (g) {
       return td([dot(g) + (g === "SHG" ? "Goat & sheep" : "Cattle"), n(cur.pl.SRV[g]), "<b>" + n(cur.sh[g]) + "</b>", att(cur.sh[g], cur.pl.SRV[g]), n(cur.cws[g], 1), fv(FS0[g])]); }).join("") +
     td(["<b>Service fee revenue</b>", "", "", "", "", "<b>" + (FS0.any ? n(FS0.t) : "-") + "</b>"]) +
     td(["By-product sales" + (byp.length ? " (" + byp.map(function (w) { return "W" + L.cwOf(w.w).n; }).join(", ") + ")" : ""), "", "", "", "", bypAny ? n(bypT) : "not entered"]) +
