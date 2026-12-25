@@ -46,7 +46,7 @@ ok("correction saved", r.ok && r.replaced);
 const au = st.sheets.Audit.data.slice(1);
 ok("audit trail old -> new", au.some(a => a[4] === "VLIV" && a[5] === "kg" && a[6] === "6" && a[7] === "6.5"), au);
 call({ a: "adminFlags", reasons: true });
-r = call({ a: "save", k: "offal", d, rows: [{ c: "VLIV", pcs: 4, kg: 0.5 }] });
+r = call({ a: "save", k: "offal", d, rows: [{ c: "VHRT", pcs: 4, kg: 0.2 }] });
 ok("warning needs a reason when switched on", r.needWhy && r.warn.length, r);
 r = call({ a: "save", k: "offal", d, rows: [{ c: "VLIV", pcs: 4, kg: 0.5 }], why: "test" });
 ok("saved with a reason", r.ok);
@@ -375,7 +375,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   // offal: every item on its own, never one combined figure
   const lines = [{ c: "VLIV", pcs: 6, kg: 8.5, std: 0.82 }, { c: "VHRT", pcs: 6, kg: 4.1, std: 0.8 }, { c: "VLIV", pcs: 2, kg: 1.4, std: 0.82 }].map(L.offalLine), t = L.offalTot(lines);
   ok("offal: totals are per item only", Object.keys(t).every(k => k === "n" || typeof t[k] !== "number") && t.list.length === 2 && t.items.VLIV.kg === 9.9 && t.items.VLIV.pcs === 8, t);
-  ok("offal: each item's yield is its own actual / its own standard", Math.abs(t.items.VLIV.y - 9.9 / L.r2(L.r2(6 * 0.82) + L.r2(2 * 0.82))) < 1e-9 && Math.abs(t.items.VHRT.y - 4.1 / L.r2(6 * 0.8)) < 1e-9);
+  ok("offal: each item's yield is its own actual / its own standard", Math.abs(t.items.VHRT.y - 4.1 / L.r2(6 * 0.8)) < 1e-9);
+  // 38.0 (Tadele): liver on actual figures only
+  const lv = L.offalLine({ c: "VLIV", pcs: 6, kg: 10, dmg: 2, std: 0.82 });
+  ok("38.0 liver: no standard, no yield and no grade, only actual, accepted and rejected", lv.sk === 0 && lv.y === null && lv.st === "" && lv.dif === null && lv.nor === 8 && Math.abs(lv.ar - 0.8) < 1e-9 && Math.abs(lv.dr - 0.2) < 1e-9 && t.items.VLIV.y === null, JSON.stringify(lv));
   const guard = [];
   [["index.html", html], ["Code.gs", gs]].forEach(([fn, src]) => {
     const asg = /(\w+)\s*=\s*(?:L\.)?offalTot\(/g; let m;
@@ -977,31 +980,10 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sV = { sheets: {}, now: "2026-12-18T09:00:00Z" }; makeEnv(CODE, sV).setup(); sV.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
   sV.sheets.Users.data.push(["vw1", "Viewer One", "Viewer", "1234", "", "no", "no", "Y", ""]);
   const cV = (o, u) => JSON.parse(makeEnv(CODE, sV).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
-  const D = "2026-12-18", cu = cV({ a: "svtData" }, "robel").cust.filter(c => !c.own)[0].id;
-  ok("34.0 tracker: Own & export is in the plan list, and takes no carcass weights", cV({ a: "svtData" }, "robel").cust[0].id === "OWN" && !cV({ a: "svtHcw", d: D, cu: "OWN", sp: "GOT", add: [10] }, "robel").ok);
-  const x1 = cV({ a: "ctx" }, "robel").ctx.svt, x2 = cV({ a: "ctx" }, "henok").ctx.svt, x3 = cV({ a: "ctx" }, "vw1").ctx.svt, x4 = cV({ a: "ctx" }, "getamesay").ctx.svt;
-  ok("33.0 access: production enters, the plant manager reads, others see nothing", x1.e && x1.v && x2.v && !x2.e && !x3.v && !x4.v, [x1, x2, x3, x4]);
-  ok("33.0 access: a reader can't save, and an ordinary user can't read", !cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", cf: 5 }] }, "henok").ok && !cV({ a: "svtData" }, "vw1").ok);
-  const b1 = cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", pl: 12, bk: "12", cf: 10 }, { cu, sp: "CAT", pl: "", bk: "", cf: "" }] }, "robel");
-  ok("33.0 plan: planned, booked and confirmed heads save; an empty line saves nothing", b1.ok && b1.book.length === 1 && b1.book[0].cf === 10 && b1.book[0].pl === 12, b1.error || b1.book);
-  ok("33.0 plan: heads must be whole numbers, and a changed line needs the reason", !cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", cf: 1.5 }] }, "robel").ok && cV({ a: "svtBook", d: D, lines: [{ cu, sp: "GOT", pl: 12, bk: 12, cf: 11 }] }, "robel").confirm === true);
-  const h1 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [11.2, "12.4", 10.9, ""] }, "robel");
-  ok("33.0 weights: carcasses get numbers 1, 2, 3 and empty boxes are skipped", h1.ok && h1.hcw.map(r => r.no + ":" + r.kg).join() === "1:11.2,2:12.4,3:10.9", h1.error || h1.hcw);
-  const h2 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [9.8] }, "robel");
-  ok("33.0 weights: a later save goes on from the last number", h2.ok && L.svcHcwEff(h2.hcw).map(r => r.no).join() === "1,2,3,4");
-  ok("33.0 weights: a weight outside the range for the species is refused", !cV({ a: "svtHcw", d: D, cu, sp: "GOT", add: [112] }, "robel").ok && !cV({ a: "svtHcw", d: D, cu, sp: "CAT", add: [12] }, "robel").ok);
-  ok("33.0 weights: a future day is refused", !cV({ a: "svtHcw", d: "2026-12-19", cu, sp: "GOT", add: [10] }, "robel").ok);
-  ok("33.0 weights: changing or taking out a saved carcass needs the reason", cV({ a: "svtHcw", d: D, cu, sp: "GOT", set: [{ no: 2, kg: "" }] }, "robel").confirm === true);
-  const h3 = cV({ a: "svtHcw", d: D, cu, sp: "GOT", set: [{ no: 2, kg: "" }, { no: 3, kg: 11.9 }], why: "Scale typing error" }, "robel");
-  const E = L.svcHcwEff(h3.hcw);
-  ok("33.0 weights: a taken-out carcass keeps its row, the change counts, and both are audited", h3.ok && E.map(r => r.no + ":" + r.kg).join() === "1:11.2,3:11.9,4:9.8" && sV.sheets.svc_hcw.data.length === 7 && sV.sheets.Audit.data.filter(r => r[2] === "Hot carcass weight").length === 2, h3.error || E);
-  const R = L.svcReport(h3.book, h3.hcw, D, D), g = R.rows.filter(r => r.sp === "GOT")[0], run = R.batches[0].run;
-  ok("33.0 report: per customer and species, weighed, total, average, lightest, heaviest", g.n === 3 && g.tot === 32.9 && g.avg === 10.97 && g.min === 9.8 && g.max === 11.9 && g.cf === 10, g);
-  ok("33.0 report: running total and average so far per carcass, and no moving average", run.map(c => c.tot).join() === "11.2,23.1,32.9" && run[2].avg === 10.97 && run[2].ma === undefined, run);
-  ok("33.0 report: fewer carcasses than confirmed is pointed out", R.ins.some(i => i[0] === "a" && /3 of 10 confirmed/.test(i[1])), R.ins);
-  ok("33.0 app: the tracker shows no moving average", !/[Mm]oving average/.test(html.slice(html.indexOf("33.0: service slaughter tracker"), html.indexOf("27.0: material management (MM)"))));
-  ok("33.0 report: species are never added together", L.svcReport([], [{ d: D, cu: "C", sp: "GOT", no: 1, kg: 10, at: "a" }, { d: D, cu: "C", sp: "CAT", no: 1, kg: 200, at: "a" }], D, D).rows.length === 2);
-  ok("33.0 app: tracker tab, weigh screen, plan screen, per carcass report and Excel", /function svtTab\(\)/.test(html) && /svtSave\("svtHcw"/.test(html) && /svtSave\("svtBook"/.test(html) && /function svtExcel\(\)/.test(html) && /COUNTIFS\(/.test(html));
+  // 38.0 (Tadele): the tracker is removed: nobody sees it, and its actions are refused
+  const x1 = cV({ a: "ctx" }, "robel").ctx.svt, x2 = cV({ a: "ctx" }, "tadele").ctx.svt;
+  ok("38.0 tracker removed: no access for anyone, admin included", !x1.v && !x1.e && !x2.v && !x2.e, [x1, x2]);
+  ok("38.0 tracker removed: its data and saves are refused", !cV({ a: "svtData" }, "robel").ok && !cV({ a: "svtHcw", d: "2026-12-18", cu: "CUS-001", sp: "GOT", add: [10] }, "robel").ok && !cV({ a: "svtBook", d: "2026-12-18", lines: [] }, "tadele").ok);
 }
 // 33.1: emails only from the admin's own Google Workspace address, through the sender web app; held, never sent from the server's account
 {
@@ -1150,15 +1132,23 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("36.8 hold: no email at all, the management digest included, and the Log says so", !(sH.mail || []).length && sH.sheets.Log.data.some(r => r[2] === "Email held"), JSON.stringify((sH.mail || []).map(m => m.to)));
 }
 
-{ // 35.2: the next plan from the next day's ante mortem
+{ // 38.0 (Tadele): the next plan is the next day's reservation; ante mortem is no part of it
   const Ly = makeEnv(CODE, { sheets: {} }).L;
-  const rows = [{ ic: "AM-OWN-SHG", q: 300 }, { ic: "AM-SRV-SHG", cu: "X", q: 650 }, { ic: "AM-OWN-CAT", q: 20 }];
-  const N = Ly.nextPlan("2026-12-20", (k, d) => k === "am" && d === "2026-12-20" ? rows : null);
-  ok("35.2 next plan: approved heads per species, own and service", N.has && N.OWN.SHG === 300 && N.SRV.SHG === 650 && N.OWN.CAT === 20 && Ly.nextPlanText(N) === "Ante mortem approved 950 goat & sheep (650 service) and 20 cattle (0 service).", Ly.nextPlanText(N));
-  const res = [{ ic: "RS-SRV-CAT", cu: "CUS-002", q: 5000 }, { ic: "RS-SRV-CAT-PCS", cu: "CUS-002", q: 50 }, { ic: "RS-SRV-SHG", cu: "CUS-001", q: 6000 }, { ic: "RS-SRV-SHG", cu: "CUS-003", q: 2500 }];
-  const N2 = Ly.nextPlan("2026-12-20", (k, d) => k === "am" ? rows : k === "order" ? res : null), T2 = Ly.nextPlanText(N2);
-  ok("36.0 next plan: service reservations of the day in tons per customer, shoat and cattle", / Plan 13\.5 ton, reserved: Bilasot 5 ton cattle, Yabu 6 ton shoat, Bbm 2\.5 ton shoat\.$/.test(T2), T2);
-  ok("35.2 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No ante mortem entered yet for this day.");
+  const am = [{ ic: "AM-OWN-SHG", q: 999 }];
+  const res = [{ ic: "RS-SRV-CAT", cu: "CUS-002", q: 5000 }, { ic: "RS-SRV-CAT-PCS", cu: "CUS-002", q: 50 }, { ic: "RS-SRV-SHG", cu: "CUS-001", q: 6000 }, { ic: "RS-SRV-SHG-PCS", cu: "CUS-001", q: 600 },
+    { ic: "RS-OWN-MUTN", ch: "FC", q: 400 }, { ic: "RS-OWN-MUTN-PCS", ch: "FC", q: 40 }, { ic: "RS-OWN-SAGB", ch: "EK", q: 100 }, { ic: "RS-OWN-SAGB-PCS", ch: "EK", q: 4 }];
+  const N2 = Ly.nextPlan("2026-12-20", (k, d) => k === "am" ? am : k === "order" ? res : null), T2 = Ly.nextPlanText(N2);
+  ok("38.0 next plan: reserved carcass pieces per species, own and service; cuts are not heads; ante mortem ignored", N2.has && N2.OWN.SHG === 40 && N2.SRV.SHG === 600 && N2.SRV.CAT === 50 && N2.OWN.CAT === 0, JSON.stringify(N2));
+  ok("38.0 next plan text: reserved heads and the service tons per customer", /^Reserved 640 goat & sheep \(600 service\) and 50 cattle \(50 service\)\. Plan 11 ton, reserved: Bilasot 5 ton cattle, Yabu 6 ton shoat\.$/.test(T2), T2);
+  ok("38.0 next plan: none entered says so", Ly.nextPlanText(Ly.nextPlan("2026-12-21", () => null)) === "No reservation entered yet for this day.");
+  const F = Ly.mdFulfil([{ nm: "Yabu", SHG: { pl: 600, ok: 550 }, CAT: { pl: 0, ok: 0 } }, { nm: "Bilasot", SHG: { pl: 0, ok: 0 }, CAT: { pl: 20, ok: 25 } }], { rows: [{ nm: "Mutton", rk: 400, ak: 380 }, { nm: "Veal", rk: 0, ak: 50 }] });
+  ok("38.0 fulfilment: unfulfilled and above-plan per customer and species, and per own product in kg", F.text === "Unfulfilled reservations: Yabu 50 shoat, Mutton 20 kg. Above the reservation: Bilasot 5 cattle.", F.text);
+  const sP = { sheets: {}, now: "2026-12-26T09:00:00Z" }; const eP = makeEnv(CODE, sP); eP.setup();
+  sP.sheets.Data.data.push(["order", "2026-12-26", JSON.stringify({ rows: res.map(r => Object.assign({ ch: "", cu: "" }, r)) }), "robel", "2026-12-26 07:00"], ["am", "2026-12-26", JSON.stringify({ rows: [{ ic: "AM-SRV-SHG", cu: "CUS-001", q: 999, rj: 0 }] }), "tekeste", "2026-12-25 19:00"]);
+  const mp = eP.loadData_();
+  ok("38.0 server: the plan of the day comes from that day's reservation, not the ante mortem", mp["cp|2026-12-26"] && mp["cp|2026-12-26"].rows.some(r => r.ic === "AM-SRV-SHG" && r.cu === "CUS-001" && r.q === 600), JSON.stringify(mp["cp|2026-12-26"]));
+  const P = Ly.planFromOrder(res);
+  ok("38.0 plan: the same day's reservation becomes the plan rows", P.length === 3 && P.some(r => r.ic === "AM-SRV-CAT" && r.cu === "CUS-002" && r.q === 50) && P.some(r => r.ic === "AM-OWN-SHG" && r.q === 40), JSON.stringify(P));
 }
 { // 35.3: reservations in pieces and kg for every line, service too; compared with production in each unit
   const Lz = makeEnv(CODE, { sheets: {} }).L;

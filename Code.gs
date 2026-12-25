@@ -663,7 +663,7 @@ var L = (function () {
         if (gp === "SHG" && (per < YIELD.SHG.lo * 0.75 || per > YIELD.SHG.hi * 1.4)) warn.push(whoP + ": " + n1(per) + " kg per carcass is outside the usual " + YIELD.SHG.lo + "-" + YIELD.SHG.hi + " kg.");
       }
     }
-    if (kind === "order" || kind === "prod") warn = warn.concat(kgCheck(kind, d, out, getDoc));
+    // 38.0 (Tadele): planning and production no longer depend on the ante mortem or the livestock count
     return { d: d, rows: out, warn: warn, err: null };
   }
   // Kg reserved or produced cannot be more than the animals can give: Own and Export come from Luna's own heads that
@@ -991,12 +991,12 @@ var L = (function () {
     var t = [], eq = function (nm, got, want) { t.push([nm, JSON.stringify(got) === JSON.stringify(want), got, want]); };
     eq("round 1.005 to 2 dp (Excel 1.01)", rnd(1.005, 2), 1.01); eq("round 2.675 to 2 dp", rnd(2.675, 2), 2.68); eq("round -0.25 to 1 dp", rnd(-0.25, 1), -0.3);
     eq("round 0.1+0.2", rnd(0.1 + 0.2, 2), 0.3); eq("round 1234.5649 to 2 dp", rnd(1234.5649, 2), 1234.56); eq("round 0", rnd(0, 2), 0);
-    var o = OFFAL.VLIV, ln = offalLine({ c: "VLIV", pcs: 6, kg: 8.5, dmg: 0.5, std: o ? o.std : 1.5131602803738318, u: "KG", sv: "v2" });
+    var o = OFFAL.VHRT, ln = offalLine({ c: "VHRT", pcs: 6, kg: 8.5, dmg: 0.5, std: o ? o.std : 1.5131602803738318, u: "KG", sv: "v2" });
     eq("offal standard kg = ROUND(animals x std, 2)", ln.sk, rnd(6 * (o ? o.std : 1.5131602803738318), 2)); eq("offal normal = actual - damage", ln.nor, 8); eq("offal difference", ln.dif, rnd(8.5 - ln.sk, 2));
     eq("offal yield grade", grade(0.9361), "Good"); eq("grade 100%", grade(1), "Excellent"); eq("grade 74.9%", grade(0.749), "Poor");
-    var old = offalLine({ c: "VLIV", pcs: 6, kg: 8, std: 0.82 }); eq("history keeps its v1 standard", [old.std, old.sv, old.u], [0.82, "v1", "KG"]);
-    var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" }), offalLine({ c: "VLIV", pcs: 2, kg: 1.5, std: 0.82 })]);
-    eq("offal totals are per product only (no combined figure)", [Object.keys(tot).sort().join(), tot.list.length, tot.items.VLIV.kg, tot.items.VLIV.pcs, tot.items.SBIL.u, tot.items.SBIL.kg], ["items,list,n", 2, 10, 8, "L", 0.3]);
+    var old = offalLine({ c: "VHRT", pcs: 6, kg: 8, std: 0.82 }); eq("history keeps its v1 standard", [old.std, old.sv, old.u], [0.82, "v1", "KG"]);
+    var tot = offalTot([ln, offalLine({ c: "SBIL", pcs: 120, kg: 0.3, std: 0.0019, u: "L", sv: "v2" }), offalLine({ c: "VHRT", pcs: 2, kg: 1.5, std: 0.82 })]);
+    eq("offal totals are per product only (no combined figure)", [Object.keys(tot).sort().join(), tot.list.length, tot.items.VHRT.kg, tot.items.VHRT.pcs, tot.items.SBIL.u, tot.items.SBIL.kg], ["items,list,n", 2, 10, 8, "L", 0.3]);
     eq("lot number", lotNo("2026-12-11", "CAT"), "L261211-CAT");
     eq("rejection cases: several, each counted, Other typed", rcClean([["Sick / fever", 2], ["Other: foot rot", 1], ["sick / fever", 1]], 4).rc, [["Sick / fever", 3], ["Other: foot rot", 1]]);
     eq("rejection cases must add up", !!rcClean([["Emaciated", 1]], 2).err, true); eq("Pregnant is no longer a case", !!rcClean([["Pregnant", 1]], 1).err, true);
@@ -1014,11 +1014,14 @@ var L = (function () {
   }
   function grade(y) { if (y === null || y === undefined) return ""; for (var i = 0; i < GRADES.length; i++) if (y >= GRADES[i][0] - 1e-9) return GRADES[i][1]; return "Poor"; }
   // One saved offal line, worked out: standard kg, normal kg, difference, yield and status
+  // 38.0 (Tadele): liver damage and rejection are unpredictable, so liver is measured on actual figures only: kg, accepted
+  // and rejected kg, acceptance and rejection rates and revenue; no standard, expected yield or grade
+  function isLiver(c) { return /LIV$/.test(String(c || "")); }
   function offalLine(r) {
-    var o = OFFAL[r.c] || { nm: r.c, an: "" }, std = r.std !== undefined ? r.std : o.std || 0, sk = r2(r.pcs * std), dmg = r.dmg || 0;
+    var o = OFFAL[r.c] || { nm: r.c, an: "" }, std = isLiver(r.c) ? 0 : r.std !== undefined ? r.std : o.std || 0, sk = r2(r.pcs * std), dmg = r.dmg || 0;
     var u = r.u || (r.sv ? o.u : "KG") || "KG", sv = r.sv || "v1";      // lines saved before v21 are kg, standard v1
     var y = sk > 0 ? r.kg / sk : null;
-    return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, st: grade(y), rm: r.rm || "", u: u, sv: sv };
+    return { c: r.c, nm: o.nm, an: o.an, pcs: r.pcs, std: std, sk: sk, kg: r.kg, dmg: dmg, nor: r2(r.kg - dmg), dif: isLiver(r.c) ? null : r2(r.kg - sk), y: y, dr: r.kg > 0 ? dmg / r.kg : null, ar: r.kg > 0 ? (r.kg - dmg) / r.kg : null, liv: isLiver(r.c), st: grade(y), rm: r.rm || "", u: u, sv: sv };
   }
   // A saved packing line in the v2 form: {c, n, it: {item: quantity}, pa: {item: standard per animal}, rm, sv}.
   // Lines saved before (v1: sk in goat-size pieces, ps in metres) are split per item; a large-stockinet count that is
@@ -1362,7 +1365,8 @@ var L = (function () {
     var order = OFFALS.map(function (r) { return r.c; });
     return Object.keys(s.ofl || {}).sort(function (a, b) { var i = order.indexOf(a), j = order.indexOf(b); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); }).map(function (c) {
       var o = s.ofl[c], m = OFFAL[c] || { nm: c, an: "" }, y = o.sk > 0 ? o.kg / o.sk : null, g = m.src ? PGROUP[String(m.src).split(/[+:]/).filter(function (x) { return PGROUP[x]; })[0]] || "" : "";
-      return { c: c, nm: m.nm, an: m.an, g: g, u: o.u || m.u || "KG", pcs: o.pcs, sk: o.sk, kg: o.kg, dmg: o.dmg, net: r2(o.kg - o.dmg), y: y, st: grade(y) };
+      var lv = isLiver(c); if (lv) y = null;   // 38.0
+      return { c: c, nm: m.nm, an: m.an, g: g, u: o.u || m.u || "KG", pcs: o.pcs, sk: lv ? 0 : o.sk, kg: o.kg, dmg: o.dmg, net: r2(o.kg - o.dmg), y: y, st: grade(y), liv: lv, ar: o.kg > 0 ? (o.kg - o.dmg) / o.kg : null, rr: o.kg > 0 ? o.dmg / o.kg : null };
     });
   }
   // Days grouped per day, per week (Monday start) or per month, each with its own totals (for the charts).
@@ -1933,6 +1937,16 @@ var L = (function () {
     return { srv: srv, ownRev: own ? own.valC : null, ownCst: own ? own.cst : null, ownMar: own ? own.net : null, rev: (srv || 0) + (own ? own.valC : 0),
       contr: (srv || 0) + mar, cost: cost, net: cost === null ? null : rnd((srv || 0) + mar - cost, 2), left: O ? O.t.left : [] };
   }
+  // 38.0 (Tadele): reservation fulfilment: what was reserved and not produced (unfulfilled), and what was produced above
+  // the reservation, per service customer and species in heads, and per own product in kg. Never added across species.
+  function mdFulfil(cs, O) {
+    var f0 = function (v) { return Math.round(v).toLocaleString("en-US"); }, sw = { SHG: "shoat", CAT: "cattle" }, out = { short: [], over: [] };
+    (cs || []).forEach(function (c) { ["SHG", "CAT"].forEach(function (g) { var pl = c[g].pl || 0, ok = c[g].ok || 0; if (!pl) return;
+      if (ok < pl) out.short.push(c.nm + " " + f0(pl - ok) + " " + sw[g]); else if (ok > pl) out.over.push(c.nm + " " + f0(ok - pl) + " " + sw[g]); }); });
+    ((O && O.rows) || []).forEach(function (r) { if (!r.rk) return; var d = r1(r.ak - r.rk); if (d < 0) out.short.push(r.nm + " " + f0(-d) + " kg"); else if (d > 0) out.over.push(r.nm + " " + f0(d) + " kg"); });
+    out.text = [out.short.length ? "Unfulfilled reservations: " + out.short.join(", ") + "." : "", out.over.length ? "Above the reservation: " + out.over.join(", ") + "." : ""].filter(String).join(" ");
+    return out;
+  }
   function mdTop(s, PM) {
     var tn = function (kg) { var t = kg / 1000; return (t >= 10 ? Math.round(t).toLocaleString("en-US") : (Math.round(t * 10) / 10).toFixed(1).replace(/\.0$/, "")) + " ton"; };
     var O = mdOwn(s, PM), own = "", srv = "";
@@ -1963,9 +1977,22 @@ var L = (function () {
   }
   // 35.2 (Tadele): the next plan, from the heads approved at ante mortem for the next day (own and service, each species
   // apart). Ante mortem is used only here, as the briefing's last part, never in the report figures.
+  // 38.0 (Tadele): one operational day. The plan of a day is the reservation of that same day: own and export carcass
+  // pieces (one carcass is one head; cuts such as aged beef or ribeye are not heads), and service pieces per customer and
+  // species. Ante mortem is a compliance record only, and no part of the plan.
+  var CARC = { VEAL: 1, MUTN: 1, LGOT: 1, GOACAR: 1, SBFC: 1, BHMUTC: 1, SPEGOA: 1 };
+  function planFromOrder(rows) {
+    var by = {};
+    (rows || []).forEach(function (r) { var it = ITEM[r.ic], q = +r.q || 0; if (!it || it.st !== "RS" || it.u !== "PCS" || !q) return;
+      var g = PGROUP[it.p] || it.g; if (g !== "SHG" && g !== "CAT") return;
+      var srv = it.sg === "SRV"; if (!srv && !CARC[it.p]) return; if (srv && !r.cu) return;
+      var ic = "AM-" + (srv ? "SRV" : "OWN") + "-" + g, k = ic + "|" + (srv ? r.cu : "");
+      (by[k] = by[k] || { ic: ic, ch: "", cu: srv ? r.cu : "", q: 0 }).q += q; });
+    return Object.keys(by).map(function (k) { return by[k]; });
+  }
   function nextPlan(d, getDoc) {
     var o = { d: d, has: false, OWN: { SHG: 0, CAT: 0 }, SRV: { SHG: 0, CAT: 0 } };
-    (getDoc("am", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !o[it.sg] || !(it.g in o[it.sg])) return; o.has = true; o[it.sg][it.g] += +r.q || 0; });
+    planFromOrder(getDoc("order", d)).forEach(function (r) { var it = ITEM[r.ic]; if (!it || !o[it.sg] || !(it.g in o[it.sg])) return; o.has = true; o[it.sg][it.g] += +r.q || 0; });   // 38.0
     // 36.0 (Tadele): the service reservations of that day, kg per customer and species
     o.res = []; var rk = {};
     (getDoc("order", d) || []).forEach(function (r) { var it = ITEM[r.ic]; if (!it || it.sg !== "SRV" || it.u !== "KG" || !r.cu || !+r.q) return; var g = PGROUP[it.p] || it.g; if (g !== "SHG" && g !== "CAT") return;
@@ -1978,9 +2005,9 @@ var L = (function () {
     var tn = function (kg) { var t = Math.round(kg / 100) / 10; return (t % 1 ? t.toFixed(1) : String(t)) + " ton"; };
     var resT = (N.res || []).reduce(function (a, r) { return a + r.kg; }, 0);
     var res = (N.res || []).length ? " Plan " + tn(resT) + ", reserved: " + N.res.map(function (r) { return tc(r.nm) + " " + tn(r.kg) + " " + sw[r.g]; }).join(", ") + "." : "";
-    if (!N.has) return "No ante mortem entered yet for this day." + res;
-    // 36.0 (Tadele): the service heads in brackets, as he writes it
-    return "Ante mortem approved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
+    if (!N.has) return res ? res.slice(1) : "No reservation entered yet for this day.";
+    // 36.0 (Tadele): the service heads in brackets, as he writes it; 38.0: from the reservation of that day
+    return "Reserved " + ["SHG", "CAT"].map(function (g) { var t = N.OWN[g] + N.SRV[g]; return f0(t) + " " + nm[g] + (t ? " (" + f0(N.SRV[g]) + " service)" : ""); }).join(" and ") + "." + res;
   }
   function svcFees(sh, PM) {
     var o = { t: 0, any: false }; ["SHG", "CAT"].forEach(function (g) { var f = PM && PM["SRV|" + g], p = f && f.p !== null && f.p !== undefined ? +f.p : null; o[g] = p === null ? null : rnd((+sh[g] || 0) * p, 2); if (o[g] !== null) { o.t = rnd(o.t + o[g], 2); o.any = true; } });
@@ -1989,7 +2016,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, isLiver: isLiver, planFromOrder: planFromOrder, CARC: CARC, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet, mdFulfil: mdFulfil,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -2022,7 +2049,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "37.1";
+var VERSION = "38.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2856,19 +2883,15 @@ function loadData_() {
   cpDocs_(map);
   return map;
 }
-// 34.0: the confirmed plan that Production enters (Plan & bookings in the service slaughter tracker) becomes a side
-// document "cp" for each day, in the layout of the ante mortem lines: {ic: "AM-OWN-SHG" | "AM-SRV-CAT" ..., cu, q}.
-// Goat, BH sheep and HL sheep count as goat & sheep. Only confirmed heads count; a line with no confirmed heads is no plan.
+// 38.0 (Tadele): one operational day. The plan of a day ("cp") is the reservation of that same day, worked out from it:
+// own and export carcass pieces and service pieces per customer, in the layout of the ante mortem lines. Plan & bookings
+// and the ante mortem are no part of it.
 function cpDocs_(map) {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("svc_book"); if (!sh || sh.getLastRow() < 2) return;
-  var eff = L.svcBookEff(svtBook_()), by = {};
-  Object.keys(eff).forEach(function (k) {
-    var b = eff[k]; if (b.cf === null || isNaN(b.cf)) return;
-    var g = b.sp === "CAT" ? "CAT" : "SHG", own = b.cu === "OWN", ic = "AM-" + (own ? "OWN" : "SRV") + "-" + g, o = by[b.d] = by[b.d] || { rows: {}, at: "", by: "" };
-    var r = o.rows[ic + "|" + (own ? "" : b.cu)] = o.rows[ic + "|" + (own ? "" : b.cu)] || { ic: ic, ch: "", cu: own ? "" : b.cu, q: 0 };
-    r.q += b.cf; if (String(b.at) > o.at) { o.at = String(b.at); o.by = b.by; }
+  Object.keys(map).forEach(function (k) {
+    var p = k.split("|"); if (p[0] !== "order" || !map[k]) return;
+    var rows = L.planFromOrder(map[k].rows || []); if (!rows.length) return;
+    map["cp|" + p[1]] = { rows: rows, by: map[k].by, at: map[k].at };
   });
-  Object.keys(by).forEach(function (d) { map["cp|" + d] = { rows: Object.keys(by[d].rows).map(function (k) { return by[d].rows[k]; }), by: by[d].by, at: by[d].at }; });
 }
 function stockDays_(map) {
   var out = [];
@@ -3344,8 +3367,9 @@ function fsDo_(q, user, a) {
 // every save adds rows, the latest row for a day, customer and species (and carcass number) counts, a carcass taken
 // out keeps its row with an empty weight, and every change of a saved figure is in Audit.
 function svtAccess_(user) {
-  var e = !!(user.admin || user.svt || (user.k || []).indexOf("prod") >= 0);
-  return { v: e || canBrief_(user) || isMd_(user), e: e };
+  // 38.0 (Tadele): the service slaughter tracker (hot carcass weight per customer and species, Plan & bookings) is
+  // removed: nobody sees it and no action of it runs. Its sheets are left as they are.
+  return { v: false, e: false };
 }
 function svtCust_() {   // 34.0: "OWN" is LUNA's own and export slaughter, for the confirmed plan only (no carcass weights)
   return [{ id: "OWN", nm: "Own & export (LUNA)", own: true }].concat(cusRows_().filter(function (r) { return r[3] !== "N"; }).map(function (r) { return { id: r[0], nm: r[1] }; }));
@@ -4601,7 +4625,8 @@ function mdMail_(w, d, own, ops, noFin) {
       var hs = function (c, k) { var a = []; if (c.SHG[k]) a.push(n(c.SHG[k]) + " shoat"); if (c.CAT[k]) a.push(n(c.CAT[k]) + " cattle"); return a.join("<br>") || (k === "ok" ? "0" : "-"); };
       var at = function (c) { return ["SHG", "CAT"].filter(function (g) { return c[g].pl || c[g].ok; }).map(function (g) { return c[g].pl ? paS(c[g].ok / c[g].pl) : "-"; }).join("<br>") || "-"; };   // 36.3 (Tadele)
       return tbl(th(["#", "Customer", "Plan", "Actual", "Attainment", "Revenue, ETB"]) + cs.map(function (c) { return { c: c, r: rv(c) }; }).sort(function (a, b) { return (b.r || 0) - (a.r || 0); }).map(function (o, i) {
-        return td([String(i + 1), e(o.c.nm), hs(o.c, "pl"), "<b>" + hs(o.c, "ok") + "</b>", at(o.c), "<b>" + fv(o.r) + "</b>"]); }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Revenue = fee and by-products per head × heads slaughtered.</p>';
+        return td([String(i + 1), e(o.c.nm), hs(o.c, "pl"), "<b>" + hs(o.c, "ok") + "</b>", at(o.c), "<b>" + fv(o.r) + "</b>"]); }).join("")) + '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Revenue = fee and by-products per head × heads slaughtered. Plan = the reservation of the day.' +
+        (function () { var F = L.mdFulfil(cs.map(function (c) { return { nm: L.cuTitle ? L.cuTitle(c.nm) : c.nm, SHG: c.SHG, CAT: c.CAT }; }), null); return F.text ? " " + e(F.text) : ""; })() + "</p>";   // 38.0
     })() : "") +
     (!md && cs.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Per customer</div>' + tbl(th(["Customer", "Goat & sheep", "Confirmed", "Cattle", "Confirmed", "Fee revenue, ETB"]) + cs.map(function (c) {
       var fr = (feeP("SHG") === null && c.SHG.ok) || (feeP("CAT") === null && c.CAT.ok) ? null : (c.SHG.ok * (feeP("SHG") || 0)) + (c.CAT.ok * (feeP("CAT") || 0));
@@ -4609,7 +4634,7 @@ function mdMail_(w, d, own, ops, noFin) {
   // yield: carcass weight and rejection per species, offal item by item
   var of = L.mdOffal(cur), GC = { Excellent: "#276C32", Good: "#0076A8", Fair: "#B26A00", Poor: "#A4431F" };
   var h3a = tbl(th(["Indicator", "Now", "Before"]) + B.unit.filter(function (u) { return u.v !== null || u.b !== null; }).map(function (u) { var f = function (v) { return v === null || v === undefined ? "-" : u.u === "%" ? (v * 100).toFixed(u.low ? 1 : 0) + "%" : (+v).toFixed(u.d || 0); }; return td([u.l + (u.u !== "%" ? " (" + u.u + ")" : ""), "<b>" + f(u.v) + "</b>", f(u.b)]); }).join(""));
-  var h3b = (of.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Offal and by-products, each item against its own standard</div>' + tbl(th(["Item", "Animals", "Standard", "Actual", "Yield"]) + of.map(function (o) { var dp = o.u === "ST" ? 0 : 1, u = o.u === "L" ? " L" : o.u === "ST" ? " pcs" : " kg"; return td([dot(o.g || "SHG").replace(col.SHG, o.g ? col[o.g] : "#9AA6B2") + e(o.nm), n(o.pcs), n(o.sk, dp) + u, n(o.kg, dp) + u, '<b style="color:' + (GC[o.st] || navy) + '">' + pt(o.y) + "</b>"]); }).join("")) : "");
+  var h3b = (of.length ? '<div style="font:700 12px Arial;color:' + navy + ';margin:12px 0 4px">Offal and by-products, each item against its own standard; liver on actual figures only</div>' + tbl(th(["Item", "Animals", "Standard", "Actual", "Yield"]) + of.map(function (o) { var dp = o.u === "ST" ? 0 : 1, u = o.u === "L" ? " L" : o.u === "ST" ? " pcs" : " kg"; return td([dot(o.g || "SHG").replace(col.SHG, o.g ? col[o.g] : "#9AA6B2") + e(o.nm), n(o.pcs), o.liv ? "actual only" : n(o.sk, dp) + u, n(o.kg, dp) + u + (o.liv && o.dmg ? " (" + n(o.dmg, dp) + u + " rejected)" : ""), o.liv ? (o.ar === null ? "-" : pt(o.ar) + " accepted") : '<b style="color:' + (GC[o.st] || navy) + '">' + pt(o.y) + "</b>"]); }).join("")) : "");   // 38.0: liver on actual figures
   var h3 = h3a + h3b;
   var fbT = fb && fb.tot ? fb.tot * (w === "day" ? 1 / base.op : 1) : null;
   var h4 = tbl(th(["Financials", "ETB"]) + fc.lines.slice().sort(function (a, z) { return a.g < z.g ? -1 : a.g > z.g ? 1 : z.v - a.v; }).map(function (x) { return td([L.mdPName(x.p) + (x.sg === "EXP" ? " (export)" : "") + ", " + n(x.kg) + " kg", n(x.v)]); }).join("") +
@@ -4717,7 +4742,8 @@ function mdMail_(w, d, own, ops, noFin) {
       td(["<b>Own total</b>", OWN.t.rk ? n(OWN.t.rk) + " kg" : "-", "<b>" + n(OWN.t.ak) + " kg</b>", OWN.t.rk ? paS(OWN.t.ak / OWN.t.rk) : "-", "<b>" + n(OWN.t.val) + "</b>", OWN.t.akC ? mg(OWN.t.net) : "-"])) +
       '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">' + (OWN.heads.SHG || OWN.heads.CAT ? "Own heads slaughtered: " + [OWN.heads.SHG ? n(OWN.heads.SHG) + " shoat" : "", OWN.heads.CAT ? n(OWN.heads.CAT) + " cattle" : ""].filter(String).join(" and ") + ". " : "") +
       "Revenue = produced kg × the transfer price; net margin = revenue less the livestock purchase cost per kg carcass." +
-      (OWN.t.left.length ? " Not in the net margin: " + OWN.t.left.map(function (x) { return e(x.nm) + " (" + x.why + ")"; }).join(", ") + "." : "") + "</p>";
+      (OWN.t.left.length ? " Not in the net margin: " + OWN.t.left.map(function (x) { return e(x.nm) + " (" + x.why + ")"; }).join(", ") + "." : "") +
+      (function () { var F = L.mdFulfil(null, OWN); return F.text ? " " + e(F.text) : ""; })() + "</p>";   // 38.0
   }
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
     '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + (md ? "" : " · against " + e(vs)) + "</div>" +

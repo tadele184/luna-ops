@@ -1,5 +1,12 @@
 # Changelog
 
+## 38.0
+- One operational day: the plan of a day is the reservation of that same day (own and export carcass pieces, service pieces per customer and species). Plan & bookings and the ante mortem are no part of it. The next plan is the next day's reservation.
+- Reservation fulfilment in the MD report: unfulfilled reservations and production above the reservation, per customer and species and per own product.
+- Liver (veal, shoat, beef) on actual figures only: kg, rejected kg, acceptance rate, revenue; no standard, expected yield or grade.
+- The service slaughter tracker (hot carcass weight per customer and species, Plan & bookings) is removed.
+- Planning and production no longer check kg against the ante mortem or the livestock count.
+
 ## 37.1
 - Own slaughter revenue and net margin: own meat at the transfer price less the livestock purchase cost per kg carcass, per product. Purchase costs are a new group in the price list, editable by the admin.
 - Financials in the daily, weekly and monthly MD briefings, the management briefing, the app and the card: service revenue as before, own net margin, admin & overhead and manufacturing costs as before, daily net revenue.
