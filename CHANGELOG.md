@@ -1,5 +1,10 @@
 # Changelog
 
+## 37.1
+- Own slaughter revenue and net margin: own meat at the transfer price less the livestock purchase cost per kg carcass, per product. Purchase costs are a new group in the price list, editable by the admin.
+- Financials in the daily, weekly and monthly MD briefings, the management briefing, the app and the card: service revenue as before, own net margin, admin & overhead and manufacturing costs as before, daily net revenue.
+- A product with no purchase cost is named and left out of the net margin. Estimated prices are marked as estimates.
+
 ## 37.0
 - MD briefing keeps own and service apart: an own top line (reserved against produced, tons) and a service top line (heads and tons), each against its own plan.
 - New Own slaughter section per product: reserved and produced kg, attainment, value at the saved prices. The financials section is now Service financials.

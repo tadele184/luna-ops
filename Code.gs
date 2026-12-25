@@ -1154,6 +1154,7 @@ var L = (function () {
     ["OWN|SAGB", "Special aged beef, Kitchen", "ETB/kg", 1298, "OWN", PRICE_SRC, PRICE_D, ""],
     ["OWN|RIBS", "Ribs for slow cooking", "ETB/kg", 528, "OWN", "Week 51: FC beef ribs, deboning price plus 10%", PRICE_D, "check"],
     ["OWN|OSSO", "Ossobuco", "ETB/kg", null, "OWN", "No price saved", "", "missing"],
+    ["OWN|GOACAR", "Goat carcass, Fresh Corner", "ETB/kg", null, "OWN", "No price saved", "", "missing"],   // 37.1: the goat carcass item in use
     ["EXP|VEAL", "Veal, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
     ["EXP|MUTN", "Mutton, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
     ["EXP|LGOT", "Goat, export", "ETB/kg", null, "EXP", "No export price saved", "", "missing"],
@@ -1178,7 +1179,14 @@ var L = (function () {
     ["CST|CONV", "Processing cost per animal (labour, variable overhead, selling)", "ETB/head", 218.45, "CST", "Week 51 cost summary: 612,106 ETB over 2,802 animals", PRICE_D, "assumption"],
     ["CST|FIX", "Fixed cost (fixed overhead, administration)", "ETB/week", 1444802, "CST", "Week 51 cost summary", PRICE_D, "assumption"],
     ["CST|LSHG", "Livestock cost per own goat or sheep", "ETB/head", null, "CST", "Not saved: needed from Finance", "", "missing"],
-    ["CST|LCAT", "Livestock cost per own cattle or calf", "ETB/head", null, "CST", "Not saved: needed from Finance", "", "missing"]
+    ["CST|LCAT", "Livestock cost per own cattle or calf", "ETB/head", null, "CST", "Not saved: needed from Finance", "", "missing"],
+    // 37.1 (Tadele): own livestock purchase cost per kg carcass, per product
+    ["OWC|MUTN", "HL sheep, for mutton carcass", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"],
+    ["OWC|GOACAR", "Goat, for goat carcass", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"],
+    ["OWC|LGOT", "Goat, for local goat carcass", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"],
+    ["OWC|SBFC", "Cattle, for beef carcass", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"],
+    ["OWC|SAGB", "Cattle, for aged beef", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"],
+    ["OWC|VEAL", "Calf, for veal carcass", "ETB/kg carcass", null, "OWC", "Not saved", "", "missing"]
   ];
   // The price list with the admin's saved prices on top: saved = { v: { key: price or null }, at, by }.
   function priceList(saved) {
@@ -1188,6 +1196,7 @@ var L = (function () {
       if (Object.prototype.hasOwnProperty.call(v, o.k)) {
         var x = v[o.k]; o.p = x === null || x === "" || !isFinite(+x) || +x < 0 ? null : +x;
         o.src = "Saved in the app" + (saved.by ? " by " + saved.by : ""); o.d = String(saved.at || "").slice(0, 10); o.fl = o.p === null ? "missing" : "";
+        if (o.p !== null && saved.est && saved.est[o.k]) { o.src = "Estimate: " + saved.est[o.k]; o.fl = "assumption"; }   // 37.1
       }
       return o;
     });
@@ -1213,7 +1222,12 @@ var L = (function () {
     var heads = s.heads || 0, oh = s.oh || { SHG: 0, CAT: 0 };
     f.cost = { conv: heads * (P("CST|CONV") || 0), fix: (P("CST|FIX") || 0) * f.days / 7, live: 0 };
     f.liveMiss = false;
-    ["SHG", "CAT"].forEach(function (g) { var pr = P("CST|L" + g); if (!oh[g]) return; if (pr === null) f.liveMiss = true; else f.cost.live += oh[g] * pr; });
+    // 37.1 (Tadele): own livestock at the purchase cost per kg carcass of each product, when any is saved; per head otherwise
+    if (PRICE_ROWS.some(function (r) { return r[4] === "OWC" && P(r[0]) !== null; })) {
+      f.liveLeft = [];   // products with no purchase cost saved: named under the contribution, not hidden
+      f.lines.forEach(function (l) { var c = P("OWC|" + l.p); if (c === null) { if (l.kg) f.liveLeft.push(mdPName(l.p)); } else { l.cst = l.kg * c; f.cost.live += l.cst; } });
+      f.liveKg = true;
+    } else ["SHG", "CAT"].forEach(function (g) { var pr = P("CST|L" + g); if (!oh[g]) return; if (pr === null) f.liveMiss = true; else f.cost.live += oh[g] * pr; });
     f.cost.tot = f.cost.conv + f.cost.fix + f.cost.live;
     f.margin = f.tot - f.cost.tot; f.mr = f.tot ? f.margin / f.tot : null;
     f.perKgOwn = f.vkg.OWN ? f.rev.OWN / f.vkg.OWN : null;
@@ -1899,10 +1913,25 @@ var L = (function () {
   function mdOwn(s, PM) {
     PM = PM || {};
     var rows = Object.keys(s.ownP || {}).map(function (k) { var o = s.ownP[k], pr = PM["OWN|" + k] || PM["EXP|" + k], pv = pr && pr.p !== null && pr.p !== undefined && pr.p !== "" ? +pr.p : null;
-      return { p: k, nm: mdPName(k), g: o.g, rk: o.rk, rp: o.rp, ak: o.ak, ap: o.ap, att: o.rk ? o.ak / o.rk : o.rp ? o.ap / o.rp : null, pr: pv, val: pv === null ? null : rnd(o.ak * pv, 2) }; })
+      var cq = PM["OWC|" + k], cv = cq && cq.p !== null && cq.p !== undefined && cq.p !== "" ? +cq.p : null;   // 37.1: purchase cost per kg carcass
+      var val = pv === null ? null : rnd(o.ak * pv, 2), cst = cv === null ? null : rnd(o.ak * cv, 2);
+      return { p: k, nm: mdPName(k), g: o.g, rk: o.rk, rp: o.rp, ak: o.ak, ap: o.ap, att: o.rk ? o.ak / o.rk : o.rp ? o.ap / o.rp : null, pr: pv, val: val, cpk: cv, cst: cst,
+        net: val === null || cst === null ? null : rnd(val - cst, 2), mpk: pv === null || cv === null ? null : rnd(pv - cv, 2) }; })
       .filter(function (r) { return r.rk || r.rp || r.ak || r.ap; }).sort(function (a, b) { return (a.g === b.g ? 0 : a.g === "SHG" ? -1 : 1) || b.ak - a.ak; });
-    var t = { rk: 0, ak: 0, val: 0, priced: true }; rows.forEach(function (r) { t.rk = r1(t.rk + r.rk); t.ak = r1(t.ak + r.ak); if (r.val === null) { if (r.ak) t.priced = false; } else t.val = rnd(t.val + r.val, 2); });
+    var t = { rk: 0, ak: 0, val: 0, priced: true, valC: 0, cst: 0, net: 0, akC: 0, left: [] };
+    rows.forEach(function (r) { t.rk = r1(t.rk + r.rk); t.ak = r1(t.ak + r.ak); if (r.val === null) { if (r.ak) t.priced = false; } else t.val = rnd(t.val + r.val, 2);
+      // 37.1: the net margin counts a product only when it has both a selling price and a purchase cost
+      if (r.net !== null) { t.valC = rnd(t.valC + r.val, 2); t.cst = rnd(t.cst + r.cst, 2); t.net = rnd(t.net + r.net, 2); t.akC = r1(t.akC + r.ak); } else if (r.ak) t.left.push({ nm: r.nm, why: r.val === null ? "no selling price" : "no purchase cost", kg: r.ak, val: r.val }); });
     return { rows: rows, t: t, heads: { SHG: (s.oh || {}).SHG || 0, CAT: (s.oh || {}).CAT || 0 } };
+  }
+  // 37.1 (Tadele): the plant's daily result: service revenue (fees and by-products) plus the own net margin (own meat at
+  // the transfer prices less the livestock purchase cost per kg carcass), less admin & overhead and manufacturing costs
+  function mdNet(O, EC) {
+    var srv = EC && EC.ok ? EC.tot : null, own = O && O.t.akC ? O.t : null;
+    if (srv === null && !own) return null;
+    var cost = EC && EC.ok ? EC.cost : null, mar = own ? own.net : 0;
+    return { srv: srv, ownRev: own ? own.valC : null, ownCst: own ? own.cst : null, ownMar: own ? own.net : null, rev: (srv || 0) + (own ? own.valC : 0),
+      contr: (srv || 0) + mar, cost: cost, net: cost === null ? null : rnd((srv || 0) + mar - cost, 2), left: O ? O.t.left : [] };
   }
   function mdTop(s, PM) {
     var tn = function (kg) { var t = kg / 1000; return (t >= 10 ? Math.round(t).toLocaleString("en-US") : (Math.round(t * 10) / 10).toFixed(1).replace(/\.0$/, "")) + " ton"; };
@@ -1960,7 +1989,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -1993,7 +2022,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "37.0";
+var VERSION = "37.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -4586,8 +4615,9 @@ function mdMail_(w, d, own, ops, noFin) {
   var h4 = tbl(th(["Financials", "ETB"]) + fc.lines.slice().sort(function (a, z) { return a.g < z.g ? -1 : a.g > z.g ? 1 : z.v - a.v; }).map(function (x) { return td([L.mdPName(x.p) + (x.sg === "EXP" ? " (export)" : "") + ", " + n(x.kg) + " kg", n(x.v)]); }).join("") +
     [["Service fees, goat & sheep, " + n(fc.srvG.SHG) + " head", fc.srvV.SHG], ["Service fees, cattle, " + n(fc.srvG.CAT) + " head", fc.srvV.CAT]].map(function (r) { return td([r[0], n(r[1])]); }).join("") +
     fc.offI.slice().sort(function (a, z) { return z.v - a.v; }).map(function (x) { return td([x.nm + ", " + n(x.q) + " " + (x.u === "ST" ? "pcs" : x.u === "L" ? "L" : "kg"), n(x.v)]); }).join("") +
-    td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss || !fc.cost.live ? "" : td(["Own livestock", "-" + n(fc.cost.live)])) +
-    (md && fc.liveMiss ? "" : td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"])));
+    td(["<b>Value of output</b>" + (fbT ? " " + chg((fc.tot - fbT) / fbT) + " vs " + vsS : ""), "<b>" + n(fc.tot) + "</b>"]) + td(["Processing and fixed cost", "-" + n(fc.cost.conv + fc.cost.fix)]) + (fc.liveMiss || !fc.cost.live ? "" : td(["Own livestock" + (fc.liveKg ? ", purchase cost per kg carcass" : ""), "-" + n(fc.cost.live)])) +
+    (md && fc.liveMiss ? "" : td(["<b>" + (fc.liveMiss ? "Contribution before own livestock cost" : "Contribution") + "</b>", "<b>" + n(fc.margin) + "</b>"]))) +
+    (fc.liveLeft && fc.liveLeft.length ? '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">No livestock purchase cost saved for ' + e(fc.liveLeft.join(", ")) + ", so the contribution carries its full value.</p>" : "");   // 37.1
   var lvc = { g: "#3DAA35", a: "#F39200", r: "#E6332A" };
   var finds = noFin ? B.find.filter(function (f) { return !/ETB|value of output|contribution|financ/i.test(f.t); }) : B.find;     // 26.0: no money figures without the financials
   var NOYLD_ = /reject|yield|offal|condemn|kg a head|carcass weight|dressing/i;
@@ -4634,14 +4664,24 @@ function mdMail_(w, d, own, ops, noFin) {
   // 35.0 (Tadele): the Managing Director's financials are the service slaughter's: fees and by-products against the
   // admin & overhead and manufacturing costs a day; own meat is not in them
   var neg = function (v) { return v === null || v === undefined ? "-" : "-" + n(v); };
-  var h4md = tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
+  var h4md0 = tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
       (EC.actual ? "" : td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)])) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
       td(["<b>Daily net revenue</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), '<b style="color:' + (EC.perf === null ? navy : EC.perf >= 0 ? "#276C32" : "#A4431F") + '">' + fv(EC.perf) + "</b>"])) +
     '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">Service slaughter only; own meat is not included.</p>';
+  var NET = L.mdNet(L.mdOwn(cur, PM), EC), gr = function (v) { return '<b style="color:' + (v === null ? navy : v >= 0 ? "#276C32" : "#A4431F") + '">' + fv(v) + "</b>"; };
+  // 37.1 (Tadele): the financials of the MD and the management briefings cover service and own slaughter: service revenue as it was, the
+  // own net margin, then the admin & overhead and manufacturing costs as they were
+  var h4net = !NET || !EC.ok || NET.ownMar === null ? null : tbl(th(["Financials", "ETB"]) + td(["Service fee revenue", fv(EC.feeV)]) + td(["Service by-product revenue", fv(EC.bypV)]) + td(["<b>Service revenue</b>", "<b>" + fv(EC.tot) + "</b>"]) +
+      (NET.ownMar === null ? "" : td(["Own meat revenue", fv(NET.ownRev)]) + td(["Own livestock purchase cost", neg(NET.ownCst)]) + td(["<b>Own net margin</b>", gr(NET.ownMar)])) +
+      td(["<b>Service revenue and own margin</b>", "<b>" + fv(NET.contr) + "</b>"]) +
+      (EC.actual ? "" : td(["Admin &amp; overhead costs", neg(EC.adm)]) + td(["Manufacturing costs", neg(EC.mfg)])) + td(["<b>Processing and fixed cost</b>", "<b>" + neg(EC.cost) + "</b>"]) +
+      td(["<b>Daily net revenue</b>" + (w === "day" ? "" : " (" + nd(c1, c2) + " days)"), gr(NET.net)])) +
+    '<p style="font:11px Arial;color:' + grey + ';margin:6px 0">' + (NET.ownMar === null ? "Own meat has no purchase cost saved, so only service slaughter is in the net revenue." : "Own meat at the transfer prices, less the livestock purchase cost per kg carcass" + (NET.left.length ? "; " + NET.left.map(function (x) { return e(x.nm); }).join(", ") + " left out (" + NET.left.map(function (x) { return x.why; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(", ") + ")" : "") + ". Own by-products are not counted.") + "</p>";
+  var h4md = h4net || h4md0;
   if (md) finds = finds.filter(function (f) { return !/value of output|contribution/i.test(f.t); });
   var findT = '<table style="width:100%;margin-top:6px">' + finds.map(function (f) { return '<tr><td style="vertical-align:top;padding:4px 8px 4px 0;width:1%"><div style="width:9px;height:9px;border-radius:5px;margin-top:4px;background:' + lvc[f.lv] + '"></div></td><td style="font:14px/1.45 Arial;padding:3px 0">' + e(f.t) + "</td></tr>"; }).join("") + "</table>";
   if (ops && w === "day") return opsMail_(d, map, get, { B: B, e: e, n: n, pt: pt, bar: bar, th: th, td: td, tbl: tbl, dot: dot, navy: navy, grey: grey, line: line, lvc: lvc, col: col,
-    period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4, findT: findT, srv: cur.srv || cs.length, vs: vs });
+    period: period, h1: h1, h2: h2, spT: spT, bars: bars, h3a: h3a, h3b: h3b, h4: noFin ? "" : h4net || h4, h4net: !!h4net, findT: findT, srv: cur.srv || cs.length, vs: vs });
   // 32.0: the briefing opens like a report cover: a navy headline panel, one card per species with the plan
   // attainment as a bar, the money in two cards, then "What this means". Every section below stays as it was.
   var pill = function (c, inv) { if (c === null || c === undefined) return ""; var up = c >= 0, good = inv ? !up : up;
@@ -4670,11 +4710,14 @@ function mdMail_(w, d, own, ops, noFin) {
   var hOwn = "";
   if (md && OWN.rows.length) {
     var pk = function (p, k) { var a = []; if (p) a.push(n(p) + " pcs"); if (k) a.push(n(k, k % 1 ? 1 : 0) + " kg"); return a.join(" · ") || "-"; };
-    hOwn = tbl(th(["Product", "Reserved", "Produced", "Attainment", "Value, ETB"]) + OWN.rows.map(function (r) {
-      return td([(r.g ? dot(r.g) : "") + e(r.nm), pk(r.rp, r.rk), "<b>" + pk(r.ap, r.ak) + "</b>", r.att === null ? "-" : paS(r.att), r.val === null ? "no price" : n(r.val)]); }).join("") +
-      td(["<b>Own total</b>", OWN.t.rk ? n(OWN.t.rk) + " kg" : "-", "<b>" + n(OWN.t.ak) + " kg</b>", OWN.t.rk ? paS(OWN.t.ak / OWN.t.rk) : "-", "<b>" + n(OWN.t.val) + "</b>"])) +
+    // 37.1 (Tadele): revenue at the transfer price and the net margin after the livestock purchase cost, per product
+    var mg = function (v) { return v === null ? "-" : '<b style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + n(v) + "</b>"; };
+    hOwn = tbl(th(["Product", "Reserved", "Produced", "Attainment", "Revenue, ETB", "Net margin, ETB"]) + OWN.rows.map(function (r) {
+      return td([(r.g ? dot(r.g) : "") + e(r.nm), pk(r.rp, r.rk), "<b>" + pk(r.ap, r.ak) + "</b>", r.att === null ? "-" : paS(r.att), r.val === null ? "no price" : n(r.val), r.val === null ? "-" : r.cst === null ? "no cost" : mg(r.net)]); }).join("") +
+      td(["<b>Own total</b>", OWN.t.rk ? n(OWN.t.rk) + " kg" : "-", "<b>" + n(OWN.t.ak) + " kg</b>", OWN.t.rk ? paS(OWN.t.ak / OWN.t.rk) : "-", "<b>" + n(OWN.t.val) + "</b>", OWN.t.akC ? mg(OWN.t.net) : "-"])) +
       '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">' + (OWN.heads.SHG || OWN.heads.CAT ? "Own heads slaughtered: " + [OWN.heads.SHG ? n(OWN.heads.SHG) + " shoat" : "", OWN.heads.CAT ? n(OWN.heads.CAT) + " cattle" : ""].filter(String).join(" and ") + ". " : "") +
-      "Value at the saved prices" + (OWN.t.priced ? "" : ", for the products that have a price") + "; own livestock cost is not part of it." + "</p>";
+      "Revenue = produced kg × the transfer price; net margin = revenue less the livestock purchase cost per kg carcass." +
+      (OWN.t.left.length ? " Not in the net margin: " + OWN.t.left.map(function (x) { return e(x.nm) + " (" + x.why + ")"; }).join(", ") + "." : "") + "</p>";
   }
   var hero = '<div style="background:' + navy + ';border-radius:16px;padding:20px 22px;margin:14px 0 0">' +
     '<div style="font:700 10px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#9FB3C8">' + e(period) + (md ? "" : " · against " + e(vs)) + "</div>" +
@@ -4697,7 +4740,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Stock reconciliation", "chiller ledger, kg") + hStk) +
     (md ? "" : bar("Yield and performance", "") + h3) +
     (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
-    (md ? bar("Service financials", "service slaughter, ETB") + h4md : bar("Financials", "at the saved prices, ETB") + h4) +
+    (md ? bar("Financials", (NET && NET.ownMar !== null ? "service and own slaughter" : "service slaughter") + ", ETB") + h4md : (h4net ? bar("Financials", "service and own slaughter, ETB") + h4net : bar("Financials", "at the saved prices, ETB") + h4)) +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     (w === "day" ? (function () { var d1 = L.addDays(d, 1); return bar("Next plan", e(L.dLong(d1))) + '<p style="font:14px/1.5 Arial;margin:8px 0">' + e(L.nextPlanText(L.nextPlan(d1, get))) + "</p>"; })() : "") +   // 35.2 (Tadele)
     mailFoot_(e(period)) + '</div></div></div>';
@@ -4771,7 +4814,7 @@ function opsMail_(d, map, get, H) {
     bar("6. Critical observations", "") + hCrit +
     bar("7. Management attention", "corrective actions") + hCa +
     bar("8. Material management", "stores and consumables") + (function () { try { H.noMoney = !H.h4; return mmHtml_(mmReport_(d), H); } catch (err) { return p1("The material figures could not be read: " + e(String(err && err.message || err))); } })() +
-    (H.h4 ? bar("Financials", "at the saved prices, ETB") + H.h4 : "") +
+    (H.h4 ? bar("Financials", H.h4net ? "service and own slaughter, ETB" : "at the saved prices, ETB") + H.h4 : "") +
     bar("Next plan", e(L.dLong(L.addDays(d, 1)))) + p1(e(L.nextPlanText(L.nextPlan(L.addDays(d, 1), get)))) +   // 35.2 (Tadele)
     mailFoot_(e(H.period)) + '</div>';
   return { subject: subj_("Daily management briefing · " + H.period), html: html, find: H.B.find };

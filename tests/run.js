@@ -1126,7 +1126,19 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("37.0 own: reserved against produced kg per product, valued at the saved price", O.rows.length === 1 && O.rows[0].rk === 1000 && O.rows[0].ak === 900 && Math.round(O.rows[0].att * 100) === 90 && O.t.val === 90000, JSON.stringify(O));
   ok("37.0 top line: own against its own reservation", T.own === "Own: reserved 1 ton, produced 0.9 ton (90%).", T.own);
   ok("37.0 top line: service on its own line, never against the own reservation", T.srv === "Service: 700 shoat and 25 cattle, 10 ton produced.", T.srv);
-  ok("37.0 MD email: own and service sections, and service financials", /bar\("Own slaughter"/.test(gs) && /"Service financials"/.test(gs) && /TOP\.own/.test(gs) && /TOP\.srv/.test(gs));
+  ok("37.0 MD email: own and service sections, and the financials", /bar\("Own slaughter"/.test(gs) && /bar\("Financials"/.test(gs) && /TOP\.own/.test(gs) && /TOP\.srv/.test(gs));
+  // 37.1 (Tadele): own net margin after the livestock purchase cost per kg carcass, and the plant's daily result
+  const PM2 = { "OWN|VEAL": { p: 100 }, "OWC|VEAL": { p: 80 } }, O2 = L.mdOwn(s, PM2);
+  ok("37.1 own: revenue less the purchase cost per kg carcass gives the net margin", O2.rows[0].cst === 72000 && O2.rows[0].net === 18000 && O2.t.net === 18000 && O2.t.valC === 90000, JSON.stringify(O2.t));
+  const N2 = L.mdNet(O2, { ok: true, tot: 50000, cost: 30000 });
+  ok("37.1 daily result: service revenue plus own margin less the daily costs", N2.contr === 68000 && N2.net === 38000 && N2.ownRev === 90000 && N2.ownCst === 72000, JSON.stringify(N2));
+  const O3 = L.mdOwn(s, PM);
+  ok("37.1 own: a product without a purchase cost stays out of the net margin, and is named", O3.t.akC === 0 && O3.t.left.length === 1 && O3.t.left[0].why === "no purchase cost" && L.mdNet(O3, { ok: true, tot: 50000, cost: 30000 }).ownMar === null, JSON.stringify(O3.t));
+  const F2 = L.mdFin(s, Object.assign(L.priceMap(), { "OWN|VEAL": { p: 100 }, "OWC|VEAL": { p: 80 } }), 1);
+  ok("37.1 management financials: own livestock cost per kg carcass", Math.round(F2.cost.live) === 72000 && F2.liveKg === true && !F2.liveMiss, JSON.stringify(F2.cost));
+  ok("37.1 price list: purchase costs carry no figures in the code", L.PRICE_ROWS().filter(r => r[4] === "OWC").every(r => r[3] === null) && L.PRICE_ROWS().some(r => r[0] === "OWN|GOACAR" && r[3] === null));
+  const PL = L.priceList({ v: { "OWN|GOACAR": 5 }, est: { "OWN|GOACAR": "test" }, by: "x", at: "2026-12-25" }).find(o => o.k === "OWN|GOACAR");
+  ok("37.1 price list: an estimate stays marked as one", PL.fl === "assumption" && /^Estimate: /.test(PL.src), JSON.stringify(PL));
 }
 
 { // 36.8 (Tadele): with emails on hold, nothing goes out, the management digest included
