@@ -1157,5 +1157,31 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const P = Lz.plan("2026-12-19", (k) => doc[k] || null), v = P.items.filter(x => x.p === "VEAL");
   ok("35.3 reservation: reserved and produced compared in pieces and in kg", v.length === 2 && v[0].u === "PCS" && v[0].res === 4 && v[0].act === 3 && v[1].u === "KG" && v[1].res === 120 && v[1].act === 100 && P.tot.rp === 4 && P.tot.rk === 120, v);
 }
+{ // 39.0 (Tadele): the weekly production entry, one total per company week (Friday to Thursday)
+  const Lw = makeEnv(CODE, { sheets: {} }).L;
+  ok("39.0 week: every date belongs to the week that starts on its Friday", Lw.wkFri("2026-12-18") === "2026-12-18" && Lw.wkFri("2026-12-24") === "2026-12-18" && Lw.wkFri("2026-12-25") === "2026-12-25" && Lw.wkFri("2026-12-21") === "2026-12-18");
+  const cu = Lw.CUSTOMER_ROWS[0][0];
+  ok("39.0 week: a week must start on a Friday", !!Lw.cleanWk({ d: "2026-12-19", rows: [{ ic: "WK-GOAT", cu: "OWN", ah: 10, ak: 100 }] }, "2026-12-25").err);
+  ok("39.0 week: a future week is refused", !!Lw.cleanWk({ d: "2027-01-01", rows: [{ ic: "WK-GOAT", cu: "OWN", ah: 10, ak: 100 }] }, "2026-12-25").err);
+  ok("39.0 week: an unknown customer is refused", !!Lw.cleanWk({ d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "NOPE", ah: 10, ak: 100 }] }, "2026-12-25").err);
+  ok("39.0 week: the same animal and customer twice is refused", !!Lw.cleanWk({ d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ah: 1 }, { ic: "WK-GOAT", cu: "OWN", ah: 2 }] }, "2026-12-25").err);
+  const C = Lw.cleanWk({ d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ph: 100, pk: 1000, ah: 90, ak: 900 }, { ic: "WK-CATTLE", cu: cu, ph: 50, pk: 0, ah: 40, ak: 2 }, { ic: "WK-SHEEP", cu: "OWN" }] }, "2026-12-25");
+  ok("39.0 week: empty lines dropped, odd kg per head warned", !C.err && C.rows.length === 2 && C.warn.some(w => /kg per head/.test(w)), JSON.stringify(C));
+  const PM = { "OWN|GOACAR": { p: 1200 }, "OWC|GOACAR": { p: 1000 } };
+  const W = Lw.wkCalc({ d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ph: 100, pk: 1000, ah: 90, ak: 900 }, { ic: "WK-SHEEP", cu: "OWN", ah: 10, ak: 100 }, { ic: "WK-CATTLE", cu: cu, ph: 50, ah: 40, ak: 6000 }, { ic: "WK-GOAT", cu: cu, ph: 300, ah: 310, ak: 3000 }] },
+    PM, { fee: { SHG: 10, CAT: 100 }, byp: { SHG: 5, CAT: 50 }, cost: { adm: 100, mfg: 50 } });
+  ok("39.0 week report: service revenue from heads at fee and by-product rates, never added across species", W.E.feeV === 310 * 10 + 40 * 100 && W.E.bypV === 310 * 5 + 40 * 50 && W.sp.SHG.srv.ah === 310 && W.sp.CAT.srv.ah === 40, JSON.stringify(W.E));
+  ok("39.0 week report: own meat at transfer price less purchase cost; unpriced animals are named, not guessed", W.own.val === 900 * 1200 && W.own.cst === 900 * 1000 && W.own.net === 180000 && W.own.left.length === 1 && W.own.left[0].nm === "Sheep", JSON.stringify(W.own));
+  ok("39.0 week report: seven days of processing and fixed cost; net = service + own margin - cost", W.cost === 7 * 150 && W.net === 310 * 15 + 40 * 150 + 180000 - 1050, String(W.net));
+  ok("39.0 week report: one customer line per customer, ranked by revenue", W.cus.length === 1 && W.cus[0].rank === 1 && W.cus[0].ah.SHG === 310 && W.cus[0].ah.CAT === 40, JSON.stringify(W.cus));
+  const sW = { sheets: {}, now: "2026-12-25T09:00:00Z" }; makeEnv(CODE, sW).setup(); sW.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  sW.sheets.Users.data.push(["vw2", "Viewer Two", "Viewer", "1234", "", "no", "no", "Y", ""]);
+  const cW = (o, u) => JSON.parse(makeEnv(CODE, sW).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const sv = cW({ a: "wkSave", d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ph: 100, ah: 90, ak: 900 }] }, "robel");
+  ok("39.0 server: Production saves the week; it is read back with who saved it", sv.ok && cW({ a: "wkGet" }, "robel").weeks["2026-12-18"].rows[0].ah === 90, JSON.stringify(sv));
+  ok("39.0 server: someone without Production cannot save or read the week", !cW({ a: "wkSave", d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ah: 1 }] }, "vw2").ok && !cW({ a: "wkGet" }, "vw2").ok);
+  const sv2 = cW({ a: "wkSave", d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ph: 100, ah: 95, ak: 950 }] }, "robel");
+  ok("39.0 server: a correction keeps the old version in History and one line in the sheet", sv2.ok && sW.sheets.Data.data.filter(r => r[0] === "wk").length === 1 && sW.sheets.History.data.some(r => r[0] === "wk"));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

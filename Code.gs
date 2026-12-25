@@ -1947,6 +1947,77 @@ var L = (function () {
     out.text = [out.short.length ? "Unfulfilled reservations: " + out.short.join(", ") + "." : "", out.over.length ? "Above the reservation: " + out.over.join(", ") + "." : ""].filter(String).join(" ");
     return out;
   }
+  // 39.0 (Tadele): the weekly production entry. One total per company week (Friday to Thursday), per animal, for Own
+  // and for each service customer: the plan (reservation) and the actual, in heads and kg. Own meat is valued at the
+  // transfer price less the purchase cost of the product kept for that animal; service at the fee and by-product rates
+  // per head; the week's processing and overhead cost is seven days of the daily cost. Never added across species.
+  var WK_AN = [["GOAT", "Goat", "SHG", "GOACAR"], ["SHEEP", "Sheep", "SHG", "MUTN"], ["CATTLE", "Cattle", "CAT", "SBFC"], ["CALF", "Calf", "CAT", "VEAL"]];
+  var WK_KPH = { GOAT: [4, 40], SHEEP: [4, 40], CATTLE: [60, 450], CALF: [15, 300] };
+  function wkFri(d) { return addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 2) % 7)); }
+  function cleanWk(data, t) {
+    var bad = function (m) { return { err: m, warn: [] }; }, d = data && data.d;
+    if (!isISO(d) || wkFri(d) !== d) return bad("Choose the week. It starts on a Friday.");
+    if (d > t) return bad("This week has not started yet.");
+    var rows = data.rows;
+    if (!Array.isArray(rows) || rows.length > 300) return bad("The data is not valid.");
+    var AN = {}, out = [], seen = {}, warn = [];
+    WK_AN.forEach(function (a) { AN[a[0]] = a; });
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i] || {}, a = AN[String(r.ic || "").replace(/^WK-/, "").toUpperCase()];
+      if (!a) return bad("Line " + (i + 1) + ": unknown animal.");
+      var cu = txt(r.cu).toUpperCase();
+      if (cu !== "OWN" && !CU[cu]) return bad(a[1] + ": choose the service customer.");
+      var who = a[1] + ", " + (cu === "OWN" ? "Own" : cuName(cu));
+      var ph = qty(r.ph, "PCS"), pk = qty(r.pk, "KG"), ah = qty(r.ah, "PCS"), ak = qty(r.ak, "KG");
+      if (ph === null || ah === null) return bad(who + ": heads must be whole numbers.");
+      if (pk === null || ak === null) return bad(who + ": kg must be a number.");
+      if (!ph && !pk && !ah && !ak) continue;
+      var k = a[0] + "|" + cu;
+      if (seen[k]) return bad(who + ": entered twice.");
+      seen[k] = 1;
+      if (ah && !ak) warn.push(who + ": " + ah + " heads slaughtered but no kg.");
+      if (ak && !ah) warn.push(who + ": " + ak + " kg but no heads.");
+      if (ah && ak) { var kph = ak / ah, lim = WK_KPH[a[0]]; if (kph < lim[0] || kph > lim[1]) warn.push(who + ": " + r1(kph) + " kg per head. Check the kg."); }
+      out.push({ ic: "WK-" + a[0], cu: cu, ph: ph, pk: r1(pk), ah: ah, ak: r1(ak) });
+    }
+    if (!out.length) return bad("Nothing entered yet.");
+    return { d: d, rows: out, warn: warn };
+  }
+  function wkCalc(doc, PM, cfg) {
+    PM = PM || {};
+    var d = doc.d, AN = {}, num = function (v) { return v === null || v === undefined || v === "" || isNaN(+v) ? null : +v; };
+    var z = function () { return { ph: 0, pk: 0, ah: 0, ak: 0 }; };
+    var secs = WK_AN.map(function (a) { var s = { a: a[0], nm: a[1], g: a[2], p: a[3], rows: [] }; AN[a[0]] = s; return s; });
+    var sp = { SHG: { own: z(), srv: z() }, CAT: { own: z(), srv: z() } }, sh = { SHG: 0, CAT: 0 }, own = { val: 0, cst: 0, net: 0, kg: 0, left: [] }, srvRows = [];
+    (doc.rows || []).forEach(function (r) {
+      var s = AN[String(r.ic || "").replace(/^WK-/, "")]; if (!s) return;
+      var o = { cu: r.cu, nm: r.cu === "OWN" ? "Own" : cuName(r.cu), g: s.g, an: s.nm, ph: +r.ph || 0, pk: +r.pk || 0, ah: +r.ah || 0, ak: +r.ak || 0 };
+      o.va = o.ah - o.ph; o.vk = r1(o.ak - o.pk); o.att = o.ph ? o.ah / o.ph : o.pk ? o.ak / o.pk : null;
+      var t = sp[s.g][r.cu === "OWN" ? "own" : "srv"];
+      ["ph", "pk", "ah", "ak"].forEach(function (f) { t[f] = r1(t[f] + o[f]); });
+      if (r.cu === "OWN") {
+        var pv = num((PM["OWN|" + s.p] || PM["EXP|" + s.p] || {}).p), cv = num((PM["OWC|" + s.p] || {}).p);
+        o.pr = pv; o.cpk = cv; o.val = pv === null ? null : rnd(o.ak * pv, 2); o.cst = cv === null ? null : rnd(o.ak * cv, 2);
+        o.net = o.val === null || o.cst === null ? null : rnd(o.val - o.cst, 2);
+        if (o.net !== null) { own.val = rnd(own.val + o.val, 2); own.cst = rnd(own.cst + o.cst, 2); own.net = rnd(own.net + o.net, 2); own.kg = r1(own.kg + o.ak); }
+        else if (o.ak) own.left.push({ nm: s.nm, why: pv === null ? "no selling price" : "no purchase cost", kg: o.ak });
+      } else { sh[s.g] += o.ah; srvRows.push(o); }
+      s.rows.push(o);
+    });
+    secs.forEach(function (s) { s.rows.sort(function (a, b) { return a.cu === "OWN" ? -1 : b.cu === "OWN" ? 1 : b.ah - a.ah; }); });
+    var E = svcEcon(sh, 7, PM, cfg || {}, range(d, addDays(d, 6)));
+    var cus = {};
+    srvRows.forEach(function (o) {
+      var per = E.sp[o.g].per; o.rev = per === null ? null : rnd(o.ah * per, 2);
+      var c = cus[o.cu] || (cus[o.cu] = { cu: o.cu, nm: o.nm, ph: { SHG: 0, CAT: 0 }, ah: { SHG: 0, CAT: 0 }, ak: 0, rev: 0, priced: true });
+      c.ph[o.g] += o.ph; c.ah[o.g] += o.ah; c.ak = r1(c.ak + o.ak); if (o.rev === null) c.priced = false; else c.rev = rnd(c.rev + o.rev, 2);
+    });
+    var cl = Object.keys(cus).map(function (k) { return cus[k]; }).sort(function (a, b) { return b.rev - a.rev || (b.ah.SHG + b.ah.CAT) - (a.ah.SHG + a.ah.CAT); });
+    cl.forEach(function (c, i) { c.rank = i + 1; });
+    var srv = E.tot, hasOwn = sp.SHG.own.ak || sp.CAT.own.ak;
+    return { d: d, d2: addDays(d, 6), secs: secs.filter(function (s) { return s.rows.length; }), sp: sp, sh: sh, E: E, own: own, hasOwn: !!hasOwn, cus: cl, srv: srv,
+      rev: rnd((srv || 0) + own.val, 2), contr: rnd((srv || 0) + own.net, 2), cost: E.cost, net: E.cost === null ? null : rnd((srv || 0) + own.net - E.cost, 2) };
+  }
   function mdTop(s, PM) {
     var tn = function (kg) { var t = kg / 1000; return (t >= 10 ? Math.round(t).toLocaleString("en-US") : (Math.round(t * 10) / 10).toFixed(1).replace(/\.0$/, "")) + " ton"; };
     var O = mdOwn(s, PM), own = "", srv = "";
@@ -2016,7 +2087,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, isLiver: isLiver, planFromOrder: planFromOrder, CARC: CARC, nextPlan: nextPlan, nextPlanText: nextPlanText, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet, mdFulfil: mdFulfil,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, isLiver: isLiver, planFromOrder: planFromOrder, CARC: CARC, nextPlan: nextPlan, nextPlanText: nextPlanText, WK_AN: WK_AN, wkFri: wkFri, cleanWk: cleanWk, wkCalc: wkCalc, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet, mdFulfil: mdFulfil,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -2049,7 +2120,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "38.0";
+var VERSION = "39.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
@@ -2785,6 +2856,7 @@ function doPost(e) {
     if (q.a === "pin") return json_(pin_(q, user));
     if (q.a === "trainDone") return json_(trainDone_(q, user));
     if (q.a === "brief") return json_(brief_(q, user));
+    if (/^wk[A-Z]/.test(q.a)) return json_(wk_(q, user));
     if (/^mnote/.test(q.a)) return json_(mnote_(q, user));
     if (/^ca[A-Z]/.test(q.a)) return json_(ca_(q, user));
     if (/^msg/.test(q.a)) return json_(msg_(q, user));
@@ -2867,7 +2939,7 @@ function pin_(q, user) {
 
 // ---------------------------------------------------------------- data
 // 26.0: documents saved together with a form, each with History and Audit like any entry
-var SIDE_ = { sl: "Slaughtered heads", rcv: "Deliveries", rm: "Remarks", liv: "Liver inspection" };
+var SIDE_ = { sl: "Slaughtered heads", rcv: "Deliveries", rm: "Remarks", liv: "Liver inspection", wk: "Weekly production" };
 function loadData_() {
   var v = sheet_("Data").getDataRange().getValues(), map = {};
   for (var i = 1; i < v.length; i++) {
@@ -2875,7 +2947,7 @@ function loadData_() {
     if (!(L.KINDS[k] || SIDE_[k]) || !L.isISO(d)) continue;     // side documents: "sl" slaughtered heads, "rcv" deliveries, "rm" remarks, "liv" liver inspection
     var rows = null;
     try { rows = JSON.parse(v[i][2]).rows; } catch (e) { rows = null; }
-    if (k === "rm" || k === "liv") { if (!Array.isArray(rows)) continue; }
+    if (k === "rm" || k === "liv" || k === "wk") { if (!Array.isArray(rows)) continue; }
     else if (!L.isNew(k === "sl" ? "am" : k === "rcv" ? "lv" : k, rows)) continue;   // saved in the layout before version 18: kept in the sheet, not used
     if (k === "stock") rows = L.normStock(rows);      // pieces and kg
     map[k + "|" + d] = { rows: rows, by: String(v[i][3] || ""), at: at_(v[i][4]), row: i + 1 };
@@ -4556,6 +4628,56 @@ function sendMail_(to, subject, html) {
 }
 // One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (the Monday to
 // Sunday week that ends the day before d, against the week before) or month (the calendar month before d's month).
+// 39.0 (Tadele): the weekly production entry, one total per company week (Friday to Thursday), doc "wk". Production
+// saves it; the admin, management and the Managing Director can read it.
+function canWk_(user) { return !!user && (user.admin || user.k.indexOf("prod") >= 0); }
+function canWkSee_(user) { return canWk_(user) || canBrief_(user) || isMd_(user); }
+function wk_(q, user) {
+  if (q.a === "wkGet") {
+    if (!canWkSee_(user)) return { ok: false, error: "You cannot open the weekly production entry." };
+    var map = loadData_(), weeks = {};
+    Object.keys(map).forEach(function (k) { var p = k.split("|"); if (p[0] === "wk") weeks[p[1]] = { rows: map[k].rows, by: map[k].by, at: map[k].at }; });
+    return { ok: true, weeks: weeks, edit: canWk_(user), customers: cusRows_(), prices: pricesSaved_(), econ: srvEconCfg_(), t: today_() };
+  }
+  if (q.a === "wkSave") {
+    if (!canWk_(user)) return { ok: false, error: "Only Production can save the weekly entry." };
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      var map2 = loadData_(), c = L.cleanWk(q, today_());
+      if (c.err) { log_(user.nm, "Blocked", "Weekly production", q.d, c.err); return { ok: false, error: c.err }; }
+      var off = activeMaster_(), gone = c.rows.filter(function (r) { return r.cu !== "OWN" && off[r.cu]; })[0];
+      if (gone) return { ok: false, error: L.cuName(gone.cu) + " is switched off (active = N) in the master sheet." };
+      var old = map2["wk|" + c.d], at = now_();
+      saveSide_(sheet_("Data"), map2, "wk", c.d, c.rows, old, user, at, "");
+      log_(user.nm, old ? "Corrected" : "Saved", "Weekly production", c.d, c.rows.length + " lines");
+      return { ok: true, d: c.d, rows: c.rows, by: user.nm, at: at, warn: c.warn };
+    } finally { lock.releaseLock(); }
+  }
+  return { ok: false, error: "Unknown request." };
+}
+// 39.0: the latest complete company week (Friday to Thursday) on or before a date, with its weekly entry, in the
+// weekly email: plan against actual per animal, the customers ranked by revenue, and the week's financials
+function wkMailPart_(map, c2, F) {
+  var f = L.wkFri(c2); if (L.addDays(f, 6) > c2) f = L.addDays(f, -7);
+  var doc = map["wk|" + f]; if (!doc) return "";
+  var W = L.wkCalc({ d: f, rows: doc.rows }, L.priceMap(pricesSaved_()), srvEconCfg_()), n = F.n, pt = F.pt, e = F.e;
+  var per = L.dShort(W.d) + " to " + L.dShort(W.d2);
+  var rows = W.secs.map(function (s) {
+    return '<tr><td colspan="6" style="font:700 13px Arial;background:#f7f8fa;padding:6px 8px">' + e(s.nm) + "</td></tr>" + s.rows.map(function (o) {
+      return F.td(["&nbsp;&nbsp;&nbsp;&nbsp;" + e(o.nm), n(o.ph), "<b>" + n(o.ah) + "</b>", n(o.pk), "<b>" + n(o.ak) + "</b>", o.att === null ? "-" : pt(o.att)]).replace(/^<tr>/, "<tr>"); }).join("");
+  }).join("");
+  var h = F.tbl(F.th(["Weekly production", "Plan, heads", "Actual, heads", "Plan, kg", "Actual, kg", "Attainment"]) + rows);
+  var cu = W.cus.length ? F.tbl(F.th(["Customer", "Plan, heads", "Actual, heads", "Revenue, ETB", "Rank"]) + W.cus.map(function (c) {
+    var pl = c.ph.SHG + c.ph.CAT, ac = c.ah.SHG + c.ah.CAT;
+    return F.td([e(c.nm), n(pl), "<b>" + n(ac) + "</b>", c.priced ? n(c.rev) : "-", String(c.rank)]); }).join("")) : "";
+  var E = W.E, fin = F.tbl(
+    F.td(["Service fee revenue", n(E.feeV)]) + F.td(["Service by-product revenue", n(E.bypV)]) +
+    (W.hasOwn ? F.td(["Own meat at transfer prices", n(W.own.val)]) + F.td(["Own livestock cost", W.own.cst ? "-" + n(W.own.cst) : "0"]) + F.td(["Own net margin", n(W.own.net)]) : "") +
+    F.td(["Processing and fixed cost, 7 days", W.cost === null ? "-" : "-" + n(W.cost)]) + F.td(["Weekly net revenue", W.net === null ? "-" : "<b>" + n(W.net) + "</b>"], true));
+  return F.bar("Weekly production entry", e(per)) + h + (cu ? F.bar("Customers, week", "ranked by revenue") + cu : "") + F.bar("Financials, week", "ETB") + fin +
+    (W.own.left.length ? '<p style="font:12px Arial;color:#6e8592;margin:6px 0">Not valued: ' + e(W.own.left.map(function (x) { return x.nm + " (" + x.why + ")"; }).join(", ")) + ".</p>" : "");
+}
 function mdMail_(w, d, own, ops, noFin) {
   var map = loadData_(), get = getter_(map);
   var c1, c2, b1, b2, f1, by, vs, nm;
@@ -4767,6 +4889,7 @@ function mdMail_(w, d, own, ops, noFin) {
     (md ? "" : bar("Yield and performance", "") + h3) +
     (md ? "" : bar("Service slaughter economics", "forecast against actual") + hSrv) +
     (md ? bar("Financials", (NET && NET.ownMar !== null ? "service and own slaughter" : "service slaughter") + ", ETB") + h4md : (h4net ? bar("Financials", "service and own slaughter, ETB") + h4net : bar("Financials", "at the saved prices, ETB") + h4)) +
+    (w === "week" ? wkMailPart_(map, c2, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, pt: pt }) : "") +
     (w === "week" && !noFin ? fsMailPart_(c2, true, { bar: bar, th: th, td: td, tbl: tbl, e: e, n: n, chg: chg }) : "") +
     (w === "day" ? (function () { var d1 = L.addDays(d, 1); return bar("Next plan", e(L.dLong(d1))) + '<p style="font:14px/1.5 Arial;margin:8px 0">' + e(L.nextPlanText(L.nextPlan(d1, get))) + "</p>"; })() : "") +   // 35.2 (Tadele)
     mailFoot_(e(period)) + '</div></div></div>';

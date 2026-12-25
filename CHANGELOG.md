@@ -1,5 +1,9 @@
 # Changelog
 
+## 39.0
+- Weekly production entry: one total per company week, Friday to Thursday, per animal (goat, sheep, cattle, calf), for Own and each service customer, with plan and actual in heads and kg. Opens from the Production form and the briefing card.
+- The week report under it: plan against actual, customers ranked by revenue, and the week's financials (service fees and by-products, own net margin, 7 days of processing and fixed cost, weekly net revenue). The weekly email carries the same section.
+
 ## 38.0
 - One operational day: the plan of a day is the reservation of that same day (own and export carcass pieces, service pieces per customer and species). Plan & bookings and the ante mortem are no part of it. The next plan is the next day's reservation.
 - Reservation fulfilment in the MD report: unfulfilled reservations and production above the reservation, per customer and species and per own product.
