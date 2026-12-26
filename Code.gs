@@ -2120,9 +2120,10 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "39.0";
+var VERSION = "40.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
+  NoticeAck: ["At", "User ID", "Name", "Notice"],
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
   Data: ["Form", "Date", "Data (do not edit)", "Saved by", "Saved at"],
   History: ["Form", "Date", "Data", "Saved by", "Saved at", "Replaced at"],
@@ -2847,10 +2848,11 @@ function doPost(e) {
     var q = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     upgrade_();
     stdMasters_();
-    if (q.a === "people") return json_({ ok: true, people: people_() });
+    if (q.a === "people") { var nc0 = noticeCfg_(); return json_({ ok: true, people: people_(), notice: nc0.on ? { date: nc0.date } : null }); }
     var user = auth_(q);
     if (user.error) return json_({ ok: false, error: user.error, auth: true });
-    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); return json_({ ok: true, ctx: ctx_(user, loadData_()) }); }
+    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); var cx0 = ctx_(user, loadData_()); try { cx0.notice = noticeFor_(user); } catch (eN) {} return json_({ ok: true, ctx: cx0 }); }
+    if (/^notice/.test(q.a)) return json_(notice_(q, user));
     if (q.a === "save") return json_(save_(q, user));
     if (q.a === "export") return json_(export_(q, user));
     if (q.a === "pin") return json_(pin_(q, user));
@@ -2912,6 +2914,66 @@ function users_() {
   return out;
 }
 
+// 40.0 (Tadele): the official system notice. Every user sees it on opening the app until they acknowledge it; each
+// acknowledgment is kept in the sheet "NoticeAck" (user, name, date and time). The admin edits the text and the date
+// in Settings "notice"; a new version asks everyone again. Nothing here stops the hosting or deletes any data.
+var NOTICE_DEF_ = { id: "hosting-2026-12-31", on: true, date: "2026-12-31", kicker: "OFFICIAL SYSTEM ANNOUNCEMENT",
+  title: "DISCONTINUATION OF CLOUD HOSTING & TRANSITION TO LOCAL SERVER INFRASTRUCTURE",
+  body: "Dear Users,\n\nManagement hereby formally announces that the current cloud-based hosting service for this application will be permanently discontinued effective **December 31, 2026**.\n\n" +
+    "This decision follows an assessment of the application's user engagement, adoption, and overall utilization. The consistently low level of user participation, limited adoption, and insufficient operational engagement do not justify the continued financial and operational costs associated with maintaining the existing cloud hosting infrastructure.\n\n" +
+    "**Effective January 1, 2027, the application will operate exclusively through local server infrastructure.**\n\n" +
+    "Consequently, access through the existing cloud-hosted environment will be discontinued. All users will thereafter be required to access the application through the designated local network and server environment.\n\n" +
+    "This is a formal management decision, and the transition is definitive.\n\n" +
+    "All concerned users are expected to take this announcement seriously and prepare accordingly. The transition must be completed in an orderly manner, with particular attention to data integrity, system reliability, and uninterrupted operational continuity.\n\n" +
+    "Please ensure that all relevant users are informed and prepared for this change.\n\n" +
+    "**This announcement serves as the official notice of the hosting discontinuation and subsequent transition.**\n\nThank you for your cooperation.",
+  sign: "MANAGEMENT", signSub: "Official System Notice" };
+function noticeCfg_() {
+  var o = {}; try { o = JSON.parse(settingsRaw_("notice") || "{}") || {}; } catch (e) { o = {}; }
+  var c = {}; Object.keys(NOTICE_DEF_).forEach(function (k) { c[k] = o[k] !== undefined && o[k] !== null && o[k] !== "" ? o[k] : NOTICE_DEF_[k]; });
+  c.on = o.on === false ? false : true; if (!L.isISO(c.date)) c.date = NOTICE_DEF_.date;
+  if (o.at) c.at = o.at; if (o.by) c.by = o.by;
+  return c;
+}
+function noticeAcks_(id) {
+  var v = sheet_("NoticeAck").getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) if (String(v[i][3]) === id) out.push({ at: at_(v[i][0]), u: String(v[i][1]), nm: String(v[i][2]) });
+  return out;
+}
+function noticeFor_(user) {
+  var c = noticeCfg_(); if (!c.on) return { on: false };
+  var mine = noticeAcks_(c.id).filter(function (a) { return a.u.toLowerCase() === String(user.u).toLowerCase(); })[0];
+  return { on: true, id: c.id, date: c.date, kicker: c.kicker, title: c.title, body: c.body, sign: c.sign, signSub: c.signSub, acked: !!mine, ackAt: mine ? mine.at : "", t: today_() };
+}
+function notice_(q, user) {
+  var c = noticeCfg_();
+  if (q.a === "noticeAck") {
+    if (!c.on || String(q.id || "") !== c.id) return { ok: false, error: "This notice has changed. Open the app again." };
+    var lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      var had = noticeAcks_(c.id).filter(function (a) { return a.u.toLowerCase() === String(user.u).toLowerCase(); })[0];
+      if (had) return { ok: true, at: had.at };
+      var at = now_(); sheet_("NoticeAck").appendRow([at, user.u, user.nm, c.id]); log_(user.nm, "Acknowledged", "System notice", "", c.id);
+      return { ok: true, at: at };
+    } finally { lock.releaseLock(); }
+  }
+  if (!user.admin) return { ok: false, error: "Only the admin can do this." };
+  if (q.a === "noticeList") {
+    var acks = noticeAcks_(c.id), by = {}; acks.forEach(function (a) { by[a.u.toLowerCase()] = a; });
+    var us = users_().filter(function (u) { return u.active; }).map(function (u) { var a = by[String(u.u).toLowerCase()]; return { u: u.u, nm: u.nm, r: u.r || "", at: a ? a.at : "" }; });
+    return { ok: true, cfg: c, users: us, n: acks.length };
+  }
+  if (q.a === "noticeSet") {
+    var d = String(q.date || ""), tt = String(q.title || "").trim().slice(0, 200), bd = String(q.body || "").trim().slice(0, 6000);
+    if (!L.isISO(d)) return { ok: false, error: "Choose the date." };
+    if (!tt || !bd) return { ok: false, error: "The title and the text are needed." };
+    var nx = { on: q.on !== false, date: d, kicker: String(q.kicker || NOTICE_DEF_.kicker).slice(0, 80), title: tt, body: bd, sign: String(q.sign || NOTICE_DEF_.sign).slice(0, 80), signSub: String(q.signSub || NOTICE_DEF_.signSub).slice(0, 80),
+      id: q.again ? "n-" + now_().replace(/\D/g, "") : c.id, at: now_(), by: user.nm };
+    setSetting_("notice", JSON.stringify(nx)); log_(user.nm, "Saved", "System notice", d, q.again ? "new version, everyone asks again" : "edited");
+    return { ok: true, cfg: noticeCfg_() };
+  }
+  return { ok: false, error: "Unknown request." };
+}
 function people_() {
   return users_().filter(function (u) { return u.active; }).map(function (u) { return { u: u.u, nm: u.nm, r: u.r }; });
 }

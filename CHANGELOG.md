@@ -1,5 +1,12 @@
 # Changelog
 
+## 40.0
+- Official system notice: shown full screen when the app opens until each person taps I Acknowledge and Understand; each acknowledgment is kept with user, name, date and time (sheet NoticeAck).
+- Greeting by the phone's clock (Good Morning, Good Afternoon, Good Evening), on the login screen and with the name on Today.
+- Countdown to the cloud hosting end date; from the day after, the status reads LOCAL SERVER ONLY. The page shows whether the app runs on the cloud or a local server.
+- System notices page under More; the admin sees who has acknowledged and can edit the text and date, or ask everyone again.
+- The app does not stop the hosting or delete any data.
+
 ## 39.0
 - Weekly production entry: one total per company week, Friday to Thursday, per animal (goat, sheep, cattle, calf), for Own and each service customer, with plan and actual in heads and kg. Opens from the Production form and the briefing card.
 - The week report under it: plan against actual, customers ranked by revenue, and the week's financials (service fees and by-products, own net margin, 7 days of processing and fixed cost, weekly net revenue). The weekly email carries the same section.

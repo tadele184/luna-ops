@@ -1183,5 +1183,21 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sv2 = cW({ a: "wkSave", d: "2026-12-18", rows: [{ ic: "WK-GOAT", cu: "OWN", ph: 100, ah: 95, ak: 950 }] }, "robel");
   ok("39.0 server: a correction keeps the old version in History and one line in the sheet", sv2.ok && sW.sheets.Data.data.filter(r => r[0] === "wk").length === 1 && sW.sheets.History.data.some(r => r[0] === "wk"));
 }
+{ // 40.0 (Tadele): the official system notice, acknowledged once per person and kept as an audit trail
+  const sN = { sheets: {}, now: "2026-12-26T06:00:00Z" }; makeEnv(CODE, sN).setup(); sN.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
+  const cN = (o, u) => JSON.parse(makeEnv(CODE, sN).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
+  const n1 = cN({ a: "ctx" }, "robel").ctx.notice;
+  ok("40.0 notice: every user gets it, not yet acknowledged, effective 31 Dec 2026", n1 && n1.on && !n1.acked && n1.date === "2026-12-31" && /DISCONTINUATION OF CLOUD HOSTING/.test(n1.title) && /January 1, 2027/.test(n1.body), JSON.stringify(n1).slice(0, 200));
+  ok("40.0 notice: the login screen gets the date only", JSON.parse(makeEnv(CODE, sN).doPost({ postData: { contents: JSON.stringify({ a: "people" }) } }).s).notice.date === "2026-12-31");
+  const a1 = cN({ a: "noticeAck", id: n1.id }, "robel"), a2 = cN({ a: "noticeAck", id: n1.id }, "robel");
+  ok("40.0 notice: acknowledging records user, name, date and time once", a1.ok && a2.ok && sN.sheets.NoticeAck.data.filter(r => r[1] === "robel").length === 1 && cN({ a: "ctx" }, "robel").ctx.notice.acked, JSON.stringify(sN.sheets.NoticeAck.data));
+  ok("40.0 notice: an old notice id is refused", !cN({ a: "noticeAck", id: "old" }, "robel").ok);
+  ok("40.0 notice: only the admin lists and edits", !cN({ a: "noticeList" }, "robel").ok && !cN({ a: "noticeSet", date: "2026-12-31", title: "x", body: "y" }, "robel").ok);
+  const L1 = cN({ a: "noticeList" }, "tadele");
+  ok("40.0 notice: the admin sees who acknowledged, and no PINs", L1.ok && L1.n === 1 && L1.users.some(u => u.u === "robel" && u.at) && !JSON.stringify(L1).includes("1234"));
+  const s1 = cN({ a: "noticeSet", date: "2027-01-15", title: "T2", body: "B2", on: true, again: true }, "tadele");
+  ok("40.0 notice: a new version asks everyone again; acknowledging does not change permissions", s1.ok && s1.cfg.date === "2027-01-15" && !cN({ a: "ctx" }, "robel").ctx.notice.acked && cN({ a: "ctx" }, "robel").ctx.su === false);
+  ok("40.0 notice: the app greets by the phone's clock and keeps the notice in System notices", /h >= 5 && h < 12 \? "Good Morning"/.test(html) && /LOCAL SERVER ONLY/.test(html) && /I Acknowledge and Understand/.test(html) && /data-more="' \+ v|row\("ntc"/.test(html));
+}
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);
