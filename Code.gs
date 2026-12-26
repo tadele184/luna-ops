@@ -2917,20 +2917,16 @@ function users_() {
 // 40.0 (Tadele): the official system notice. Every user sees it on opening the app until they acknowledge it; each
 // acknowledgment is kept in the sheet "NoticeAck" (user, name, date and time). The admin edits the text and the date
 // in Settings "notice"; a new version asks everyone again. Nothing here stops the hosting or deletes any data.
-var NOTICE_DEF_ = { id: "hosting-2026-12-31", on: true, date: "2026-12-31", kicker: "OFFICIAL SYSTEM ANNOUNCEMENT",
-  title: "DISCONTINUATION OF CLOUD HOSTING & TRANSITION TO LOCAL SERVER INFRASTRUCTURE",
-  body: "Dear Users,\n\nManagement hereby formally announces that the current cloud-based hosting service for this application will be permanently discontinued effective **December 31, 2026**.\n\n" +
-    "This decision follows an assessment of the application's user engagement, adoption, and overall utilization. The consistently low level of user participation, limited adoption, and insufficient operational engagement do not justify the continued financial and operational costs associated with maintaining the existing cloud hosting infrastructure.\n\n" +
-    "**Effective January 1, 2027, the application will operate exclusively through local server infrastructure.**\n\n" +
-    "Consequently, access through the existing cloud-hosted environment will be discontinued. All users will thereafter be required to access the application through the designated local network and server environment.\n\n" +
-    "This is a formal management decision, and the transition is definitive.\n\n" +
-    "All concerned users are expected to take this announcement seriously and prepare accordingly. The transition must be completed in an orderly manner, with particular attention to data integrity, system reliability, and uninterrupted operational continuity.\n\n" +
-    "Please ensure that all relevant users are informed and prepared for this change.\n\n" +
-    "**This announcement serves as the official notice of the hosting discontinuation and subsequent transition.**\n\nThank you for your cooperation.",
-  sign: "MANAGEMENT", signSub: "Official System Notice" };
+var NOTICE_DEF_ = { id: "hosting-2026-12-31-v2", on: true, date: "2026-12-31", kicker: "LUNA OPS · OFFICIAL NOTICE",
+  title: "IMPORTANT SYSTEM NOTICE",
+  body: "Dear Users,\n\nThe current cloud hosting service will be permanently discontinued on **December 31, 2026**.\n\n" +
+    "This decision follows an assessment of low user engagement, limited adoption, and insufficient utilization, which no longer justify the continued cost and maintenance of the cloud hosting infrastructure.\n\n" +
+    "**Effective January 1, 2027, the application will operate exclusively through local server infrastructure.** Cloud access will cease.\n\n" +
+    "All users are expected to take note and prepare for this transition.\n\nThank you for your cooperation.",
+  sign: "", signSub: "" };
 function noticeCfg_() {
   var o = {}; try { o = JSON.parse(settingsRaw_("notice") || "{}") || {}; } catch (e) { o = {}; }
-  var c = {}; Object.keys(NOTICE_DEF_).forEach(function (k) { c[k] = o[k] !== undefined && o[k] !== null && o[k] !== "" ? o[k] : NOTICE_DEF_[k]; });
+  var c = {}; Object.keys(NOTICE_DEF_).forEach(function (k) { c[k] = o[k] !== undefined && o[k] !== null && (o[k] !== "" || k === "sign" || k === "signSub") ? o[k] : NOTICE_DEF_[k]; });
   c.on = o.on === false ? false : true; if (!L.isISO(c.date)) c.date = NOTICE_DEF_.date;
   if (o.at) c.at = o.at; if (o.by) c.by = o.by;
   return c;
@@ -2967,7 +2963,7 @@ function notice_(q, user) {
     var d = String(q.date || ""), tt = String(q.title || "").trim().slice(0, 200), bd = String(q.body || "").trim().slice(0, 6000);
     if (!L.isISO(d)) return { ok: false, error: "Choose the date." };
     if (!tt || !bd) return { ok: false, error: "The title and the text are needed." };
-    var nx = { on: q.on !== false, date: d, kicker: String(q.kicker || NOTICE_DEF_.kicker).slice(0, 80), title: tt, body: bd, sign: String(q.sign || NOTICE_DEF_.sign).slice(0, 80), signSub: String(q.signSub || NOTICE_DEF_.signSub).slice(0, 80),
+    var nx = { on: q.on !== false, date: d, kicker: String(q.kicker || NOTICE_DEF_.kicker).slice(0, 80), title: tt, body: bd, sign: String(q.sign == null ? c.sign : q.sign).slice(0, 80), signSub: String(q.signSub == null ? c.signSub : q.signSub).slice(0, 80),
       id: q.again ? "n-" + now_().replace(/\D/g, "") : c.id, at: now_(), by: user.nm };
     setSetting_("notice", JSON.stringify(nx)); log_(user.nm, "Saved", "System notice", d, q.again ? "new version, everyone asks again" : "edited");
     return { ok: true, cfg: noticeCfg_() };

@@ -1187,7 +1187,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const sN = { sheets: {}, now: "2026-12-26T06:00:00Z" }; makeEnv(CODE, sN).setup(); sN.sheets.Users.data.forEach((r2, i) => { if (i) r2[3] = "1234"; });
   const cN = (o, u) => JSON.parse(makeEnv(CODE, sN).doPost({ postData: { contents: JSON.stringify(Object.assign({ u: u || "tadele", pin: "1234" }, o)) } }).s);
   const n1 = cN({ a: "ctx" }, "robel").ctx.notice;
-  ok("40.0 notice: every user gets it, not yet acknowledged, effective 31 Dec 2026", n1 && n1.on && !n1.acked && n1.date === "2026-12-31" && /DISCONTINUATION OF CLOUD HOSTING/.test(n1.title) && /January 1, 2027/.test(n1.body), JSON.stringify(n1).slice(0, 200));
+  ok("40.0 notice: every user gets it, not yet acknowledged, effective 31 Dec 2026", n1 && n1.on && !n1.acked && n1.date === "2026-12-31" && n1.title === "IMPORTANT SYSTEM NOTICE" && /permanently discontinued on \*\*December 31, 2026\*\*/.test(n1.body) && /January 1, 2027/.test(n1.body), JSON.stringify(n1).slice(0, 200));
   ok("40.0 notice: the login screen gets the date only", JSON.parse(makeEnv(CODE, sN).doPost({ postData: { contents: JSON.stringify({ a: "people" }) } }).s).notice.date === "2026-12-31");
   const a1 = cN({ a: "noticeAck", id: n1.id }, "robel"), a2 = cN({ a: "noticeAck", id: n1.id }, "robel");
   ok("40.0 notice: acknowledging records user, name, date and time once", a1.ok && a2.ok && sN.sheets.NoticeAck.data.filter(r => r[1] === "robel").length === 1 && cN({ a: "ctx" }, "robel").ctx.notice.acked, JSON.stringify(sN.sheets.NoticeAck.data));

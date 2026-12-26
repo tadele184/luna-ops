@@ -5190,12 +5190,12 @@ var XL = (function () {
   function ntcCard(n, withBtn) {
     var st = ntcStatus(n);
     return '<div class="ntc-doc"><div class="ntc-stripe"><i></i><i></i><i></i><i></i></div><div class="ntc-in">' +
-      '<div class="ntc-hd"><img alt="LUNA" src="' + LOGO + '"><span>' + esc(n.kicker || "OFFICIAL SYSTEM ANNOUNCEMENT") + "</span></div>" +
+      '<div class="ntc-hd"><img alt="LUNA" src="' + LOGO + '"><span>' + esc(n.kicker || "OFFICIAL NOTICE") + "</span></div>" +
       '<div class="ntc-t">' + esc(n.title) + "</div>" +
       '<div class="ntc-cd' + (st.over ? " over" : "") + '"><div class="ntc-cd1">' + (st.over ? "System status" : "Cloud hosting discontinuation") + '</div><div class="ntc-cd2">' + (st.over ? "LOCAL SERVER ONLY" : esc(L.dLong(n.date).replace(/^\w+ /, ""))) + '</div>' +
       (st.over ? "" : '<div class="ntc-cd3">' + (st.k === 0 ? "Last day" : st.k + (st.k === 1 ? " day" : " days") + " remaining") + "</div>") + "</div>" +
       '<div class="ntc-b">' + ntcBody(n.body) + "</div>" +
-      '<div class="ntc-sig"><b>' + esc(n.sign || "MANAGEMENT") + "</b><span>" + esc(n.signSub || "Official System Notice") + "</span></div>" +
+      (n.sign ? '<div class="ntc-sig"><b>' + esc(n.sign) + "</b><span>" + esc(n.signSub || "") + "</span></div>" : "") +
       '<div class="ntc-mode">This app is running on: <b>' + ntcHost() + "</b></div>" +
       (withBtn ? '<button class="btn" id="ntcAck">I Acknowledge and Understand</button>' : n.acked ? '<div class="ntc-ok">✓ You acknowledged this notice' + (n.ackAt ? " on " + esc(String(n.ackAt).replace(/^(\d{4})-(\d\d)-(\d\d)/, "$3/$2/$1")) : "") + ".</div>" : "") +
       "</div></div>";

@@ -1,7 +1,7 @@
 # Changelog
 
 ## 40.0
-- Official system notice: shown full screen when the app opens until each person taps I Acknowledge and Understand; each acknowledgment is kept with user, name, date and time (sheet NoticeAck).
+- Important system notice (Tadele's Dec 26 text): shown full screen when the app opens until each person taps I Acknowledge and Understand; each acknowledgment is kept with user, name, date and time (sheet NoticeAck).
 - Greeting by the phone's clock (Good Morning, Good Afternoon, Good Evening), on the login screen and with the name on Today.
 - Countdown to the cloud hosting end date; from the day after, the status reads LOCAL SERVER ONLY. The page shows whether the app runs on the cloud or a local server.
 - System notices page under More; the admin sees who has acknowledged and can edit the text and date, or ask everyone again.
