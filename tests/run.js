@@ -1264,6 +1264,14 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     const web = html.slice(html.indexOf("// ---------------------------------------------------------------- 41.1: Ask LUNA researches"), html.indexOf("  function supAskHtml(m, i) {"));
     ok("41.0.1 app: Ask LUNA researches free sources with no account or key, shows media only from the free media library, and names no source", /wikipedia\.org\/w\/api\.php/.test(web) && /origin=\*/.test(web) && !/api[_-]?key|x-api-key|anthropic|sk-ant/i.test(web) && /upload\\\.wikimedia\\\.org/.test(web) && !/>[^<]*Wikipedia[^<]*</.test(web) && /sx-wv/.test(html));
   }
+  {
+    const a = html.indexOf("// ---------------------------------------------------------------- 41.0.1: Ask LUNA tools"), b = html.indexOf("  // timers, alarms and reminders (kept on this phone");
+    const T = new Function(html.slice(a, b) + "; return { supMath, supConvert, supLivestock, supDates, supG2J, supJ2G, supE2J, supJ2E };")();
+    const big = r => r && r.box ? r.box.big : "";
+    ok("41.0.1 app: the Ethiopian calendar converts both ways (1 Meskerem 2017 = 11 Sep 2024; Genna 29 Tahsas = 7 Jan)", JSON.stringify(T.supJ2G(T.supE2J(2017, 1, 1))) === JSON.stringify({ d: 11, m: 9, y: 2024 }) && JSON.stringify(T.supJ2E(T.supG2J(2025, 1, 7))) === JSON.stringify({ y: 2017, m: 4, d: 29 }) && JSON.stringify(T.supJ2G(T.supE2J(2016, 1, 1))) === JSON.stringify({ d: 12, m: 9, y: 2023 }));
+    ok("41.0.1 app: Ask LUNA does maths without eval (15% of 2000, 12*(3+4)^2, square root of 144, 5!)", big(T.supMath("what is 15% of 2000")) === "300" && big(T.supMath("12*(3+4)^2")) === "588" && big(T.supMath("square root of 144")) === "12" && big(T.supMath("5!")) === "120" && !T.supMath("alert(1)") && !/\beval\(|new Function/.test(html.slice(a, b)));
+    ok("41.0.1 app: conversions and livestock sums are exact (3 quintal, 100 F, dressing 55%, tape weight, FCR)", big(T.supConvert("convert 3 quintal to kg")) === "300 kg" && big(T.supConvert("100 f to c")) === "37.77777778 °C" && big(T.supLivestock("dressing percentage carcass 220 kg live 400 kg")) === "55%" && big(T.supLivestock("weight from heart girth 170 cm and length 150 cm")) === "about 400 kg" && big(T.supLivestock("fcr feed 900 kg gain 120 kg")) === "7.5");
+  }
   ok("41.0 app: the floating support button with the LUNA logo, the six services and the dashboard", /id="supFab"|supFab/.test(html) && /Ask LUNA/.test(html) && /Report an issue/.test(html) && /Knowledge base/.test(html) && /Suggestions & feedback/.test(html) && /Announcements/.test(html) && /Contact support/.test(html) && /Support dashboard/.test(html));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

@@ -5,6 +5,10 @@
 - The support panel's "Show the goat" button (bottom of the panel) brings it back at any time.
 - The goat pops out of the LUNA button itself, fully on screen above it, and the button gives a small pop as it comes out.
 - Ask LUNA now researches general questions on the open web from free sources (no account, no key, no cost): a short answer in the panel, and a full answer window with key points, sections, pictures, videos, related topics and LUNA best practices (hygiene, cold chain, HACCP, halal, animal welfare, inspection, safety, maintenance, waste, export, stock, customers, quality). Questions in Amharic search the Amharic encyclopedia.
+- Ask LUNA does maths (percentages, averages, powers, roots), unit conversions (kg, lb, quintal, °C/°F, litres, hectares and more) and livestock sums: dressing percentage, carcass or live weight from a dressing %, cattle weight from heart girth and length, average daily gain and feed conversion ratio.
+- Ask LUNA gives today's date and time, converts Gregorian and Ethiopian dates both ways, counts days between dates, and shows a month calendar with Ethiopian dates.
+- Timers, alarms (also every day) and reminders ring on the phone with the LUNA chime, a vibration and a Stop / Snooze screen while LUNA OPS is open or in the background; missed ones show in the bell. Also a to-do list, day plans from your reminders and list, and step-by-step plans from the best practices that can be added to the list.
+- Four more livestock topics: cattle fattening and feeding, sheep and goat management, livestock health and common diseases, buying and grading live animals. Full answers pool two more related articles and offer Search Google, Google Images and Videos buttons.
 - Ask LUNA warns and answers nothing for questions that seek other people's confidential data or the company's records, sexual or adult content, or harm to people or animals, and gives caring guidance for self-harm.
 
 ## 41.0

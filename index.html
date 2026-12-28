@@ -1120,6 +1120,24 @@ html.dark, body.dark { background-image: url("wm-dark.png") !important; }
   .sx-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--sx-ink); background: var(--sx-ink); color: var(--sx-bg); border-radius: 999px; padding: 10px 14px 10px 18px; font: 600 14px Inter, sans-serif; cursor: pointer; align-self: flex-start; }
   .sx-rel, .sx-sug, .sx-acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .sx-rel button, .sx-sug button { border: 1px solid var(--sx-line); background: var(--sx-bg); color: var(--sx-ink); border-radius: 999px; padding: 8px 12px; font: 500 13px Inter, sans-serif; cursor: pointer; text-align: left; transition: border-color .2s, background .2s; }
+  /* 41.0.1: Ask LUNA tools (calculator, lists, calendar) and the alarm screen */
+  .sx-box { border: 1px solid var(--sx-line); border-radius: 14px; padding: 14px 16px; background: var(--sx-bg); } .sx-box ol { margin: 8px 0 4px; padding-left: 20px; font-size: 14.5px; line-height: 1.5; } .sx-box li { margin: 5px 0; } .sx-box .sx-go { margin-top: 10px; }
+  .sx-big { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: 30px; line-height: 1.15; margin: 4px 0 4px; overflow-wrap: anywhere; }
+  .sx-boxp { margin: 6px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--sx-ink2); } .sx-boxn { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--sx-ink3); }
+  .sx-ri, .sx-ti { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--sx-line); } .sx-ri:last-of-type, .sx-ti:last-child { border-bottom: 0; } .sx-ri.hi { background: linear-gradient(90deg, rgba(95,138,108,.12), transparent); margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+  .sx-ri > div { flex: 1; min-width: 0; } .sx-ri b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; } .sx-ri span { display: block; font-size: 12.5px; color: var(--sx-ink2); } .sx-ric { flex: none; min-width: 26px; font-size: 13px; color: var(--sx-ink2); font-variant-numeric: tabular-nums; }
+  .sx-rx { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--sx-line); background: transparent; color: var(--sx-ink2); font-size: 18px; line-height: 1; cursor: pointer; }
+  .sx-ti span { flex: 1; font-size: 14.5px; } .sx-ti.done span { text-decoration: line-through; color: var(--sx-ink3); }
+  .sx-tck { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--sx-ink3); background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; } .sx-ti.done .sx-tck { background: var(--sx-sage); border-color: var(--sx-sage); } .sx-tck svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.4; }
+  .sx-calh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .sx-calh div { text-align: center; } .sx-calh b { display: block; font-size: 16px; } .sx-calh span { font-size: 12px; color: var(--sx-ink2); } .sx-calh button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--sx-line); background: transparent; color: var(--sx-ink); font-size: 20px; cursor: pointer; }
+  .sx-calg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; } .sx-calg em { font-style: normal; font-size: 11px; color: var(--sx-ink3); padding-bottom: 4px; } .sx-calg i { font-style: normal; position: relative; padding: 5px 0 4px; border-radius: 8px; } .sx-calg i b { display: block; font-size: 14px; font-weight: 500; } .sx-calg i small { display: block; font-size: 9.5px; color: var(--sx-ink3); }
+  .sx-calg i.t { background: var(--sx-ink); color: var(--sx-bg); } .sx-calg i.t small { color: var(--sx-bg); opacity: .7; } .sx-calg i.m::after { content: ""; position: absolute; top: 3px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--sx-sage); }
+  .sx-wlinks { display: flex; flex-wrap: wrap; gap: 8px; } .sx-wlinks a { text-decoration: none; }
+  .sx-alarm { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(11,12,14,.72); opacity: 0; transition: opacity .25s; } .sx-alarm.on { opacity: 1; }
+  .sx-alarm-c { width: min(380px, 100%); background: #0B0C0E; color: #F2F3F4; border-radius: 18px; padding: 26px 24px 22px; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.4); } .sx-alarm-c .sx-k { color: #8DB59A; }
+  .sx-alarm-t { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 54px; line-height: 1.1; margin: 8px 0 6px; font-variant-numeric: tabular-nums; animation: sxPulse 1.3s ease-in-out infinite; } .sx-alarm-c p { margin: 0 0 20px; font-size: 16px; line-height: 1.45; color: #C9CDD3; }
+  @keyframes sxPulse { 50% { opacity: .55; } }
+  .sx-alarm-b { display: flex; gap: 10px; } .sx-alarm-b button { flex: 1; padding: 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #F2F3F4; font: 600 15px Inter, sans-serif; cursor: pointer; } .sx-alarm-b button.on { background: #F2F3F4; color: #0B0C0E; border-color: #F2F3F4; }
   /* 41.1: Ask LUNA research answers and the full answer window */
   .sx-typing { display: inline-flex; align-items: center; gap: 5px; } .sx-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--sx-ink3); animation: sxDot 1.2s infinite; } .sx-typing i:nth-child(2) { animation-delay: .15s; } .sx-typing i:nth-child(3) { animation-delay: .3s; } .sx-typing span { margin-left: 6px; font-size: 13.5px; color: var(--sx-ink2); }
   @keyframes sxDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
@@ -9809,7 +9827,7 @@ var XL = (function () {
   function ntRead(ids) { ntLoad(); NT.list.forEach(function (x) { if (!ids || ids.indexOf(x.id) >= 0) x.read = 1; }); ntSave(); bellDraw(); }
   function bellDraw() { var b = $("ntBell"); if (b) b.innerHTML = "🔔" + (ntUnread() ? '<span class="bdg">' + ntUnread() + "</span>" : ""); }
   function ntGo(go) {
-    if (/^sup:/.test(go)) { var sr = go.slice(4); return sr === "ann" ? supOpen("ann") : supOpen("tkt", sr); }
+    if (/^sup:/.test(go)) { var sr = go.slice(4); return sr === "ann" ? supOpen("ann") : sr === "ask" ? supOpen("ask") : supOpen("tkt", sr); }
     if (go === "ca") return openForm(caScreen);
     if (go === "liv") return openForm(function () { livScreen([addDays(X.t, -6), X.t]); });
     if (onForm) goHome(); else show("today");
@@ -10620,6 +10638,7 @@ var XL = (function () {
   function supAnswer(q) {
     var raw = String(q || "").trim(), lo = raw.toLowerCase(), toks = supTok(raw), mod = SUP.mod || supModule();
     var g = supGuard(raw); if (g) return { t: g.t, warn: g.k, act: g.k === "conf" || g.k === "abuse" ? [["contact", "Contact support"]] : [] };
+    var tl = supTool(raw); if (tl) return tl;
     if (/^(hi|hello|hey|selam|salam|good (morning|afternoon|evening))\b/.test(lo) && toks.length <= 3) return { t: greet() + ", " + supFirst() + ". Ask me how to do something in LUNA OPS, where to find a screen, or how to fill in a form.", chips: supChips() };
     if (/\b(thank|thanks|ameseginalehu)\b/.test(lo)) return { t: "You are welcome. I am here whenever you need help." };
     if (/\b(human|person|agent|admin|someone|talk|call me)\b/.test(lo)) return { t: "You can write straight to the support team. They see your name and the screen you are on.", act: [["contact", "Contact support"]] };
@@ -10641,9 +10660,8 @@ var XL = (function () {
   function supChips() {
     var mod = SUP.mod || supModule(), c = [];
     if (onForm || myForms().some(function (k) { return FORMS[k].name === mod; })) c.push("How do I fill in " + mod + "?");
-    c.push("Change my PIN", "Working with no internet", "What do the priorities mean?");
-    if (navItems().indexOf("reports") >= 0) c.push("Where are the reports?");
-    return c.slice(0, 4);
+    c.push("Set a timer for 10 minutes", "Today's Ethiopian date", "Best practices for the cold chain", "What can you do?");
+    return c.slice(0, 5);
   }
   // ---------------------------------------------------------------- 41.1: Ask LUNA researches the open web from free sources (no account, no key)
   var SUP_BAD = {
@@ -10674,6 +10692,10 @@ var XL = (function () {
     { t: "Export and logistics", k: "export logistics shipping shipment dispatch truck reefer container customs document documentation certificate airport freight uae saudi dubai", p: ["Check each buyer's and country's requirements before production: cuts, packing, labels, certificates.", "Prepare documents early: health and halal certificates, invoice, packing list and permits.", "Pre-cool trucks and containers, and record the temperature at loading and on the way.", "Label every carton clearly with product, weights, dates and lot numbers.", "Plan loading so product spends the least time outside cold rooms.", "Follow up each shipment to arrival and record any claim with its cause."] },
     { t: "Stock and inventory control", k: "stock inventory store warehouse count stocktake fifo fefo reconciliation shrinkage loss variance", p: ["Record every movement in and out on the same day.", "Use first in, first out, or first expired, first out, and label every lot.", "Count stock on a fixed schedule and compare it with the records.", "Look into every difference above a set limit, and record the cause.", "Separate duties: the person who issues stock should not be the one who counts it.", "Keep stores locked, tidy and laid out so every item has one place."] },
     { t: "Customer service and complaints", k: "customer service complaint complaints satisfaction feedback client buyer claim", p: ["Answer every complaint quickly, and say when the customer will hear back.", "Record the complaint with the product, lot, date and what was wrong.", "Find the root cause, fix it, and tell the customer what was done.", "Track complaints by type each month and act on the most common.", "Thank customers for feedback, and check with key buyers regularly.", "Train staff to listen first and promise only what can be done."] },
+    { t: "Cattle fattening and feeding", k: "cattle fattening fatten feedlot feeding feed ration bull steer oxen ox beef concentrate hay silage roughage weight gain finishing", p: ["Buy healthy, young, well-framed animals, and treat them for internal and external parasites on arrival.", "Give new animals two to three weeks to settle, with good hay and a slow change to the fattening ration.", "Feed a balanced ration of roughage (hay, straw or silage) and concentrate (grains, oilseed cake, bran), and change it slowly over 7 to 10 days.", "Give clean water all the time: cattle drink about 40 to 60 litres a day, more in hot weather.", "Weigh or tape the animals every two weeks, and sell or slaughter when the daily gain starts to fall.", "Keep pens dry, shaded and not crowded, and keep a record of feed used and weight gained to work out the cost per kg of gain."] },
+    { t: "Sheep and goat management", k: "sheep goat goats shoat shoats small ruminant lamb kid ewe doe buck ram flock browse grazing", p: ["Buy animals from known sources, and keep new animals apart for at least two weeks before they join the flock.", "Treat for worms and external parasites on a plan agreed with a vet, and rotate pastures where you can.", "Goats prefer to browse shrubs and leaves; sheep prefer to graze grass. Plan feeding for each.", "Give clean water, mineral licks and dry, airy shelter with a raised floor where it is wet.", "Trim hooves and check body condition regularly, and keep vaccination and treatment records.", "For export, keep animals calm, well fed and within the buyer's age, weight and health requirements."] },
+    { t: "Livestock health and common diseases", k: "disease diseases health sick vaccination vaccine vaccinate fmd foot mouth lumpy skin lsd ppr anthrax blackleg pox ccpp cbpp brucellosis parasite worms deworm tick quarantine vet veterinary symptoms", p: ["Vaccinate on the schedule set by the veterinary services for the diseases common in your area, such as foot-and-mouth disease, lumpy skin disease, PPR, sheep and goat pox, anthrax and blackleg.", "Keep new and sick animals apart from the rest, and check every animal daily for fever, weakness, lameness, sores, coughing or diarrhoea.", "Call a vet for any sudden death, high fever or blisters, and never open the carcass of an animal suspected of anthrax.", "Treat only with medicines prescribed by a vet, record each treatment, and respect the withdrawal period before slaughter.", "Control ticks, flies and worms on a plan, and keep pens, troughs and equipment clean.", "Report notifiable diseases to the veterinary authority at once, and follow its movement rules."] },
+    { t: "Buying and grading live animals", k: "buy buying purchase grading grade body condition score bcs market price selection select live animal age teeth dentition weigh scale", p: ["Weigh animals on a scale where possible; a heart-girth tape is a good second choice for cattle.", "Score body condition from 1 (very thin) to 5 (very fat) by feeling the spine, ribs and tail head, and pay by condition and weight.", "Check age from the teeth: the number of pairs of permanent incisors shows roughly how old the animal is.", "Reject animals that are lame, coughing, very thin, with sores or discharge, or that cannot stand or walk well.", "Agree the price per kg or per head before loading, and record supplier, weights and prices for every batch.", "Keep batches from different sources apart, and track their yield after slaughter to find the best suppliers."] },
     { t: "Quality management", k: "quality management iso 9001 audit internal audit nonconformity corrective action continuous improvement kpi document control sop procedure", p: ["Write clear procedures for each key job, and keep only the current version in use.", "Set a few measurable objectives, track them monthly, and review them with management.", "Record nonconformities, find the root cause, and check that the fix worked.", "Run internal audits on a plan, and follow up every finding.", "Train staff on the procedures that touch their job, and keep the training records.", "Use customer feedback and data to choose what to improve next."] }
   ];
   function supBp(q, title) {
@@ -10731,7 +10753,7 @@ var XL = (function () {
     });
     if (!lim && pics.length) lim = pics[0].src;
     var bp = supBp(q, top.title), short = supSent(lead || top.extract, 2, 380);
-    return { t: short, web: { q: q, title: top.title, desc: top.description || "", img: lim, sum: supSent(lead || top.extract, 3, 620), lead: supParas(lead, 1600).slice(1), keys: parts.map(function (x) { return { h: x.h, t: supSent(x.p[0], 1, 240) }; }).slice(0, 5), secs: parts, pics: pics.filter(function (x) { return x.src !== lim; }).slice(0, 6), vids: vids, bp: bp, rel: rel.map(function (p) { return p.title; }).filter(function (t) { return t !== top.title; }).slice(0, 4) } };
+    return { t: short, web: { q: q, title: top.title, desc: top.description || "", img: lim, sum: supSent(lead || top.extract, 3, 620), lead: supParas(lead, 1600).slice(1), keys: parts.map(function (x) { return { h: x.h, t: supSent(x.p[0], 1, 240) }; }).slice(0, 5), secs: parts, pics: pics.filter(function (x) { return x.src !== lim; }).slice(0, 6), vids: vids, bp: bp, rel: rel.map(function (p) { return p.title; }).filter(function (t) { return t !== top.title; }).slice(0, 4), ctx: rel.filter(function (p) { return p.title !== top.title && p.extract; }).slice(0, 2).map(function (p) { return { h: p.title, t: supSent(p.extract, 2, 360) }; }) } };
   }
   var SUP_WC = {};
   function supWeb(q) {
@@ -10770,6 +10792,8 @@ var XL = (function () {
       (w.pics.length ? '<h3>Pictures</h3><div class="sx-wpics">' + w.pics.map(function (x) { return '<figure><img alt="' + esc(x.t) + '" loading="lazy" src="' + esc(x.src) + '"><figcaption>' + esc(x.t) + "</figcaption></figure>"; }).join("") + "</div>" : "") +
       (w.vids.length ? "<h3>Videos</h3>" + w.vids.map(function (v) { return '<figure class="sx-wvid"><video controls playsinline preload="none"' + (v.poster ? ' poster="' + esc(v.poster) + '"' : "") + '><source src="' + esc(v.src) + '" type="video/webm">' + (v.orig ? '<source src="' + esc(v.orig) + '" type="video/webm">' : "") + "</video><figcaption>" + esc(v.t) + "</figcaption></figure>"; }).join("") : "") +
       w.bp.map(function (b) { return '<div class="sx-wbp"><span class="sx-k">Best practice</span><b>' + esc(b.t) + "</b><ol>" + b.p.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>"; }).join("") +
+      (w.ctx && w.ctx.length ? "<h3>More context</h3>" + w.ctx.map(function (c) { return "<p><b>" + esc(c.h) + ".</b> " + esc(c.t) + "</p>"; }).join("") : "") +
+      '<h3>More on the web</h3><div class="sx-wlinks">' + [["Search Google", "https://www.google.com/search?q="], ["Google Images", "https://www.google.com/search?tbm=isch&q="], ["Videos", "https://www.youtube.com/results?search_query="]].map(function (l) { return '<a class="sx-pill" target="_blank" rel="noopener" href="' + esc(l[1] + encodeURIComponent(w.q)) + '">' + esc(l[0]) + "</a>"; }).join("") + "</div>" +
       (w.rel.length ? '<h3>Related topics</h3><div class="sx-rel">' + w.rel.map(function (t) { return '<button data-wask="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div>" : "") +
       (w.sum || w.pics.length ? '<p class="sx-wfoot">Text and media are shared under free licences such as CC BY-SA by their contributors. Check important facts before you act on them.</p>' : "") + "</div>";
     var el = document.createElement("div"); el.className = "sx-wv"; el.id = "supWv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", w.title);
@@ -10782,11 +10806,316 @@ var XL = (function () {
     requestAnimationFrame(function () { el.classList.add("on"); });
   }
   function supWebClose() { var el = $("supWv"); if (!el) return false; all(el, "video").forEach(function (v) { try { v.pause(); } catch (e) {} }); el.classList.remove("on"); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260); return true; }
+  // ---------------------------------------------------------------- 41.0.1: Ask LUNA tools: maths, conversions, livestock sums, dates and the Ethiopian calendar
+  var SUP_MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  var SUP_DAYN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var SUP_EMON = ["Meskerem", "Tikimt", "Hidar", "Tahsas", "Tir", "Yekatit", "Megabit", "Miyazya", "Ginbot", "Sene", "Hamle", "Nehase", "Pagume"];
+  var SUP_EMON_AM = ["መስከረም", "ጥቅምት", "ኅዳር", "ታኅሣሥ", "ጥር", "የካቲት", "መጋቢት", "ሚያዝያ", "ግንቦት", "ሰኔ", "ሐምሌ", "ነሐሴ", "ጳጉሜ"];
+  var SUP_EMRX = [/^mes/, /^t[ie]k/, /^h[ie]d/, /^tah/, /^t[ie]r$/, /^y[ae]k/, /^m[ae]g/, /^mi[ay]/, /^g[ie]n/, /^s[ae]n/, /^ham/, /^neh/, /^pag/];
+  function supG2J(y, m, d) { var a = Math.floor((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3; return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045; }
+  function supJ2G(j) { var a = j + 32044, b = Math.floor((4 * a + 3) / 146097), c = a - Math.floor(146097 * b / 4), d = Math.floor((4 * c + 3) / 1461), e = c - Math.floor(1461 * d / 4), m = Math.floor((5 * e + 2) / 153); return { d: e - Math.floor((153 * m + 2) / 5) + 1, m: m + 3 - 12 * Math.floor(m / 10), y: 100 * b + d - 4800 + Math.floor(m / 10) }; }
+  var SUP_EEP = 1723856;                    // Ethiopian (Amete Mihret) calendar epoch, as a Julian day offset
+  function supE2J(y, m, d) { return SUP_EEP + 365 + 365 * (y - 1) + Math.floor(y / 4) + 30 * m + d - 31; }
+  function supJ2E(j) { var r = (j - SUP_EEP) % 1461, n = (r % 365) + 365 * Math.floor(r / 1460); return { y: 4 * Math.floor((j - SUP_EEP) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460), m: Math.floor(n / 30) + 1, d: (n % 30) + 1 }; }
+  function supDJ(dt) { return supG2J(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); }
+  function supJD(j) { var g = supJ2G(j); return new Date(g.y, g.m - 1, g.d); }
+  function supEth(dt) { var e = supJ2E(supDJ(dt)); return e.d + " " + SUP_EMON[e.m - 1] + " " + e.y + " (" + SUP_EMON_AM[e.m - 1] + " " + e.d + " ቀን " + e.y + " ዓ.ም.)"; }
+  function supGre(dt) { return SUP_DAYN[dt.getDay()] + ", " + dt.getDate() + " " + SUP_MON[dt.getMonth()].charAt(0).toUpperCase() + SUP_MON[dt.getMonth()].slice(1) + " " + dt.getFullYear(); }
+  function supNum(v) {
+    if (!isFinite(v)) return String(v);
+    var a = Math.abs(v), s = a !== 0 && (a >= 1e15 || a < 1e-6) ? v.toExponential(6).replace(/\.?0+e/, "e") : String(parseFloat(v.toPrecision(10)));
+    if (/e/.test(s)) return s;
+    var p = s.split("."); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ","); return p.join(".");
+  }
+  function supN(s) { return parseFloat(String(s).replace(/,/g, "")); }
+  // a small, safe arithmetic parser (no eval): + - * / ^ % ! ( ) and sqrt, cbrt, sin, cos, tan (degrees), log, ln, abs, round, floor, ceil, pi, e
+  function supCalc(src) {
+    var s = src, i = 0, F = { sqrt: Math.sqrt, cbrt: Math.cbrt || function (x) { return x < 0 ? -Math.pow(-x, 1 / 3) : Math.pow(x, 1 / 3); }, sin: function (x) { return Math.sin(x * Math.PI / 180); }, cos: function (x) { return Math.cos(x * Math.PI / 180); }, tan: function (x) { return Math.tan(x * Math.PI / 180); }, log: function (x) { return Math.log(x) / Math.LN10; }, ln: Math.log, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil }, C = { pi: Math.PI, e: Math.E };
+    function pk() { while (s.charAt(i) === " ") i++; return s.charAt(i); }
+    function prim() {
+      var c = pk(), m;
+      if (c === "(") { i++; var v = add(); if (pk() !== ")") throw new Error("paren"); i++; return v; }
+      if ((m = /^\d+(\.\d+)?|^\.\d+/.exec(s.slice(i)))) { i += m[0].length; return parseFloat(m[0]); }
+      if ((m = /^[a-z]+/.exec(s.slice(i)))) { i += m[0].length; if (C.hasOwnProperty(m[0])) return C[m[0]]; if (F.hasOwnProperty(m[0])) return F[m[0]](un()); throw new Error("name"); }
+      throw new Error("syntax");
+    }
+    function post() { var v = prim(); for (;;) { var c = pk(); if (c === "!") { i++; if (v < 0 || v > 170 || v % 1) throw new Error("fact"); for (var r = 1, k = 2; k <= v; k++) r *= k; v = r; } else if (c === "%") { i++; v = v / 100; } else return v; } }
+    function pw() { var b = post(); if (pk() === "^") { i++; return Math.pow(b, un()); } return b; }
+    function un() { var c = pk(); if (c === "-") { i++; return -un(); } if (c === "+") { i++; return un(); } return pw(); }
+    function mul() { var v = un(); for (;;) { var c = pk(); if (c === "*") { i++; v *= un(); } else if (c === "/") { i++; var d = un(); if (d === 0) throw new Error("div0"); v /= d; } else if (c === "(") v *= un(); else return v; } }
+    function add() { var v = mul(); for (;;) { var c = pk(); if (c === "+") { i++; v += mul(); } else if (c === "-") { i++; v -= mul(); } else return v; } }
+    var v = add(); if (pk() !== "") throw new Error("extra"); if (!isFinite(v)) throw new Error("inf"); return v;
+  }
+  function supMathText(lo) {
+    var s = " " + lo.replace(/[?=]/g, " ") + " ";
+    s = s.replace(/\b(what is|what's|whats|calculate|calc|compute|work out|how much is|solve|equals?|please)\b/g, " ");
+    s = s.replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/[×✕]/g, "*").replace(/÷/g, "/").replace(/(\d)\s*x\s*(?=[\d(.])/g, "$1*");
+    s = s.replace(/\bsquare root of\b/g, " sqrt ").replace(/\bcube root of\b/g, " cbrt ").replace(/\bmultiplied by\b|\btimes\b/g, " * ").replace(/\bdivided by\b|\bover\b/g, " / ").replace(/\bplus\b|\badd\b/g, " + ").replace(/\bminus\b|\bsubtract\b/g, " - ").replace(/\bto the power of\b|\bpower\b/g, " ^ ").replace(/\bsquared\b/g, " ^2 ").replace(/\bcubed\b/g, " ^3 ").replace(/\bmod\b/g, " % ");
+    s = s.replace(/(\d+(\.\d+)?)\s*([+\-])\s*(\d+(\.\d+)?)\s*%/g, "$1*(1$3$4/100)");
+    s = s.replace(/\s+/g, " ").trim();
+    return s;
+  }
+  var SUP_UNITS = {
+    mass: { kg: 1, kgs: 1, kilogram: 1, kilo: 1, g: 0.001, gram: 0.001, mg: 1e-6, milligram: 1e-6, lb: 0.45359237, lbs: 0.45359237, pound: 0.45359237, oz: 0.028349523125, ounce: 0.028349523125, t: 1000, tonne: 1000, ton: 1000, "metric ton": 1000, quintal: 100, kuntal: 100 },
+    length: { m: 1, meter: 1, metre: 1, km: 1000, kilometer: 1000, kilometre: 1000, cm: 0.01, centimeter: 0.01, centimetre: 0.01, mm: 0.001, millimeter: 0.001, millimetre: 0.001, mi: 1609.344, mile: 1609.344, ft: 0.3048, foot: 0.3048, feet: 0.3048, in: 0.0254, inch: 0.0254, inche: 0.0254, yd: 0.9144, yard: 0.9144 },
+    volume: { l: 1, liter: 1, litre: 1, ml: 0.001, milliliter: 0.001, millilitre: 0.001, gal: 3.785411784, gallon: 3.785411784, m3: 1000, "cubic meter": 1000, "cubic metre": 1000 },
+    area: { m2: 1, "square meter": 1, "square metre": 1, ha: 10000, hectare: 10000, acre: 4046.8564224, km2: 1e6, "square kilometer": 1e6, "square kilometre": 1e6, ft2: 0.09290304, "square foot": 0.09290304, "square feet": 0.09290304 },
+    time: { s: 1, sec: 1, second: 1, min: 60, minute: 60, h: 3600, hr: 3600, hour: 3600, day: 86400, week: 604800 }
+  };
+  function supUnit(w) {
+    w = String(w || "").toLowerCase().replace(/[.²]/g, function (c) { return c === "²" ? "2" : ""; }).replace(/^square (m|km|ft)$/, "$12").replace(/\s+/g, " ").trim();
+    if (/^(°|deg(ree)?s? )?(c|celsius|centigrade)$/.test(w) || w === "°c") return { k: "temp", u: "C" };
+    if (/^(°|deg(ree)?s? )?(f|fahrenheit)$/.test(w) || w === "°f") return { k: "temp", u: "F" };
+    if (/^(k|kelvin)$/.test(w)) return { k: "temp", u: "K" };
+    var c = [w, w.replace(/es$/, ""), w.replace(/s$/, "")];
+    for (var k in SUP_UNITS) for (var j = 0; j < c.length; j++) if (SUP_UNITS[k].hasOwnProperty(c[j])) return { k: k, f: SUP_UNITS[k][c[j]], u: c[j] };
+    return null;
+  }
+  function supConvert(lo) {
+    var m = /^(?:convert\s+)?(-?\d[\d,]*(?:\.\d+)?)\s*([a-z°²][a-z°²0-9 ]*?)\s+(?:to|in|into|=)\s+([a-z°²][a-z°²0-9 ]*?)\s*$/.exec(lo.replace(/[?]/g, "").replace(/^(how many|what is|what's)\s+/, "").trim());
+    var m2 = !m && /^how many\s+([a-z°² ]+?)\s+(?:are |is )?(?:in|per)\s+(?:a |an |one )?(-?\d[\d,]*(?:\.\d+)?)?\s*([a-z°² ]+?)\s*$/.exec(lo.replace(/[?]/g, "").trim());
+    var v, a, b;
+    if (m) { v = supN(m[1]); a = supUnit(m[2]); b = supUnit(m[3]); } else if (m2) { v = m2[2] ? supN(m2[2]) : 1; a = supUnit(m2[3]); b = supUnit(m2[1]); } else return null;
+    if (!a || !b || a.k !== b.k) return null;
+    var out;
+    if (a.k === "temp") { var c = a.u === "C" ? v : a.u === "F" ? (v - 32) * 5 / 9 : v - 273.15; out = b.u === "C" ? c : b.u === "F" ? c * 9 / 5 + 32 : c + 273.15; }
+    else out = v * a.f / b.f;
+    var un = function (x) { return x.k === "temp" ? "°" + x.u.replace("K", "") + (x.u === "K" ? "K" : "") : x.u; };
+    return { t: supNum(v) + " " + un(a) + " is " + supNum(parseFloat(out.toPrecision(10))) + " " + un(b) + ".", box: { k: "Conversion", big: supNum(parseFloat(out.toPrecision(10))) + " " + un(b), lines: [supNum(v) + " " + un(a)] } };
+  }
+  function supNear(lo, kw) {                 // the number written just before or just after a key word
+    var r1 = new RegExp("(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:kg|kgs|kilos?|cm|in|inch(?:es)?|days?|birr|etb|%)?\\s*(?:of\\s+)?(?:" + kw + ")"), r2 = new RegExp("(?:" + kw + ")\\s*(?:weight|wt)?\\s*(?:of|is|was|=|:)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)");
+    var m = r2.exec(lo) || r1.exec(lo); return m ? supN(m[1]) : null;
+  }
+  function supLivestock(lo) {
+    var res = function (k, big, lines, t) { return { t: t, box: { k: k, big: big, lines: lines } }; };
+    if (/\b(dressing|killing[- ]out|carcass yield|yield)\b/.test(lo) || /\bcarcass\b/.test(lo) && /\blive\b/.test(lo)) {
+      var cw = supNear(lo, "carcass(?: weight)?|hot carcass|cold carcass"), lw = supNear(lo, "live(?: ?weight)?|liveweight|live animal"), pc = /(\d+(?:\.\d+)?)\s*%/.exec(lo);
+      if (cw && lw && cw < lw) return res("Dressing percentage", supNum(Math.round(cw / lw * 1000) / 10) + "%", ["Carcass " + supNum(cw) + " kg ÷ live weight " + supNum(lw) + " kg × 100"], "The dressing percentage is " + supNum(Math.round(cw / lw * 1000) / 10) + "%.");
+      if (lw && pc) { var c2 = lw * supN(pc[1]) / 100; return res("Carcass weight", supNum(Math.round(c2 * 10) / 10) + " kg", ["Live weight " + supNum(lw) + " kg × " + pc[1] + "% dressing"], "At " + pc[1] + "% dressing, a " + supNum(lw) + " kg animal gives about " + supNum(Math.round(c2 * 10) / 10) + " kg of carcass."); }
+      if (cw && pc) { var l2 = cw / (supN(pc[1]) / 100); return res("Live weight needed", supNum(Math.round(l2)) + " kg", ["Carcass " + supNum(cw) + " kg ÷ " + pc[1] + "% dressing"], "For " + supNum(cw) + " kg of carcass at " + pc[1] + "% dressing, the animal should weigh about " + supNum(Math.round(l2)) + " kg live."); }
+      if (/\b(dressing|killing[- ]out)\b/.test(lo)) return { t: "Dressing percentage = carcass weight ÷ live weight × 100. Tell me both, for example: dressing percentage carcass 220 kg live 400 kg. As a guide, many goats and sheep dress at about 40 to 50%, and cattle at about 50 to 60%, depending on breed, fill and fat." };
+    }
+    if (/\b(heart ?girth|girth)\b/.test(lo)) {
+      var inch = /\b(in|inch|inches)\b/.test(lo), g = supNear(lo, "heart ?girth|girth"), L = supNear(lo, "body length|length");
+      if (g && L) { var kg = inch ? g * g * L / 300 * 0.45359237 : g * g * L / 10838; return res("Estimated live weight (cattle)", "about " + supNum(Math.round(kg)) + " kg", ["Heart girth " + supNum(g) + (inch ? " in" : " cm") + ", body length " + supNum(L) + (inch ? " in" : " cm"), inch ? "Schaeffer: girth² × length ÷ 300 = pounds" : "Schaeffer: girth² × length ÷ 10,838 = kg", "A tape estimate is usually within about 5 to 10% of the scale."], "The estimated live weight is about " + supNum(Math.round(kg)) + " kg."); }
+      return { t: "To estimate a cow's weight I need the heart girth and the body length (point of the shoulder to the pin bone), both in cm. For example: weight from heart girth 170 cm and length 150 cm. The formula is girth² × length ÷ 10,838 = kg." };
+    }
+    if (/\b(fcr|feed conversion)\b/.test(lo)) {
+      var fd = supNear(lo, "feed(?: eaten| used| intake)?"), gn = supNear(lo, "gain(?:ed)?|weight gain");
+      if (fd && gn) return res("Feed conversion ratio", supNum(Math.round(fd / gn * 100) / 100), ["Feed " + supNum(fd) + " kg ÷ weight gain " + supNum(gn) + " kg", "Lower is better: less feed for each kg of gain."], "The feed conversion ratio is " + supNum(Math.round(fd / gn * 100) / 100) + " kg of feed per kg of gain.");
+      return { t: "Feed conversion ratio = feed eaten ÷ weight gained. Tell me both, for example: FCR feed 900 kg gain 120 kg." };
+    }
+    if (/\b(daily gain|adg|gain per day|weight gain|gained)\b/.test(lo)) {
+      var dys = supNear(lo, "days?"), from = /from\s+(\d[\d,]*(?:\.\d+)?)\s*(?:kg)?\s+to\s+(\d[\d,]*(?:\.\d+)?)/.exec(lo), gained = supNear(lo, "gained|gain(?:ed)? of") || (/(\d[\d,]*(?:\.\d+)?)\s*kg\s+(?:gain|gained)/.exec(lo) || [])[1];
+      var dd = dys || (/(?:in|over|after)\s+(\d+)\s*days?/.exec(lo) || [])[1], gg = from ? supN(from[2]) - supN(from[1]) : gained ? supN(gained) : null;
+      if (dd && gg !== null && gg !== undefined) { dd = supN(dd); return res("Average daily gain", supNum(Math.round(gg / dd * 1000) / 1000) + " kg a day", [(from ? "From " + from[1] + " to " + from[2] + " kg: " : "") + supNum(gg) + " kg ÷ " + supNum(dd) + " days"], "The average daily gain is " + supNum(Math.round(gg / dd * 1000) / 1000) + " kg a day."); }
+    }
+    return null;
+  }
+  function supMath(lo) {
+    var t = lo.replace(/[?]/g, "").trim(), m;
+    if ((m = /(-?\d[\d,]*(?:\.\d+)?)\s*(?:%|percent|per cent)\s+of\s+(-?\d[\d,]*(?:\.\d+)?)/.exec(t))) { var v = supN(m[1]) / 100 * supN(m[2]); return { t: m[1] + "% of " + m[2] + " is " + supNum(v) + ".", box: { k: "Percentage", big: supNum(v), lines: [m[1] + "% of " + m[2]] } }; }
+    if ((m = /(-?\d[\d,]*(?:\.\d+)?)\s+is what (?:percent|percentage|%) of\s+(-?\d[\d,]*(?:\.\d+)?)/.exec(t) || /what (?:percent|percentage|%) of\s+(-?\d[\d,]*(?:\.\d+)?)\s+is\s+(-?\d[\d,]*(?:\.\d+)?)/.exec(t))) { var a = /is what/.test(t) ? supN(m[1]) : supN(m[2]), b = /is what/.test(t) ? supN(m[2]) : supN(m[1]); if (!b) return null; var p = a / b * 100; return { t: supNum(a) + " is " + supNum(Math.round(p * 100) / 100) + "% of " + supNum(b) + ".", box: { k: "Percentage", big: supNum(Math.round(p * 100) / 100) + "%", lines: [supNum(a) + " ÷ " + supNum(b) + " × 100"] } }; }
+    if ((m = /(increase|raise|decrease|reduce|lower)\s+(-?\d[\d,]*(?:\.\d+)?)\s+by\s+(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent)/.exec(t))) { var up = /increase|raise/.test(m[1]), r = supN(m[2]) * (1 + (up ? 1 : -1) * supN(m[3]) / 100); return { t: (up ? "Up" : "Down") + " " + m[3] + "%, " + m[2] + " becomes " + supNum(r) + ".", box: { k: "Percentage change", big: supNum(r), lines: [m[2] + (up ? " + " : " − ") + m[3] + "%"] } }; }
+    if ((m = /(?:percent(?:age)? change|change) from\s+(-?\d[\d,]*(?:\.\d+)?)\s+to\s+(-?\d[\d,]*(?:\.\d+)?)/.exec(t))) { var o = supN(m[1]), n = supN(m[2]); if (!o) return null; var ch = (n - o) / Math.abs(o) * 100; return { t: "From " + m[1] + " to " + m[2] + " is a change of " + (ch > 0 ? "+" : "") + supNum(Math.round(ch * 100) / 100) + "%.", box: { k: "Percentage change", big: (ch > 0 ? "+" : "") + supNum(Math.round(ch * 100) / 100) + "%", lines: ["(" + m[2] + " − " + m[1] + ") ÷ " + m[1] + " × 100"] } }; }
+    if ((m = /^(?:what is |calculate |find )?(?:the )?(average|mean|sum|total|minimum|min|maximum|max) of\s+(.+)$/.exec(t))) {
+      var nums = (m[2].match(/-?\d[\d,]*(?:\.\d+)?/g) || []).map(supN); if (nums.length < 2) return null;
+      var sum = nums.reduce(function (x, y) { return x + y; }, 0), k = m[1], val = /average|mean/.test(k) ? sum / nums.length : /sum|total/.test(k) ? sum : /min/.test(k) ? Math.min.apply(null, nums) : Math.max.apply(null, nums);
+      var lab = /average|mean/.test(k) ? "Average" : /sum|total/.test(k) ? "Total" : /min/.test(k) ? "Smallest" : "Largest";
+      return { t: lab + " of " + nums.length + " numbers: " + supNum(parseFloat(val.toPrecision(12))) + ".", box: { k: lab, big: supNum(parseFloat(val.toPrecision(12))), lines: [nums.map(supNum).join(", ")] } };
+    }
+    var e = supMathText(t);
+    if (!/\d/.test(e) || !/^[\d\s.+\-*/^%()!a-z]*$/.test(e)) return null;
+    var words = e.match(/[a-z]+/g) || [];
+    if (words.some(function (w) { return !/^(sqrt|cbrt|sin|cos|tan|log|ln|abs|round|floor|ceil|pi|e)$/.test(w); })) return null;
+    if (!/[+\-*/^%!]|sqrt|cbrt|sin|cos|tan|log|ln|abs|round|floor|ceil/.test(e.replace(/^-/, ""))) return null;
+    try { var res = supCalc(e); return { t: e.replace(/\*/g, " × ").replace(/\//g, " ÷ ").replace(/\s+/g, " ") + " = " + supNum(res), box: { k: "Calculator", big: supNum(res), lines: [e.replace(/\*/g, " × ").replace(/\//g, " ÷ ").replace(/\s+/g, " ")] } }; }
+    catch (er) { if (er && er.message === "div0") return { t: "That divides by zero, so it has no answer.", box: { k: "Calculator", big: "No answer", lines: ["Division by zero"] } }; return null; }
+  }
+  // dates: today, the Ethiopian calendar both ways, days between, days from now, the weekday of a date
+  function supParseDate(s, now) {
+    var t = String(s || "").toLowerCase().trim(), m, base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (/\btoday\b|\btonight\b/.test(t)) return base;
+    if (/\bday after tomorrow\b/.test(t)) return new Date(base.getTime() + 2 * 864e5);
+    if (/\btomorrow\b/.test(t)) return new Date(base.getTime() + 864e5);
+    if (/\byesterday\b/.test(t)) return new Date(base.getTime() - 864e5);
+    if ((m = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(t))) return new Date(+m[1], +m[2] - 1, +m[3]);
+    if ((m = /\b(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})\b/.exec(t))) { var yy = +m[3]; if (yy < 100) yy += 2000; return new Date(yy, +m[2] - 1, +m[1]); }
+    var mi = -1, mr = new RegExp("\\b(" + SUP_MON.join("|") + "|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\b"); if ((m = mr.exec(t))) { mi = SUP_MON.findIndex(function (x) { return x.indexOf(m[1].slice(0, 3)) === 0; }); }
+    if (mi >= 0) {
+      var dm = new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?" + m[1] + "\\b").exec(t) || new RegExp("\\b" + m[1] + "\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b").exec(t), yr = /\b(19|20)\d{2}\b/.exec(t);
+      if (dm) { var y = yr ? +yr[0] : now.getFullYear(), dt = new Date(y, mi, +dm[1]); if (!yr && dt < base) dt = new Date(y + 1, mi, +dm[1]); return dt; }
+    }
+    if ((m = /\b(next |this |on )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(t))) { var wd = SUP_DAYN.map(function (x) { return x.toLowerCase(); }).indexOf(m[2]), diff = (wd - base.getDay() + 7) % 7; if (diff === 0 && m[1] !== "this ") diff = 7; if (m[1] === "next " && diff < 7 && false) diff += 7; return new Date(base.getTime() + diff * 864e5); }
+    if ((m = /\b(?:on )?the (\d{1,2})(?:st|nd|rd|th)\b/.exec(t))) { var d1 = new Date(base.getFullYear(), base.getMonth(), +m[1]); if (d1 < base) d1 = new Date(base.getFullYear(), base.getMonth() + 1, +m[1]); return d1; }
+    return null;
+  }
+  function supParseEth(t) {
+    var m = /\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b/.exec(t) || /\b([a-z]+)\s+(\d{1,2}),?\s+(\d{4})\b/.exec(t), d, mon, y;
+    if (m) { if (/^\d/.test(m[1])) { d = +m[1]; mon = m[2]; } else { mon = m[1]; d = +m[2]; } y = +m[3]; var mi = SUP_EMRX.findIndex(function (r) { return r.test(mon); }); if (mi >= 0 && !SUP_MON.some(function (g) { return g.indexOf(mon.slice(0, 3)) === 0 && mon.length >= 3; })) return { y: y, m: mi + 1, d: d }; }
+    for (var k = 0; k < 13; k++) { var am = new RegExp(SUP_EMON_AM[k] + "\\s*(\\d{1,2})\\D+(\\d{4})").exec(t); if (am) return { y: +am[2], m: k + 1, d: +am[1] }; }
+    m = /\b(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\s*(?:e\.?c|ec|ethiopian|ዓ\.?ም)/.exec(t); if (m) return { y: +m[3], m: +m[2], d: +m[1] };
+    return null;
+  }
+  function supDates(lo, now) {
+    var t = lo.replace(/[?]/g, "").trim(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), m, box = function (k, big, lines, tt) { return { t: tt, box: { k: k, big: big, lines: lines } }; };
+    var eth = /ethiopian|\be\.?c\.?\b|ዓ\.?ም|amharic calendar|geez calendar|habesha/.test(t);
+    if (/^(what('s| is) )?(the )?time( is it)?( now)?$|^what time is it/.test(t)) return box("Time now", now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), [supGre(now), "Ethiopian date: " + supEth(now)], "It is " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".");
+    if (/^(what('s| is) )?(the )?(date|day)( is it)?( today)?$|^(what('s| is) )?today('s date)?$|^what day is (it|today)|^today'?s date|^date today|^(what('s| is) )?(today'?s )?(ethiopian )?date( today)?( in ethiopian( calendar)?)?$|^ethiopian date( today)?$/.test(t)) return box("Today", supGre(today), ["Ethiopian calendar: " + supEth(today)], "Today is " + supGre(today) + ". In the Ethiopian calendar it is " + supEth(today) + ".");
+    var e = supParseEth(t);
+    if (e && (eth || /gregorian|european|western|in english/.test(t) || SUP_EMRX.some(function (r) { return false; }))) { var gd = supJD(supE2J(e.y, e.m, e.d)); if (e.m > 13 || e.d > 30 || (e.m === 13 && e.d > (e.y % 4 === 3 ? 6 : 5))) return { t: "That is not a valid Ethiopian date. Pagume has 5 days, or 6 in a leap year." }; return box("Gregorian date", supGre(gd), [e.d + " " + SUP_EMON[e.m - 1] + " " + e.y + " E.C."], e.d + " " + SUP_EMON[e.m - 1] + " " + e.y + " is " + supGre(gd) + "."); }
+    if ((m = /(?:days?|weeks?) (?:between|from)\s+(.+?)\s+(?:and|to|until|till)\s+(.+)$/.exec(t))) { var a = supParseDate(m[1], now), b = supParseDate(m[2], now); if (a && b) { var n = Math.round((supDJ(b) - supDJ(a))); return box("Days between", supNum(Math.abs(n)) + " days", [supGre(a) + " → " + supGre(b), Math.abs(n) >= 7 ? Math.floor(Math.abs(n) / 7) + " weeks and " + Math.abs(n) % 7 + " days" : ""].filter(String), "There are " + supNum(Math.abs(n)) + " days between them."); } }
+    if ((m = /how many days (?:until|till|to|left (?:until|till|to|before))\s+(.+)$/.exec(t))) { var tg = supParseDate(m[1], now); if (tg) { var n2 = supDJ(tg) - supDJ(today); return box("Days left", supNum(n2) + " days", [supGre(tg)], n2 >= 0 ? supNum(n2) + " days until " + supGre(tg) + "." : supGre(tg) + " was " + supNum(-n2) + " days ago."); } }
+    if ((m = /(?:what (?:is the )?date (?:is|will it be)\s+)?(\d+)\s+(day|week|month)s?\s+(from|after|before)\s+(.+)$/.exec(t))) { var st = /\b(now|today)\b/.test(m[4]) ? today : supParseDate(m[4], now); if (st) { var k = +m[1] * (m[3] === "before" ? -1 : 1), res = m[2] === "month" ? new Date(st.getFullYear(), st.getMonth() + k, st.getDate()) : new Date(st.getTime() + k * (m[2] === "week" ? 7 : 1) * 864e5); return box("Date", supGre(res), ["Ethiopian calendar: " + supEth(res)], m[1] + " " + m[2] + (+m[1] > 1 ? "s " : " ") + m[3] + " " + (st === today ? "today" : supGre(st)) + " is " + supGre(res) + "."); } }
+    if ((m = /what day (?:of the week )?(?:is|was|will be)\s+(.+)$/.exec(t)) || eth || /\b(convert|in the ethiopian|to ethiopian)\b/.test(t)) {
+      var dd = supParseDate(m ? m[1] : t, now); if (dd) return box(eth ? "Ethiopian date" : "Date", eth ? supEth(dd) : supGre(dd), [supGre(dd)].concat(eth ? [] : ["Ethiopian calendar: " + supEth(dd)]), supGre(dd) + " is " + supEth(dd) + " in the Ethiopian calendar.");
+    }
+    return null;
+  }
+  // timers, alarms and reminders (kept on this phone; they ring while LUNA OPS is open or in the background), a to-do list and day plans
+  function supDur(t) {
+    var re = /\b(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)\b|\b(an?|one|half an?)\s+(second|minute|hour|day)\b/g, m, ms = 0, any = false;
+    while ((m = re.exec(t))) { var w1 = m[1] || m[3], n = /^half/.test(w1) ? 0.5 : /^(a|an|one)$/.test(w1) ? 1 : parseFloat(w1), u = (m[2] || m[4]).charAt(0); ms += n * (u === "s" ? 1e3 : u === "m" ? 6e4 : u === "h" ? 36e5 : 864e5); any = true; }
+    if (/\bhalf an hour\b/.test(t) && !any) { ms = 18e5; any = true; }
+    return any ? Math.round(ms) : 0;
+  }
+  function supTime(t) {
+    var m = /\b(?:at|by|for)?\s*(\d{1,2})(?::|\.)(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?/.exec(t) || /\b(?:at|by|for)\s+(\d{1,2})\s*(am|pm|a\.m\.|p\.m\.|o'?clock)?\b/.exec(t) || /\b(\d{1,2})\s*(am|pm|a\.m\.|p\.m\.)/.exec(t), h, mi = 0, ap;
+    if (/\bnoon\b|\bmidday\b/.test(t)) return { h: 12, m: 0 }; if (/\bmidnight\b/.test(t)) return { h: 0, m: 0 };
+    if (!m) { if (/\bmorning\b/.test(t)) return { h: 8, m: 0 }; if (/\bafternoon\b/.test(t)) return { h: 14, m: 0 }; if (/\bevening\b|\btonight\b/.test(t)) return { h: 18, m: 0 }; return null; }
+    h = +m[1]; if (m[2] && /^\d{2}$/.test(m[2])) { mi = +m[2]; ap = m[3]; } else ap = m[2];
+    if (ap && /p/.test(ap) && h < 12) h += 12; if (ap && /a/.test(ap) && h === 12) h = 0;
+    if (!ap && h < 7 && /\b(evening|tonight|afternoon)\b/.test(t)) h += 12;
+    if (h > 23 || mi > 59) return null; return { h: h, m: mi };
+  }
+  function supWhenAt(t, now) {
+    var d = supDur(t.replace(/\b(at|on)\s+\d.*$/, "")); if (/\b(in|after|for)\s+(\d|an?\b|one\b|half)/.test(t) && d) return { at: now.getTime() + d, rel: 1 };
+    var day = supParseDate(t, now), tm = supTime(t);
+    if (!day && !tm) return null;
+    var base = day || new Date(now.getFullYear(), now.getMonth(), now.getDate()), at = new Date(base.getFullYear(), base.getMonth(), base.getDate(), tm ? tm.h : 9, tm ? tm.m : 0);
+    if (!day && at.getTime() <= now.getTime()) at = new Date(at.getTime() + 864e5);
+    return { at: at.getTime(), day: !!day, tm: !!tm };
+  }
+  var SUPR = { u: "", list: [], todo: [], ring: null };
+  function supRL() { if (!X) return; if (SUPR.u !== X.u) { SUPR.u = X.u; try { SUPR.list = JSON.parse(localStorage.getItem("supRem_" + X.u) || "[]") || []; SUPR.todo = JSON.parse(localStorage.getItem("supTodo_" + X.u) || "[]") || []; } catch (e) { SUPR.list = []; SUPR.todo = []; } } }
+  function supRS() { try { localStorage.setItem("supRem_" + SUPR.u, JSON.stringify(SUPR.list.slice(-80))); localStorage.setItem("supTodo_" + SUPR.u, JSON.stringify(SUPR.todo.slice(-120))); } catch (e) {} }
+  function supRAdd(kind, at, text, rep) { supRL(); var it = { id: kind.charAt(0) + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), k: kind, at: at, t: text || "", rep: rep || "", made: Date.now() }; SUPR.list.push(it); supRS(); return it; }
+  function supClock(ms) { return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  function supWhenTxt(ms, now) { var d = new Date(ms), n = now || new Date(), dd = supDJ(d) - supDJ(n); return (dd === 0 ? "today" : dd === 1 ? "tomorrow" : supGre(d)) + " at " + supClock(ms); }
+  function supLeft(ms) { var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
+  function supDurTxt(ms) { var s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = []; if (h) p.push(h + (h === 1 ? " hour" : " hours")); if (m) p.push(m + (m === 1 ? " minute" : " minutes")); if (x) p.push(x + (x === 1 ? " second" : " seconds")); return p.join(" ") || "0 seconds"; }
+  function supSched(lo, raw, now) {
+    var t = lo.replace(/[?!]/g, "").trim(), m;
+    if (/\b(cancel|stop|delete|clear|remove)\b.*\b(all )?(timers?|alarms?|reminders?)\b/.test(t)) { supRL(); var k = /timer/.test(t) ? "timer" : /alarm/.test(t) ? "alarm" : "rem", n = SUPR.list.filter(function (x) { return x.k === k; }).length; SUPR.list = SUPR.list.filter(function (x) { return x.k !== k; }); supRS(); return { t: n ? "Done. I cancelled " + n + " " + ({ timer: "timer", alarm: "alarm", rem: "reminder" })[k] + (n > 1 ? "s" : "") + "." : "There was nothing to cancel.", live: "rem" }; }
+    if (/^(show |list |view |see |what are )?(my )?(timers?|alarms?|reminders?|schedule|agenda)( list)?$|^what (reminders|alarms|timers) do i have/.test(t)) return { t: "Here is what is set on this phone.", live: "rem" };
+    if (/^(show |open |view )?(my |the )?calendar$|^calendar( this month)?$|^(show |open )?(this )?month('s)? calendar$/.test(t)) return { t: "Here is this month. Today and your reminders are marked.", live: "cal", off: 0 };
+    if (/\btimer\b|\bcount ?down\b/.test(t) || /^(start|set) (a )?\d/.test(t)) {
+      var ms = supDur(t); if (!ms) return { t: "How long should the timer run? For example: set a timer for 10 minutes." };
+      if (ms > 24 * 36e5) return { t: "A timer can run for up to 24 hours. For longer, ask me for a reminder." };
+      var lab = (/\b(?:for|to)\s+(?!\d|an?\b|one\b|half)([a-z][a-z ]{2,40})$/.exec(t) || [])[1] || "";
+      var it = supRAdd("timer", now.getTime() + ms, lab); return { t: "Timer set for " + supDurTxt(ms) + ". I will ring when it ends.", live: "rem", hi: it.id };
+    }
+    if (/\balarm\b|\bwake me\b/.test(t)) {
+      var tm = supTime(t), day = supParseDate(t, now); if (!tm) return { t: "What time should the alarm ring? For example: set an alarm for 6:30 am." };
+      var b = day || new Date(now.getFullYear(), now.getMonth(), now.getDate()), at = new Date(b.getFullYear(), b.getMonth(), b.getDate(), tm.h, tm.m).getTime(); if (!day && at <= now.getTime()) at += 864e5;
+      var rep = /\b(every ?day|daily|each day|every morning)\b/.test(t) ? "daily" : "", a2 = supRAdd("alarm", at, "", rep);
+      return { t: "Alarm set for " + supWhenTxt(at, now) + (rep ? ", every day" : "") + ".", live: "rem", hi: a2.id };
+    }
+    if ((m = /^(?:please )?remind me\b\s*(.*)$/.exec(t)) || (m = /^(?:set |add |create )(?:a )?reminder\b\s*(.*)$/.exec(t))) {
+      var rest = m[1], w = supWhenAt(rest, now);
+      var what = rest.replace(/\b(in|after)\s+(\d+(?:\.\d+)?|an?|one|half an?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b(\s*(and\s+)?\d+\s*(minutes?|mins?|seconds?))?/g, " ").replace(/\b(at|by)\s+\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.|o'?clock)?/g, " ").replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b/g, " ").replace(/\b(today|tonight|tomorrow|day after tomorrow|this (morning|afternoon|evening)|in the (morning|afternoon|evening)|(on |next |this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)|every ?day|daily|at noon|at midnight|on the \d{1,2}(st|nd|rd|th)|on \d{1,2} [a-z]+( \d{4})?|on [a-z]+ \d{1,2}( \d{4})?)\b/g, " ").replace(/^\s*(to|that|about|of)\s+/, "").replace(/\s+(to|that|about)\s*$/, "").replace(/\s+/g, " ").trim();
+      if (!w) return { t: "When should I remind you? For example: remind me at 3 pm to check the chiller, or remind me in 20 minutes." };
+      if (!what) what = "Reminder";
+      var orig = (raw.match(new RegExp(what.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) || [what])[0], rep2 = /\b(every ?day|daily)\b/.test(t) ? "daily" : "";
+      var r2 = supRAdd("rem", w.at, orig.charAt(0).toUpperCase() + orig.slice(1), rep2);
+      return { t: "I will remind you " + (w.rel ? "in " + supDurTxt(w.at - now.getTime()) + ", at " + supClock(w.at) : supWhenTxt(w.at, now)) + (rep2 ? ", every day" : "") + ": " + r2.t + ".", live: "rem", hi: r2.id };
+    }
+    if ((m = /^(?:please )?(?:add|put)\s+(.+?)\s+(?:to|on)\s+(?:my |the )?(?:to-?do|task|shopping|work)?\s*list$/.exec(t)) || (m = /^(?:to-?do|task)\s*:?\s+(.+)$/.exec(t)) || (m = /^add (?:a )?task\s*:?\s*(.+)$/.exec(t))) {
+      supRL(); var parts = m[1].split(/\s*(?:,|;|\band\b)\s*/).filter(function (x) { return x.length > 1; });
+      parts.forEach(function (x) { SUPR.todo.push({ id: "t" + Date.now().toString(36) + Math.floor(Math.random() * 1e5).toString(36), t: x.charAt(0).toUpperCase() + x.slice(1), done: 0, at: Date.now() }); }); supRS();
+      return { t: parts.length > 1 ? "Added " + parts.length + " items to your list." : "Added to your list.", live: "todo" };
+    }
+    if (/^(show |open |view |see )?(my )?(to-?do|task|tasks|check ?list|list)( list)?$|^what('s| is) on my list/.test(t)) return { t: "Your list on this phone:", live: "todo" };
+    if (/^(clear|empty|delete) (my )?(to-?do |task )?list$/.test(t)) { supRL(); SUPR.todo = []; supRS(); return { t: "Your list is empty now.", live: "todo" }; }
+    if ((m = /^(?:make |create |give me |build )?(?:a |an |my )?(?:day |daily |work )?plan(?:\s+(?:for|of)\s+(.+))?$|^plan (my|the) (day|week)( for (today|tomorrow))?$|^what('s| is) (on )?my (plan|day|schedule)( today| tomorrow)?$/.exec(t))) {
+      var topic = m && m[1] && !/^(today|tomorrow|my day|the day|this week|my week)$/.test(m[1]) ? m[1] : "";
+      if (topic) { var bp = supBp(topic + " best practices", ""); if (bp.length) return { t: "Here is a step-by-step plan for " + bp[0].t.toLowerCase() + ". I can add the steps to your list.", steps: { title: bp[0].t, items: bp[0].p } }; return null; }
+      return { t: "Here is your plan for " + (/tomorrow/.test(t) ? "tomorrow" : "today") + ", from your reminders and your list.", live: "plan", day: /tomorrow/.test(t) ? 1 : 0 };
+    }
+    return null;
+  }
+  function supRingSound() { try { supChime(); } catch (e) {} try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {} }
+  function supRing(it, late) {
+    if (SUPR.ring) supRingStop();
+    var title = it.k === "timer" ? "Time is up" : it.k === "alarm" ? "Alarm" : "Reminder", text = it.k === "timer" ? (it.t ? it.t + " · " : "") + "Your timer has finished." : it.k === "alarm" ? "It is " + supClock(it.at) + "." : it.t;
+    var nt = ntAdd("sup-r-" + it.id + "-" + it.at, title, text + (late ? " (set for " + supWhenTxt(it.at) + ")" : ""), "high", "sup:ask"); if (nt) bellDraw();
+    if (late && it.k !== "rem") return;
+    if (document.hidden && !window.LunaApp && window.Notification && Notification.permission === "granted") try { new Notification("LUNA · " + title, { body: text, icon: "icon-192.png", tag: "luna-rem" }); } catch (e) {}
+    var el = document.createElement("div"); el.className = "sx-alarm"; el.setAttribute("role", "alertdialog");
+    el.innerHTML = '<div class="sx-alarm-c"><span class="sx-k">LUNA · ' + esc(title.toUpperCase()) + '</span><div class="sx-alarm-t">' + esc(supClock(Date.now())) + "</div><p>" + esc(text) + '</p><div class="sx-alarm-b"><button id="supRgSn">Snooze 5 min</button><button class="on" id="supRgOk">Stop</button></div></div>';
+    document.body.appendChild(el); requestAnimationFrame(function () { el.classList.add("on"); });
+    SUPR.ring = { el: el, it: it, n: 0, iv: setInterval(function () { SUPR.ring.n++; if (SUPR.ring.n > (it.k === "rem" ? 2 : 24)) return supRingStop(); supRingSound(); }, 2600) };
+    supRingSound(); if (it.k === "rem") try { speak("Reminder. " + text); } catch (e) {}
+    $("supRgOk").onclick = function () { supRingStop(); };
+    $("supRgSn").onclick = function () { var c = SUPR.ring && SUPR.ring.it; supRingStop(); if (c) supRAdd(c.k === "timer" ? "rem" : c.k, Date.now() + 3e5, c.k === "timer" ? (c.t || "Timer") : c.t); };
+  }
+  function supRingStop() { var r = SUPR.ring; if (!r) return; clearInterval(r.iv); SUPR.ring = null; try { navigator.vibrate && navigator.vibrate(0); } catch (e) {} r.el.classList.remove("on"); setTimeout(function () { if (r.el.parentNode) r.el.parentNode.removeChild(r.el); }, 250); }
+  function supRemTick() {
+    if (!X) return; supRL(); var now = Date.now(), fire = [], changed = false;
+    SUPR.list = SUPR.list.filter(function (it) {
+      if (it.at > now) return true;
+      fire.push({ it: it, late: now - it.at > 10 * 6e4 }); changed = true;
+      if (it.rep === "daily") { var nx = it.at; while (nx <= now) nx += 864e5; it.at = nx; return true; }
+      return false;
+    });
+    if (changed) { supRS(); if (SUP.open && SUP.v === "ask") { var b = $("supBody"), top = b ? b.scrollTop : 0; supRender(); if (b) b.scrollTop = top; } }
+    fire.forEach(function (f, i) { if (i === fire.length - 1 || !f.late) supRing(f.it, f.late); });
+    all(document, "[data-cd]").forEach(function (el) { el.textContent = supLeft(+el.getAttribute("data-cd") - now); });
+  }
+  setInterval(supRemTick, 1000);
+  function supLiveHtml(r, i) {
+    supRL(); var now = new Date(), h = "";
+    if (r.live === "rem") {
+      var L = SUPR.list.slice().sort(function (a, b) { return a.at - b.at; });
+      if (!L.length) return '<div class="sx-box"><span class="sx-k">Timers, alarms and reminders</span><p class="sx-boxp">Nothing is set. Try: set a timer for 10 minutes, or remind me at 3 pm to check the chiller.</p></div>';
+      return '<div class="sx-box"><span class="sx-k">Timers, alarms and reminders</span>' + L.map(function (x) { var ic = x.k === "timer" ? "⏱" : x.k === "alarm" ? "⏰" : "🔔"; return '<div class="sx-ri' + (x.id === r.hi ? " hi" : "") + '"><span class="sx-ric">' + ic + "</span><div><b>" + (x.k === "timer" ? '<span data-cd="' + x.at + '">' + supLeft(x.at - now.getTime()) + "</span> left" : esc(x.k === "alarm" ? "Alarm " + supClock(x.at) : x.t)) + "</b><span>" + esc(x.k === "timer" ? (x.t ? x.t + " · " : "") + "ends at " + supClock(x.at) : supWhenTxt(x.at, now) + (x.rep ? " · every day" : "")) + '</span></div><button class="sx-rx" data-rmx="' + esc(x.id) + '" aria-label="Cancel">×</button></div>'; }).join("") + '<p class="sx-boxn">These ring on this phone while LUNA OPS is open or in the background. If the app is closed, they show in the bell when you open it.</p></div>';
+    }
+    if (r.live === "todo") {
+      var T = SUPR.todo; if (!T.length) return '<div class="sx-box"><span class="sx-k">My list</span><p class="sx-boxp">Your list is empty. Try: add check the chiller temperature to my list.</p></div>';
+      return '<div class="sx-box"><span class="sx-k">My list · ' + T.filter(function (x) { return !x.done; }).length + " open</span>" + T.map(function (x) { return '<div class="sx-ti' + (x.done ? " done" : "") + '"><button class="sx-tck" data-tdo="' + esc(x.id) + '" aria-label="Done">' + (x.done ? SUPI.ok : "") + "</button><span>" + esc(x.t) + '</span><button class="sx-rx" data-tdx="' + esc(x.id) + '" aria-label="Remove">×</button></div>'; }).join("") + "</div>";
+    }
+    if (r.live === "plan") {
+      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (r.day || 0)), j0 = supDJ(day);
+      var R = SUPR.list.filter(function (x) { return supDJ(new Date(x.at)) === j0 && x.k !== "timer"; }).sort(function (a, b) { return a.at - b.at; }), O = SUPR.todo.filter(function (x) { return !x.done; });
+      h = '<div class="sx-box"><span class="sx-k">Plan · ' + esc(supGre(day)) + "</span>";
+      h += R.length ? R.map(function (x) { return '<div class="sx-ri"><span class="sx-ric">' + supClock(x.at) + "</span><div><b>" + esc(x.k === "alarm" ? "Alarm" : x.t) + "</b></div></div>"; }).join("") : '<p class="sx-boxp">No timed reminders yet. Try: remind me at 10 am to meet the QA team.</p>';
+      h += O.length ? '<span class="sx-k" style="margin-top:12px;display:block">To do</span>' + O.slice(0, 8).map(function (x) { return '<div class="sx-ti"><button class="sx-tck" data-tdo="' + esc(x.id) + '" aria-label="Done"></button><span>' + esc(x.t) + "</span></div>"; }).join("") : "";
+      return h + '<p class="sx-boxn">Tip: do the hardest task first, and leave 15 minutes between meetings.</p></div>';
+    }
+    if (r.live === "cal") {
+      var off = r.off || 0, fm = new Date(now.getFullYear(), now.getMonth() + off, 1), dim = new Date(fm.getFullYear(), fm.getMonth() + 1, 0).getDate(), lead = fm.getDay(), tj = supDJ(now), marks = {};
+      SUPR.list.forEach(function (x) { marks[supDJ(new Date(x.at))] = 1; });
+      var cells = ""; for (var k = 0; k < lead; k++) cells += "<i></i>";
+      for (var d = 1; d <= dim; d++) { var jd = supDJ(new Date(fm.getFullYear(), fm.getMonth(), d)), e = supJ2E(jd); cells += '<i class="' + (jd === tj ? "t " : "") + (marks[jd] ? "m" : "") + '"><b>' + d + "</b><small>" + e.d + "</small></i>"; }
+      var e1 = supJ2E(supDJ(fm)), e2 = supJ2E(supDJ(new Date(fm.getFullYear(), fm.getMonth(), dim)));
+      return '<div class="sx-box sx-cal"><div class="sx-calh"><button data-calm="' + i + '" data-d="-1" aria-label="Previous month">‹</button><div><b>' + esc(SUP_MON[fm.getMonth()].charAt(0).toUpperCase() + SUP_MON[fm.getMonth()].slice(1) + " " + fm.getFullYear()) + "</b><span>" + esc(SUP_EMON[e1.m - 1] + (e1.m !== e2.m ? " – " + SUP_EMON[e2.m - 1] : "") + " " + e2.y + " E.C.") + '</span></div><button data-calm="' + i + '" data-d="1" aria-label="Next month">›</button></div><div class="sx-calg"><em>Su</em><em>Mo</em><em>Tu</em><em>We</em><em>Th</em><em>Fr</em><em>Sa</em>' + cells + '</div><p class="sx-boxn">Small numbers are the Ethiopian date. A dot marks a reminder or alarm.</p></div>';
+    }
+    return "";
+  }
+  function supTool(raw) {
+    var lo = String(raw || "").toLowerCase().trim(), now = new Date();
+    if (/^(what can you do|help|what do you do|capabilities|menu)\??$/.test(lo)) return { t: "I can find answers in the app's guides and on the web, explain topics with pictures and videos, do maths and unit conversions, work out livestock sums such as dressing percentage and daily gain, convert Ethiopian dates, and set timers, alarms, reminders and a to-do list.", chips: ["Set a timer for 10 minutes", "Remind me at 3 pm to check the chiller", "Convert 50 kg to pounds", "Today's Ethiopian date"] };
+    return supSched(lo, raw, now) || supLivestock(lo) || supConvert(lo) || supDates(lo, now) || supMath(lo) || null;
+  }
   function supAskHtml(m, i) {
     if (m.me) return '<div class="sx-msg me"><div class="sx-bub">' + esc(m.t) + "</div></div>";
     var r = m.r, h;
     if (r.busy) return '<div class="sx-msg">' + supAv("sm") + '<div class="sx-mb"><div class="sx-bub sx-typing" aria-label="Researching"><i></i><i></i><i></i><span>Researching your question…</span></div></div></div>';
     h = r.warn ? '<div class="sx-bub sx-warn">' + SUPI.issue + "<span>" + esc(r.t) + "</span></div>" : '<div class="sx-bub">' + esc(r.t) + "</div>";
+    if (r.box) h += '<div class="sx-box"><span class="sx-k">' + esc(r.box.k) + '</span><div class="sx-big">' + esc(r.box.big) + "</div>" + (r.box.lines || []).filter(String).map(function (l) { return '<p class="sx-boxn">' + esc(l) + "</p>"; }).join("") + "</div>";
+    if (r.live) h += supLiveHtml(r, i);
+    if (r.steps) h += '<div class="sx-box"><span class="sx-k">Plan · ' + esc(r.steps.title) + "</span><ol>" + r.steps.items.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ol><button class="sx-go" data-addall="' + i + '">Add these steps to my list' + SUPI.chev + "</button></div>";
     if (r.web) h += '<div class="sx-wcard">' + (r.web.img ? '<img alt="" src="' + esc(r.web.img) + '" onerror="this.remove()">' : "") + "<div><b>" + esc(r.web.title) + "</b>" + (r.web.desc ? "<span>" + esc(r.web.desc) + "</span>" : "") + '<button class="sx-go" data-sweb="' + i + '">Read the full answer' + SUPI.chev + "</button></div></div>" + (r.web.rel && r.web.rel.length ? '<div class="sx-sug">' + r.web.rel.slice(0, 3).map(function (t) { return '<button data-sask="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div>" : "");
     if (r.art) h += '<div class="sx-ans"><div class="sx-ans-k">' + esc(r.art.cat) + '</div><b>' + esc(r.art.title) + "</b><ol>" + String(r.art.body).split("\n").filter(String).slice(0, 5).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + '</ol><button class="sx-lnk" data-sgo="art" data-sarg="' + esc(r.art.id) + '">Read the full guide' + SUPI.chev + "</button></div>";
     if (r.nav) h += '<button class="sx-go" data-snav="' + i + '">Open ' + esc(r.nav.t) + SUPI.chev + "</button>";
@@ -10808,6 +11137,12 @@ var XL = (function () {
       supRender(); var c = $("supBody"); c.scrollTop = c.scrollHeight; if ($("supAskI")) $("supAskI").focus();
     };
     SUP.ask_go = go;
+    var keepTop = function (fn) { var top = b.scrollTop; fn(); supRender(); var nb = $("supBody"); if (nb) nb.scrollTop = top; };
+    all(b, "[data-rmx]").forEach(function (x) { x.onclick = function () { haptic(); var id = this.getAttribute("data-rmx"); keepTop(function () { supRL(); SUPR.list = SUPR.list.filter(function (y) { return y.id !== id; }); supRS(); }); }; });
+    all(b, "[data-tdo]").forEach(function (x) { x.onclick = function () { haptic(); var id = this.getAttribute("data-tdo"); keepTop(function () { supRL(); SUPR.todo.forEach(function (y) { if (y.id === id) y.done = y.done ? 0 : 1; }); supRS(); }); }; });
+    all(b, "[data-tdx]").forEach(function (x) { x.onclick = function () { haptic(); var id = this.getAttribute("data-tdx"); keepTop(function () { supRL(); SUPR.todo = SUPR.todo.filter(function (y) { return y.id !== id; }); supRS(); }); }; });
+    all(b, "[data-calm]").forEach(function (x) { x.onclick = function () { haptic(); var m = SUP.ask[+this.getAttribute("data-calm")], dd = +this.getAttribute("data-d"); if (m && m.r) keepTop(function () { m.r.off = (m.r.off || 0) + dd; }); }; });
+    all(b, "[data-addall]").forEach(function (x) { x.onclick = function () { haptic(); var m = SUP.ask[+this.getAttribute("data-addall")]; if (!m || !m.r || !m.r.steps) return; supRL(); m.r.steps.items.forEach(function (t) { SUPR.todo.push({ id: "t" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), t: t, done: 0, at: Date.now() }); }); supRS(); go("my list"); }; });
     all(b, "[data-sweb]").forEach(function (x) { x.onclick = function () { haptic(); var m = SUP.ask[+this.getAttribute("data-sweb")]; if (m && m.r) supWebOpen(m.r); }; });
     $("supAskF").onsubmit = function (e) { e.preventDefault(); var v = $("supAskI").value; $("supAskI").value = ""; go(v); };
     all(b, "[data-sask]").forEach(function (x) { x.onclick = function () { haptic(); go(this.getAttribute("data-sask")); }; });
