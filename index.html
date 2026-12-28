@@ -1058,6 +1058,7 @@ html.dark, body.dark { background-image: url("wm-dark.png") !important; }
   .sx-fab.crit::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--sx-red); animation: sxRing 1.8s ease-out infinite; }
   .sx-tip { position: absolute; right: 70px; top: 50%; transform: translate(8px,-50%); white-space: nowrap; background: var(--sx-obs); color: #F2F3F4; font: 500 13px/1 Inter, sans-serif; padding: 10px 12px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
   .sx-fab.tip .sx-tip { opacity: 1; transform: translate(0,-50%); }
+  .sx-fab.burst { animation: sxBurst .55s cubic-bezier(.2,1.6,.3,1); } @keyframes sxBurst { 30% { transform: scale(1.18); } 60% { transform: scale(.94); } }
   .sx-fab.up { bottom: calc(172px + env(safe-area-inset-bottom)); }
   body.sx-typing .sx-fab, body.ntc-lock .sx-fab, body.sx-lock .sx-fab { opacity: 0; pointer-events: none; transform: scale(.8); }
   @media (min-width: 760px) { .sx-fab, .sx-fab.up { right: 24px; bottom: 24px; } body.sx-typing .sx-fab { opacity: 1; pointer-events: auto; transform: none; } }
@@ -1191,19 +1192,21 @@ html.dark, body.dark { background-image: url("wm-dark.png") !important; }
   .sx-tbh { padding: 10px 14px; font-size: 13.5px; font-weight: 600; background: var(--sx-bg2); } .sx-tb table { width: 100%; border-collapse: collapse; font-size: 13px; } .sx-tb th { text-align: left; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--sx-ink3); font-weight: 600; padding: 8px 14px; border-bottom: 1px solid var(--sx-line); }
   .sx-tb td { padding: 8px 14px; border-bottom: 1px solid var(--sx-line); color: var(--sx-ink); } .sx-tb tr:last-child td { border-bottom: 0; } .sx-tb td.n, .sx-tb th + th { text-align: right; font-variant-numeric: tabular-nums; } .sx-muted { color: var(--sx-ink3) !important; text-align: center !important; }
   .sx-ask2 { border: 1px solid var(--sx-line); border-radius: 12px; padding: 12px; margin: 10px 0; } .sx-ask2 b { display: block; font-size: 14px; margin-bottom: 8px; }
-  /* 41.0: the goat mascot peeking in from the bottom right corner */
-  .gt { position: fixed; right: 0; bottom: 0; z-index: 45; width: 190px; height: 186px; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent;
-    transform: translate(70%, 75%) rotate(18deg); transform-origin: 100% 100%; transition: transform .8s cubic-bezier(.2,1.35,.3,1); }
-  .gt.in { transform: translate(14%, 12%) rotate(-7deg); } .gt.out { transform: translate(80%, 85%) rotate(20deg); transition: transform .6s cubic-bezier(.6,-0.35,.75,.4); }
+  /* 41.0.1: the goat pops out of the LUNA button, fully in view, every time the app opens */
+  .gt { position: fixed; right: 6px; bottom: calc(132px + env(safe-area-inset-bottom)); z-index: 45; width: 176px; height: 172px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transform-origin: 74% 100%; transform: translateY(46px) scale(.08); opacity: 0; transition: transform .7s cubic-bezier(.2,1.55,.3,1), opacity .18s; }
+  .gt.up { bottom: calc(216px + env(safe-area-inset-bottom)); }
+  .gt.in { transform: none; opacity: 1; } .gt.out { transform: translateY(46px) scale(.06); opacity: 0; transition: transform .5s cubic-bezier(.6,-0.35,.75,.4), opacity .3s .2s; }
   .gt.in .gt-img { animation: gtBob 2.6s ease-in-out .8s infinite; }
-  .gt-img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(-6px 10px 16px rgba(11,12,14,.28)); transform-origin: 70% 100%; }
-  @keyframes gtBob { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2.5deg) translateY(-3px); } }
-  .gt-say { position: absolute; right: 120px; top: 10px; white-space: nowrap; background: #fff; color: #0B0C0E; font: 600 15px/1.2 Inter, -apple-system, sans-serif; padding: 10px 14px; border-radius: 18px 18px 4px 18px;
-    box-shadow: 0 10px 28px rgba(11,12,14,.2), 0 0 0 1px rgba(0,0,0,.05); opacity: 0; transform: translateY(6px) scale(.85) rotate(7deg); transform-origin: 100% 100%; transition: opacity .2s, transform .3s cubic-bezier(.2,1.6,.35,1); pointer-events: none; }
-  .gt-say.on { opacity: 1; transform: rotate(7deg); }
-  .gt-x { position: absolute; left: 22px; top: 16px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(11,12,14,.7); color: #fff; font: 18px/28px Inter, sans-serif; padding: 0; cursor: pointer; opacity: 0; transition: opacity .3s .6s; }
+  .gt-img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 10px 18px rgba(11,12,14,.3)); transform-origin: 50% 100%; }
+  @keyframes gtBob { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2deg) translateY(-3px); } }
+  .gt-say { position: absolute; right: 150px; top: 18px; white-space: nowrap; background: #fff; color: #0B0C0E; font: 600 15px/1.2 Inter, -apple-system, sans-serif; padding: 10px 14px; border-radius: 18px 18px 4px 18px;
+    box-shadow: 0 10px 28px rgba(11,12,14,.2), 0 0 0 1px rgba(0,0,0,.05); opacity: 0; transform: translateY(6px) scale(.85); transform-origin: 100% 100%; transition: opacity .2s, transform .3s cubic-bezier(.2,1.6,.35,1); pointer-events: none; }
+  .gt-say.on { opacity: 1; transform: none; }
+  .gt-x { position: absolute; right: 4px; top: 0; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(11,12,14,.72); color: #fff; font: 18px/28px Inter, sans-serif; padding: 0; cursor: pointer; opacity: 0; transition: opacity .3s .6s; }
   .gt.in .gt-x { opacity: 1; }
-  @media (min-width: 760px) { .gt { width: 230px; height: 225px; } .gt-say { right: 150px; } }
+  @media (min-width: 760px) { .gt, .gt.up { right: 14px; bottom: 70px; width: 210px; height: 205px; } .gt-say { right: 180px; } }
+  @media (max-width: 400px) { .gt-say { right: 120px; top: -6px; } }
   body.sx-lock .gt, body.ntc-lock .gt { display: none; }
   @media (prefers-reduced-motion: reduce) { .gt, .gt * { animation: none !important; transition: opacity .2s !important; } }
   @media (prefers-reduced-motion: reduce) { .sx-fab, .sx-pn, .sx-view.in, .sx-msg, .sx-okc { animation: none !important; transition: none !important; } }
@@ -10957,7 +10960,7 @@ var XL = (function () {
     var gone = function () { tm.forEach(clearTimeout); m.classList.remove("in"); m.classList.add("out"); setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 700); };
     m.querySelector(".gt-x").onclick = function (e) { e.stopPropagation(); gone(); };
     m.onclick = function () { gone(); supOpen(); };
-    var img = m.querySelector(".gt-img"), go = function () { requestAnimationFrame(function () { m.classList.add("in"); }); supChime(); at(500, function () { say("Hello, " + supFirst() + "!"); }); at(3400, function () { say("Need help? Tap me."); }); at(10200, gone); };
+    var img = m.querySelector(".gt-img"), go = function () { f.classList.remove("burst"); void f.offsetWidth; f.classList.add("burst"); requestAnimationFrame(function () { m.classList.add("in"); }); supChime(); at(500, function () { say("Hello, " + supFirst() + "!"); }); at(3400, function () { say("Need help? Tap me."); }); at(10200, gone); };
     if (img.complete && img.naturalWidth) go(); else { var late = setTimeout(function () { if (m.parentNode && !m.classList.contains("in")) m.parentNode.removeChild(m); }, 30000); img.onload = function () { clearTimeout(late); if (m.parentNode) go(); }; img.onerror = function () { clearTimeout(late); if (m.parentNode) m.parentNode.removeChild(m); }; }
   }
   // ---------------------------------------------------------------- alerts from the server (in-app notifications)
