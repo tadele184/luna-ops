@@ -11018,14 +11018,14 @@ var XL = (function () {
     }
     if (/\balarm\b|\bwake me\b/.test(t)) {
       var tm = supTime(t), day = supParseDate(t, now); if (!tm) return { t: "What time should the alarm ring? For example: set an alarm for 6:30 am." };
-      var b = day || new Date(now.getFullYear(), now.getMonth(), now.getDate()), at = new Date(b.getFullYear(), b.getMonth(), b.getDate(), tm.h, tm.m).getTime(); if (!day && at <= now.getTime()) at += 864e5;
+      var b = day || new Date(now.getFullYear(), now.getMonth(), now.getDate()), at = new Date(b.getFullYear(), b.getMonth(), b.getDate(), tm.h, tm.m).getTime(); if (!day && at <= now.getTime()) at += 864e5; if (at <= now.getTime()) return { t: "That time has already passed. What time should the alarm ring?" };
       var rep = /\b(every ?day|daily|each day|every morning)\b/.test(t) ? "daily" : "", a2 = supRAdd("alarm", at, "", rep);
       return { t: "Alarm set for " + supWhenTxt(at, now) + (rep ? ", every day" : "") + ".", live: "rem", hi: a2.id };
     }
     if ((m = /^(?:please )?remind me\b\s*(.*)$/.exec(t)) || (m = /^(?:set |add |create )(?:a )?reminder\b\s*(.*)$/.exec(t))) {
       var rest = m[1], w = supWhenAt(rest, now);
       var what = rest.replace(/\b(in|after)\s+(\d+(?:\.\d+)?|an?|one|half an?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b(\s*(and\s+)?\d+\s*(minutes?|mins?|seconds?))?/g, " ").replace(/\b(at|by)\s+\d{1,2}([:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.|o'?clock)?/g, " ").replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b/g, " ").replace(/\b(today|tonight|tomorrow|day after tomorrow|this (morning|afternoon|evening)|in the (morning|afternoon|evening)|(on |next |this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)|every ?day|daily|at noon|at midnight|on the \d{1,2}(st|nd|rd|th)|on \d{1,2} [a-z]+( \d{4})?|on [a-z]+ \d{1,2}( \d{4})?)\b/g, " ").replace(/^\s*(to|that|about|of)\s+/, "").replace(/\s+(to|that|about)\s*$/, "").replace(/\s+/g, " ").trim();
-      if (!w) return { t: "When should I remind you? For example: remind me at 3 pm to check the chiller, or remind me in 20 minutes." };
+      if (!w || w.at <= now.getTime() || (w.day && !w.tm && !w.rel && supDJ(new Date(w.at)) === supDJ(now))) return { t: w && w.at <= now.getTime() ? "That time has already passed. When should I remind you? For example: remind me at 3 pm to check the chiller." : "When should I remind you? For example: remind me at 3 pm to check the chiller, or remind me in 20 minutes." };
       if (!what) what = "Reminder";
       var orig = (raw.match(new RegExp(what.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) || [what])[0], rep2 = /\b(every ?day|daily)\b/.test(t) ? "daily" : "";
       var r2 = supRAdd("rem", w.at, orig.charAt(0).toUpperCase() + orig.slice(1), rep2);
