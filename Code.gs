@@ -2120,7 +2120,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "41.0";
+var VERSION = "41.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
@@ -2856,9 +2856,10 @@ function doPost(e) {
     if (q.a === "people") { var nc0 = noticeCfg_(); return json_({ ok: true, people: people_(), notice: nc0.on ? { date: nc0.date } : null }); }
     var user = auth_(q);
     if (user.error) return json_({ ok: false, error: user.error, auth: true });
-    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); var cx0 = ctx_(user, loadData_()); try { cx0.notice = noticeFor_(user); } catch (eN) {} try { cx0.sup = supBadge_(user); } catch (eS) {} return json_({ ok: true, ctx: cx0 }); }
+    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); var cx0 = ctx_(user, loadData_()); try { cx0.notice = noticeFor_(user); } catch (eN) {} try { cx0.sup = supBadge_(user); } catch (eS) {} try { var ag0 = agentCfg_(); cx0.agent = ag0.on && ag0.url ? { url: ag0.url } : null; } catch (eA) {} return json_({ ok: true, ctx: cx0 }); }
     if (/^notice/.test(q.a)) return json_(notice_(q, user));
     if (q.a === "supAnnSave" || q.a === "supKbSave") return json_(supAdm_(q, user));
+    if (/^agent/.test(q.a)) return json_(agent_(q, user));
     if (/^sup[A-Z]/.test(q.a)) return json_(sup_(q, user));
     if (q.a === "save") return json_(save_(q, user));
     if (q.a === "export") return json_(export_(q, user));
@@ -2904,6 +2905,38 @@ function forms_(v, admin) {
   return ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"].filter(function (k) { return out.indexOf(k) >= 0; });
 }
 
+// 41.1 (Tadele): the Ask LUNA agent runs on Luna's own computer (see agent/README.md). The admin sets its address and
+// switches it on; this server signs a short-lived token for each person, so the agent knows who is asking without the
+// PIN ever leaving the app. The signing key is kept in the script properties, never in a sheet. Nothing here sends email.
+function agentCfg_() { var o = {}; try { o = JSON.parse(settingsRaw_("agent") || "{}") || {}; } catch (e) { o = {}; } return { url: String(o.url || ""), on: o.on === true, at: o.at || "", by: o.by || "" }; }
+function agentSecret_(fresh) {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty("AGENT_SECRET");
+  if (!k || fresh) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/[^a-zA-Z0-9]/g, ""); p.setProperty("AGENT_SECRET", k); }
+  return k;
+}
+function agentHex_(bytes) { return bytes.map(function (b) { var h = ((b + 256) % 256).toString(16); return h.length < 2 ? "0" + h : h; }).join(""); }
+function agentTok_(user) {
+  var exp = new Date(Date.now() + 6 * 36e5).toISOString();
+  var pl = Utilities.base64EncodeWebSafe(JSON.stringify({ u: user.u, nm: user.nm, adm: !!user.admin, exp: exp })).replace(/=+$/, "");
+  return pl + "." + agentHex_(Utilities.computeHmacSha256Signature(pl, agentSecret_()));
+}
+function agent_(q, user) {
+  if (q.a === "agentTok") { var c = agentCfg_(); if (!c.on || !c.url) return { ok: false, off: true, error: "The LUNA AI agent is not switched on." }; return { ok: true, tok: agentTok_(user), url: c.url }; }
+  if (!user.admin) return { ok: false, error: "Only the admin can change the LUNA AI agent." };
+  if (q.a === "agentGet") { var g = agentCfg_(); g.hasKey = !!PropertiesService.getScriptProperties().getProperty("AGENT_SECRET"); return { ok: true, agent: g }; }
+  if (q.a === "agentSet") {
+    var url = String(q.url || "").trim().replace(/\/+$/, "");
+    if (url && !/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?(\/[\w\-./]*)?$/.test(url)) return { ok: false, error: "Write the agent address like https://luna-ai.example.com or http://192.168.1.20:8787" };
+    var cur = agentCfg_(), next = { url: url || cur.url, on: q.on === true || q.on === "true", at: new Date().toISOString(), by: user.u };
+    if (next.on && !next.url) return { ok: false, error: "Set the agent address first." };
+    setSetting_("agent", JSON.stringify(next));
+    var out = { ok: true, agent: next };
+    if (q.newKey) out.key = agentSecret_(true);              // shown once, to put on the agent computer
+    try { log_(user.nm, "AI agent settings", "", "", (next.on ? "on" : "off") + " · " + next.url + (q.newKey ? " · new key" : "")); } catch (e) {}
+    return out;
+  }
+  return { ok: false, error: "Unknown agent request." };
+}
 function users_() {
   var sh = sheet_("Users"), v = sh.getDataRange().getValues(), out = [];
   for (var i = 1; i < v.length; i++) {

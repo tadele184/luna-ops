@@ -1,0 +1,15 @@
+{
+  "port": 8787,
+  "ollama": "http://127.0.0.1:11434",
+  "model": "qwen3:14b",
+  "fallbackModel": "qwen3:4b",
+  "think": false,
+  "numCtx": 16384,
+  "maxSteps": 6,
+  "maxPerUserPerDay": 200,
+  "search": { "provider": "searxng", "searxng": "http://127.0.0.1:8888", "tavilyKeyEnv": "TAVILY_API_KEY", "monthlyLimit": 1000, "cacheHours": 24 },
+  "origins": ["https://tadele184.github.io"],
+  "secretEnv": "LUNA_AGENT_SECRET",
+  "adminKeyEnv": "LUNA_AGENT_ADMIN_KEY",
+  "pageChars": 7000
+}

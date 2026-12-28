@@ -1,5 +1,12 @@
 # Changelog
 
+## 41.1 (built and tested without a real model; waits for Luna's computer and the admin's yes)
+- Ask LUNA can use the LUNA AI agent (folder `agent/`), a free program for Luna's own computer with an open model (Qwen through Ollama) and free search (self-hosted SearXNG or Tavily's free allowance). It reasons in steps, searches and reads web pages, does exact sums, reads LUNA procedures (marked draft or approved), and answers with sources and dates. Steps show while it works; answers can be read aloud or opened full screen; questions can be spoken where the phone supports it.
+- Changes need the person's OK: reminders, to-do items and support requests come back as a confirm card; the agent cannot change LUNA OPS records.
+- The LUNA OPS server signs a short token for each person (no PIN or key in the app). The admin sets the agent's address, switches it on or off, makes a new key and checks it in Support dashboard → LUNA AI agent.
+- When the agent is off or not answering, Ask LUNA falls back to the quick answers on the phone.
+- Reminders and alarms set for a time that has passed now ask for a new time.
+
 ## 41.0.1
 - The goat now peeks in every time the app opens (it was once per browser session), as soon as no notice, form or panel is in the way. Its picture is fetched at once, so a slow connection has up to 30 seconds.
 - The support panel's "Show the goat" button (bottom of the panel) brings it back at any time.

@@ -1272,6 +1272,19 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     ok("41.0.1 app: Ask LUNA does maths without eval (15% of 2000, 12*(3+4)^2, square root of 144, 5!)", big(T.supMath("what is 15% of 2000")) === "300" && big(T.supMath("12*(3+4)^2")) === "588" && big(T.supMath("square root of 144")) === "12" && big(T.supMath("5!")) === "120" && !T.supMath("alert(1)") && !/\beval\(|new Function/.test(html.slice(a, b)));
     ok("41.0.1 app: conversions and livestock sums are exact (3 quintal, 100 F, dressing 55%, tape weight, FCR)", big(T.supConvert("convert 3 quintal to kg")) === "300 kg" && big(T.supConvert("100 f to c")) === "37.77777778 °C" && big(T.supLivestock("dressing percentage carcass 220 kg live 400 kg")) === "55%" && big(T.supLivestock("weight from heart girth 170 cm and length 150 cm")) === "about 400 kg" && big(T.supLivestock("fcr feed 900 kg gain 120 kg")) === "7.5");
   }
+  {
+    const A = require(path.join(ROOT, "agent", "server.js"));
+    ok("41.1 agent: no token while the agent is off", cS({ a: "agentTok" }, "robel").off === true);
+    ok("41.1 agent: only the admin can set the agent", !cS({ a: "agentSet", url: "https://luna-ai.example.com", on: true }, "robel").ok);
+    ok("41.1 agent: a bad address is refused", !cS({ a: "agentSet", url: "javascript:alert(1)", on: true }, "tadele").ok);
+    const set = cS({ a: "agentSet", url: "https://luna-ai.example.com/", on: true, newKey: true }, "tadele");
+    ok("41.1 agent: the admin switches it on and gets a new key once", set.ok && set.agent.url === "https://luna-ai.example.com" && set.agent.on && /^[A-Za-z0-9]{20,}$/.test(set.key) && !cS({ a: "agentGet" }, "tadele").agent.key);
+    const tk = cS({ a: "agentTok" }, "robel"), who = A.verifyTok(tk.tok, set.key);
+    ok("41.1 agent: the server signs a token the agent accepts, with the right person and no PIN", tk.ok && tk.url === "https://luna-ai.example.com" && who.user && who.user.u === "robel" && !who.user.adm && !/1234/.test(Buffer.from(tk.tok.split(".")[0], "base64").toString()));
+    ok("41.1 agent: a token signed before a new key no longer works", (cS({ a: "agentSet", on: true, newKey: true }, "tadele"), !!A.verifyTok(tk.tok, set.key).user) && !!A.verifyTok(cS({ a: "agentTok" }, "robel").tok, set.key).err);
+    ok("41.1 agent: the app learns the agent address from ctx while it is on", cS({ a: "ctx" }, "robel").ctx.agent.url === "https://luna-ai.example.com" && (cS({ a: "agentSet", on: false }, "tadele"), cS({ a: "ctx" }, "robel").ctx.agent === null));
+    ok("41.1 agent: the key is kept in the script properties, never in a sheet", !JSON.stringify(sS.sheets.Settings ? sS.sheets.Settings.data : []).includes(set.key));
+  }
   ok("41.0 app: the floating support button with the LUNA logo, the six services and the dashboard", /id="supFab"|supFab/.test(html) && /Ask LUNA/.test(html) && /Report an issue/.test(html) && /Knowledge base/.test(html) && /Suggestions & feedback/.test(html) && /Announcements/.test(html) && /Contact support/.test(html) && /Support dashboard/.test(html));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
