@@ -3422,7 +3422,7 @@ function rc_(q, user) {
     if (!part || part === "sheets") {
       var tf = [], tc = [], fresh = null, got = null;
       for (var i = 0; i < runs; i++) { var a0 = Date.now(); fresh = rcFresh_(); tf.push(Date.now() - a0); }
-      if (!m) { try { rcStore_(gen, fresh); } catch (eS) { out.copyWhy = String(eS && eS.message || eS); } }
+      try { rcStore_(gen, fresh); } catch (eS) { out.copyWhy = String(eS && eS.message || eS); }      // a new copy of the sheets as they are now
       for (var k = 0; k < runs; k++) { var b0 = Date.now(); got = loadCopy(); tc.push(Date.now() - b0); if (!got) break; }
       out.check.sheetsMs = med(tf); out.check.copyMs = got ? med(tc) : null;
       out.check.sheets = RC_SHEETS_.map(function (n) {
@@ -3435,15 +3435,20 @@ function rc_(q, user) {
     var saveRC = RC_;
     if (!part || part === "users") {
       var cp = loadCopy(), people = users_().filter(function (u) { return u.active; }), from = Math.max(0, Number(q.from) || 0), same = 0, diff = [], done = from;
-      if (cp) for (var ui = from; ui < people.length; ui++) {
-        if (part && ui > from && Date.now() - start > 20000) break;      // go on in the next request
-        var u = people[ui];
-        RC_ = { use: false }; var x = JSON.stringify(ctx_(u, loadData_()));
-        RC_ = { use: true, gen: gen, bundle: cp, hit: true }; var y = JSON.stringify(ctx_(u, loadData_()));
-        if (x === y) same++; else diff.push(u.nm);
-        done = ui + 1;
-      }
-      RC_ = saveRC;
+      // the clock is held still while both are built, so a new minute between them is not counted as a difference
+      var realNow = now_, realToday = today_, nowV = now_(), todayV = today_();
+      now_ = function () { return nowV; }; today_ = function () { return todayV; };
+      try {
+        if (cp) for (var ui = from; ui < people.length; ui++) {
+          if (part && ui > from && Date.now() - start > 20000) break;      // go on in the next request
+          var u = people[ui];
+          RC_ = { use: false }; var x = ctx_(u, loadData_());
+          RC_ = { use: true, gen: gen, bundle: cp, hit: true }; var y = ctx_(u, loadData_());
+          if (JSON.stringify(x) === JSON.stringify(y)) same++;
+          else diff.push(u.nm + " (" + Object.keys(x).filter(function (kk) { return JSON.stringify(x[kk]) !== JSON.stringify(y[kk]); }).join(", ") + ")");
+          done = ui + 1;
+        }
+      } finally { now_ = realNow; today_ = realToday; RC_ = saveRC; }
       out.check.users = people.length; out.check.usersFrom = from; out.check.usersDone = cp ? done : from; out.check.usersSame = same; out.check.usersDiff = diff;
     }
     if (!part || part === "open") {

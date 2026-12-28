@@ -1330,6 +1330,18 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   st.sheets.Users.data[ur][3] = "5678";
   ok("41.2 ready copy: a PIN changed in the sheet works at once, and the old one stops working", call({ a: "ctx" }, "robel").ok === false && JSON.parse(makeEnv(CODE, st).doPost({ postData: { contents: JSON.stringify({ u: "robel", pin: "5678", a: "ctx" }) } }).s).ok);
   st.sheets.Users.data[ur][3] = oldPin; if (st.cache) Object.keys(st.cache).filter(k => /^fail_/.test(k)).forEach(k => delete st.cache[k]);
+  {   // 41.2.2: the check in parts; a difference names the part of the opening data that differs
+    const p1 = call({ a: "rcCheck", part: "sheets" });
+    const p2 = call({ a: "rcCheck", part: "users", from: 0 });
+    ok("41.2.2 ready copy: the check in parts: sheets match, every user the same", p1.ok && p1.check.sheetsSame && p2.ok && p2.check.usersSame === p2.check.users && p2.check.usersDone === p2.check.users, [p1.check, p2.check]);
+    const rr = st.sheets.Data.data.findIndex(x => x[0] === "rm" && /added outside the app/.test(x[2])), keepRow = st.sheets.Data.data[rr].slice();
+    st.sheets.Data.data[rr][2] = st.sheets.Data.data[rr][2].replace("added outside the app", "changed after the copy");
+    const p3 = call({ a: "rcCheck", part: "users", from: 0 });
+    ok("41.2.2 ready copy: a copy older than the sheet is reported, with the part that differs", p3.ok && p3.check.usersDiff.length && p3.check.usersDiff.every(x => /\((data|pre)(, (data|pre))*\)$/.test(x)), p3.check.usersDiff);
+    st.sheets.Data.data[rr] = keepRow;
+    const p4 = call({ a: "rcCheck", part: "open" });
+    ok("41.2.2 ready copy: the check times one open from the sheets and from the copy", p4.ok && typeof p4.check.openMs.sheets === "number" && typeof p4.check.openMs.copy === "number");
+  }
   r = call({ a: "rcSet", on: false });
   ok("41.2 ready copy: switched off again, the app reads the master sheets", r.ok && r.on === false && ctxOf("tadele").indexOf("added outside the app") >= 0);
   ok("41.2 ready copy: only opening the app (team list and ctx) reads the copy; saves and admin changes read the master sheets", /var RC_READ_ = \{ people: 1, ctx: 1 \}/.test(gs) && /users_\(true\)/.test(gs));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 41.2.2
+- Check now makes a new ready copy of the sheets as they are at that moment before comparing (it used to reuse a copy made at an earlier check, which can be older than the sheet while the copy is switched off).
+- The opening data of each user is built from the sheet and from the copy with the clock held still, so a new minute between the two no longer counts as a difference; a difference names the part that differs.
+
 ## 41.2.1
 - Check now (Support dashboard, ready copy) runs in three short steps with progress (the sheets cell by cell, each user's opening data a few at a time, the timing of one open), and waits up to 3 minutes per step. In 41.2 it ran as one long request and the app gave up after 30 seconds ("Cannot reach the server").
 
