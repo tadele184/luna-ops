@@ -1,5 +1,15 @@
 # Changelog
 
+## 41.0
+- Support & Assistance Center: a LUNA button at the bottom right of every screen opens the help panel with Ask LUNA, Report an issue, My requests, Knowledge base, Suggestions & feedback, Announcements and Contact support.
+- Each request is saved with an automatic reference number (TKT-, FBK-, MSG- with year, month and number), the person, role, screen and device. Screenshots are kept in the LUNA Media folder.
+- Requests keep their full history (sheet SupMsgs): answers, internal notes, status, priority, category, assignment, escalation and rating.
+- Support dashboard for the support team (the super admin, and anyone with "support" in the Forms column of Users): total, open, pending, resolved, overdue and escalated tickets, average resolution and first response time, satisfaction, priority and resolution time, recurring issues, tickets by category and screen, team performance, suggestions.
+- Critical issues are escalated at once; open tickets past their time (Critical 4 h, High 24 h, Medium 3 days, Low 7 days) are escalated by the hourly server check.
+- In-app alerts with an optional sound; no email is sent by the support center.
+- A pop-out greeting: Lumi, an original LUNA slime character, pops out with a loud bubble pop, says hello, waves, blinks and offers a hi five. Sound and greeting can be switched off in the panel.
+- Nothing else changes: existing forms, reports, data and permissions stay as they were.
+
 ## 40.0
 - Important system notice (Tadele's Dec 26 text): shown full screen when the app opens until each person taps I Acknowledge and Understand; each acknowledgment is kept with user, name, date and time (sheet NoticeAck).
 - Greeting by the phone's clock (Good Morning, Good Afternoon, Good Evening), on the login screen and with the name on Today.

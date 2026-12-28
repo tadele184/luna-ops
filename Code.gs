@@ -2120,10 +2120,15 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "40.0";
+var VERSION = "41.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
+  // 41.0: the Support & Assistance Center (do not edit by hand: every change is a line in SupMsgs)
+  SupTickets: ["Ref", "Type", "Created at", "User ID", "Name", "Role", "Module", "Category", "Priority", "Subject", "Status", "Assigned to", "Escalated", "Updated at", "Resolved at", "Rating", "Rating note", "Device", "Last by", "User seen", "Staff seen"],
+  SupMsgs: ["Id", "Ref", "At", "User ID", "Name", "Kind", "Text", "File", "Mime"],
+  SupAnn: ["Id", "At", "By", "Kind", "Title", "Text", "From", "Until", "Active", "Pinned"],
+  SupKb: ["Id", "Category", "Title", "Steps", "Tags", "Active", "Updated at", "Updated by"],
   Users: ["Username", "Name", "Role", "PIN", "Forms", "Excel", "Admin", "Active", "Email"],
   Data: ["Form", "Date", "Data (do not edit)", "Saved by", "Saved at"],
   History: ["Form", "Date", "Data", "Saved by", "Saved at", "Replaced at"],
@@ -2163,7 +2168,7 @@ var HEAD = {
   mm_moves: ["id", "at", "date", "by", "type", "item_code", "item", "qty", "unit", "department", "reference", "lot", "expiry", "supplier", "unit_price", "currency", "reason", "status", "approved_by", "approved_at", "note", "delivered_qty", "rejected_qty", "inspection", "by_user"],
   mm_requests: ["id", "at", "by", "department", "item_code", "item", "qty", "unit", "needed_by", "supplier", "reason", "status", "decided_by", "decided_at", "note", "reference", "by_user"]
 };
-var TEXT_COLS = { svc_book: 4, svc_hcw: 4, fin_items: 4, fin_cost: 4, sales_cust: 4, sales_prod: 4, sales_price: 4, sales_lines: 6, Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
+var TEXT_COLS = { SupTickets: 21, SupMsgs: 9, SupAnn: 10, SupKb: 8, svc_book: 4, svc_hcw: 4, fin_items: 4, fin_cost: 4, sales_cust: 4, sales_prod: 4, sales_price: 4, sales_lines: 6, Actions: 14, MgmtNotes: 5, Audit: 9, Users: 9, Data: 5, History: 6, daily_entry: 0, stock_entry: 0, offal_entry: 0, pack_entry: 0, offal_master: 3, pack_master: 3, pack_item_master: 3, item_master: 10, customer_master: 11, Requests: 11, mm_items: 18, mm_prices: 11, mm_std: 9, mm_veh: 5, mm_moves: 25, mm_requests: 17, lookups: 8, Log: 6, Settings: 2, Push: 2, Messages: 12, Reminders: 7 };   // these first columns are kept as plain text
 var DEFAULT_USERS = [
   ["tadele", "Tadele", "Super Admin", "all", "yes", "yes"],
   ["getamesay", "Getamesay", "Livestock Availability", "lv", "yes", "no"],
@@ -2851,8 +2856,10 @@ function doPost(e) {
     if (q.a === "people") { var nc0 = noticeCfg_(); return json_({ ok: true, people: people_(), notice: nc0.on ? { date: nc0.date } : null }); }
     var user = auth_(q);
     if (user.error) return json_({ ok: false, error: user.error, auth: true });
-    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); var cx0 = ctx_(user, loadData_()); try { cx0.notice = noticeFor_(user); } catch (eN) {} return json_({ ok: true, ctx: cx0 }); }
+    if (q.a === "ctx") { if (q.av) apkSeen_(user, String(q.av)); var cx0 = ctx_(user, loadData_()); try { cx0.notice = noticeFor_(user); } catch (eN) {} try { cx0.sup = supBadge_(user); } catch (eS) {} return json_({ ok: true, ctx: cx0 }); }
     if (/^notice/.test(q.a)) return json_(notice_(q, user));
+    if (q.a === "supAnnSave" || q.a === "supKbSave") return json_(supAdm_(q, user));
+    if (/^sup[A-Z]/.test(q.a)) return json_(sup_(q, user));
     if (q.a === "save") return json_(save_(q, user));
     if (q.a === "export") return json_(export_(q, user));
     if (q.a === "pin") return json_(pin_(q, user));
@@ -2909,7 +2916,7 @@ function users_() {
       fin: admin || /\bfin(ance)?\b/i.test(String(v[i][4] || "")), finHead: admin || (/\bfin(ance)?\b/i.test(String(v[i][4] || "")) && FIN_HEAD_ROLE_.test(String(v[i][2] || ""))),
       sales: admin || /\bsales\b/i.test(String(v[i][4] || "")),
       svt: admin || /\b(svc|service)\b/i.test(String(v[i][4] || "")),
-      mm: admin || /\b(mm|materials?)\b/i.test(String(v[i][4] || "")), mmHead: admin || (/\b(mm|materials?)\b/i.test(String(v[i][4] || "")) && MM_HEAD_ROLE_.test(String(v[i][2] || ""))) });
+      sup: admin || /\bsupport\b/i.test(String(v[i][4] || "")), mm: admin || /\b(mm|materials?)\b/i.test(String(v[i][4] || "")), mmHead: admin || (/\b(mm|materials?)\b/i.test(String(v[i][4] || "")) && MM_HEAD_ROLE_.test(String(v[i][2] || ""))) });
   }
   return out;
 }
@@ -2969,6 +2976,276 @@ function notice_(q, user) {
     return { ok: true, cfg: noticeCfg_() };
   }
   return { ok: false, error: "Unknown request." };
+}
+// 41.0 (Tadele): the Support & Assistance Center. Every person can ask, report an issue (a ticket with a reference
+// number), send a suggestion, read the announcements and write to the support team; the person, the role and the
+// screen they were on come with every request. The support team (the super admin, and anyone with "support" in the
+// Forms column of Users) answers, assigns, escalates and resolves, and sees the dashboard. Every change is a line in
+// SupMsgs (the history and the audit trail). Nothing here sends an email: alerts are in-app only.
+var SUP_TYPES_ = { issue: "TKT", feedback: "FBK", contact: "MSG" };
+var SUP_PRI_ = ["Low", "Medium", "High", "Critical"];
+var SUP_SLA_ = { Low: 168, Medium: 72, High: 24, Critical: 4 };        // hours to resolve before a ticket counts as overdue
+var SUP_ST_ = { issue: ["Open", "In progress", "Pending", "Resolved", "Closed"], contact: ["Open", "In progress", "Pending", "Resolved", "Closed"], feedback: ["Open", "Under review", "Planned", "Implemented", "Declined"] };
+var SUP_DONE_ = /^(Resolved|Closed|Implemented|Declined)$/;
+var SUP_CATS_ = { issue: ["App not working", "Data entry", "Wrong figures", "Reports", "Login and PIN", "Sync and internet", "Notifications", "Other"],
+  feedback: ["Improvement idea", "New feature", "Ease of use", "Report content", "Compliment", "Other"], contact: ["General question", "Access and permissions", "Training", "Other"] };
+var SUP_ANN_K_ = ["Update", "Maintenance", "Alert"];
+function supStaff_() { return users_().filter(function (u) { return u.active && u.sup; }); }
+function supTxt_(v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n); }
+function supT_(s) { var m = String(s || "").match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; }
+function supHrs_(a, b) { var x = supT_(a), y = supT_(b); return isNaN(x) || isNaN(y) ? null : Math.max(0, (y - x) / 3600000); }
+function supRows_() {
+  var v = sheet_("SupTickets").getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i]; if (!r[0]) continue;
+    out.push({ ref: String(r[0]), type: String(r[1]), at: at_(r[2]), u: String(r[3]), nm: String(r[4]), r: String(r[5] || ""), mod: String(r[6] || ""), cat: String(r[7] || ""),
+      pri: String(r[8] || "Medium"), subj: String(r[9] || ""), st: String(r[10] || "Open"), as: String(r[11] || ""), esc: String(r[12] || ""), up: at_(r[13]), res: at_(r[14]),
+      rate: Number(r[15]) || 0, rnote: String(r[16] || ""), dev: String(r[17] || ""), last: String(r[18] || ""), useen: at_(r[19]), sseen: at_(r[20]), row: i + 1 });
+  }
+  return out;
+}
+function supMsgs_(ref) {
+  var v = sheet_("SupMsgs").getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i]; if (!r[0] || (ref && String(r[1]) !== ref)) continue;
+    out.push({ id: String(r[0]), ref: String(r[1]), at: at_(r[2]), u: String(r[3]), nm: String(r[4]), k: String(r[5]), t: String(r[6] || ""), f: String(r[7] || ""), mime: String(r[8] || "") });
+  }
+  return out;
+}
+function supWrite_(t) {
+  sheet_("SupTickets").getRange(t.row, 1, 1, HEAD.SupTickets.length).setValues([[t.ref, t.type, t.at, t.u, t.nm, t.r, t.mod, t.cat, t.pri, t.subj, t.st, t.as, t.esc, t.up, t.res, t.rate || "", t.rnote, t.dev, t.last, t.useen, t.sseen]]);
+}
+function supMsg_(ref, user, k, text, file, mime) {
+  var id = "m" + Date.now() + Math.floor(Math.random() * 1000);
+  sheet_("SupMsgs").appendRow([id, ref, now_(), user ? user.u : "system", user ? user.nm : "LUNA OPS", k, String(text || "").slice(0, 4000), file || "", mime || ""]);
+  return id;
+}
+function supRef_(type) {
+  var ym = now_().slice(2, 4) + now_().slice(5, 7), max = 0;
+  supRows_().forEach(function (t) { var m = t.ref.match(/^[A-Z]+-(\d{4})-(\d+)$/); if (m && m[1] === ym) max = Math.max(max, +m[2]); });
+  return SUP_TYPES_[type] + "-" + ym + "-" + ("000" + (max + 1)).slice(-4);
+}
+function supShot_(q, user) {         // a screenshot or photo: kept in the LUNA Media folder on Drive, like the team photos
+  if (!q.b64) return { f: "", mime: "" };
+  var mime = String(q.mime || "").split(";")[0];
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) return { err: "The screenshot must be a picture (JPG, PNG or WEBP)." };
+  if (String(q.b64).length > 9000000) return { err: "The screenshot is too large. Choose a smaller picture." };
+  try {
+    var name = now_().replace(/[: ]/g, "-") + "_" + user.u + "_support." + { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[mime];
+    return { f: mediaFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(q.b64), mime, name)).getId(), mime: mime };
+  } catch (e) { return { f: "", mime: "", lost: true }; }
+}
+function supSee_(t, user) { return t.u === user.u || user.sup; }
+function supOverdue_(t, now) { if (SUP_DONE_.test(t.st) || t.type === "feedback") return false; var h = supHrs_(t.at, now); return h !== null && h > (SUP_SLA_[t.pri] || 72); }
+function supUnread_(t, user, msgs) {       // a staff answer the person has not opened yet, or a new message for the team
+  var mine = t.u === user.u;
+  return msgs.some(function (m) { return m.ref === t.ref && m.k === "reply" && (mine ? m.u !== user.u && m.at > (t.useen || "") : m.u === t.u && m.at > (t.sseen || "")); });
+}
+function supPub_(t, msgs, staff) {          // a ticket as the app shows it (internal notes only for the team)
+  var names = {}; users_().forEach(function (u) { names[u.u] = u.nm; });
+  return { ref: t.ref, type: t.type, at: t.at, u: t.u, nm: t.nm, r: t.r, mod: t.mod, cat: t.cat, pri: t.pri, subj: t.subj, st: t.st, as: t.as, asNm: t.as ? names[t.as] || t.as : "",
+    esc: t.esc, up: t.up, res: t.res, rate: t.rate, rnote: t.rnote, dev: staff ? t.dev : "", sla: SUP_SLA_[t.pri] || 72,
+    msgs: msgs ? msgs.filter(function (m) { return staff || m.k !== "note"; }).map(function (m) { return { id: m.id, at: m.at, u: m.u, nm: m.nm, k: m.k, t: m.t, img: !!m.f, staff: m.u !== t.u && m.u !== "system" }; }) : undefined };
+}
+function supAnn_(all) {
+  var v = sheet_("SupAnn").getDataRange().getValues(), out = [], t = today_();
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i]; if (!r[0]) continue;
+    var a = { id: String(r[0]), at: at_(r[1]), by: String(r[2] || ""), k: String(r[3] || "Update"), title: String(r[4] || ""), text: String(r[5] || ""), from: iso_(r[6]), until: iso_(r[7]), on: yes_(r[8]), pin: yes_(r[9]), row: i + 1 };
+    a.live = a.on && (!a.from || a.from <= t) && (!a.until || a.until >= t);
+    if (all || a.live) out.push(a);
+  }
+  return out.reverse();
+}
+function supKb_() {
+  var v = sheet_("SupKb").getDataRange().getValues(), out = [];
+  for (var i = 1; i < v.length; i++) { var r = v[i]; if (!r[0]) continue; out.push({ id: String(r[0]), cat: String(r[1] || ""), title: String(r[2] || ""), body: String(r[3] || ""), tags: String(r[4] || ""), on: yes_(r[5]), up: at_(r[6]), by: String(r[7] || ""), row: i + 1 }); }
+  return out;
+}
+function supBadge_(user) {                   // the small count on the support button (in ctx)
+  var ts = supRows_(), msgs = supMsgs_(), n = 0, sn = 0, open = 0, crit = 0;
+  ts.forEach(function (t) {
+    if (t.u === user.u && supUnread_(t, user, msgs)) n++;
+    if (user.sup && t.u !== user.u && !SUP_DONE_.test(t.st)) { open++; if (t.pri === "Critical" || t.esc) crit++; if (supUnread_(t, user, msgs)) sn++; }
+  });
+  return { staff: !!user.sup, n: n, sn: sn, open: open, crit: crit, ann: supAnn_(false).map(function (a) { return a.id; }) };
+}
+function supNotify_(list, note) { try { notify_(list, Object.assign({ t: "sup" }, note)); } catch (e) { /* the ticket is saved; only the alert is lost */ } }
+function supStats_(ts, msgs, now) {
+  var iss = ts.filter(function (t) { return t.type !== "feedback"; }), fb = ts.filter(function (t) { return t.type === "feedback"; });
+  var by = function (list, key) { var o = {}; list.forEach(function (t) { var k = t[key] || "(none)"; o[k] = (o[k] || 0) + 1; }); return Object.keys(o).map(function (k) { return { k: k, n: o[k] }; }).sort(function (a, b) { return b.n - a.n; }); };
+  var avg = function (a) { return a.length ? Math.round(a.reduce(function (s, x) { return s + x; }, 0) / a.length * 10) / 10 : null; };
+  var resH = [], firstH = [], perPri = {}, perAg = {};
+  SUP_PRI_.forEach(function (p) { perPri[p] = { p: p, n: 0, open: 0, res: [], over: 0 }; });
+  iss.forEach(function (t) {
+    var pp = perPri[t.pri] || perPri.Medium; pp.n++;
+    if (SUP_DONE_.test(t.st)) { var h = supHrs_(t.at, t.res || t.up); if (h !== null) { resH.push(h); pp.res.push(h); } } else pp.open++;
+    if (supOverdue_(t, now)) pp.over++;
+    var fr = msgs.filter(function (m) { return m.ref === t.ref && m.k === "reply" && m.u !== t.u; })[0]; if (fr) { var h2 = supHrs_(t.at, fr.at); if (h2 !== null) firstH.push(h2); }
+    if (t.as) { var a = perAg[t.as] = perAg[t.as] || { u: t.as, n: 0, done: 0, res: [], rate: [] }; a.n++; if (SUP_DONE_.test(t.st)) { a.done++; var h3 = supHrs_(t.at, t.res || t.up); if (h3 !== null) a.res.push(h3); } if (t.rate) a.rate.push(t.rate); }
+  });
+  var names = {}; users_().forEach(function (u) { names[u.u] = u.nm; });
+  var cutoff = Date.UTC(+now.slice(0, 4), +now.slice(5, 7) - 1, +now.slice(8, 10)) - 90 * 86400000, rec = {};
+  iss.forEach(function (t) { if (supT_(t.at) < cutoff) return; var k = (t.mod || "General") + " · " + (t.cat || "Other"); (rec[k] = rec[k] || []).push(t.ref); });
+  var rated = iss.filter(function (t) { return t.rate; }), fbs = fb.filter(function (t) { return t.rate; });
+  return {
+    total: iss.length, open: iss.filter(function (t) { return /^(Open|In progress)$/.test(t.st); }).length, pending: iss.filter(function (t) { return t.st === "Pending"; }).length,
+    resolved: iss.filter(function (t) { return SUP_DONE_.test(t.st); }).length, over: iss.filter(function (t) { return supOverdue_(t, now); }).length,
+    esc: iss.filter(function (t) { return t.esc && !SUP_DONE_.test(t.st); }).length, unassigned: iss.filter(function (t) { return !t.as && !SUP_DONE_.test(t.st); }).length,
+    avgRes: avg(resH), avgFirst: avg(firstH),
+    pri: SUP_PRI_.map(function (p) { var x = perPri[p]; return { p: p, n: x.n, open: x.open, over: x.over, avg: avg(x.res), sla: SUP_SLA_[p] }; }),
+    cat: by(iss, "cat"), mod: by(iss, "mod"), type: by(ts, "type"),
+    rec: Object.keys(rec).filter(function (k) { return rec[k].length >= 2; }).map(function (k) { return { k: k, n: rec[k].length, refs: rec[k].slice(-5) }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8),
+    agents: Object.keys(perAg).map(function (k) { var a = perAg[k]; return { u: a.u, nm: names[a.u] || a.u, n: a.n, done: a.done, avg: avg(a.res), rate: avg(a.rate) }; }),
+    fb: { n: fb.length, open: fb.filter(function (t) { return !SUP_DONE_.test(t.st); }).length, stars: avg(fbs.map(function (t) { return t.rate; })), cat: by(fb, "cat"), st: by(fb, "st") },
+    rating: { n: rated.length, avg: avg(rated.map(function (t) { return t.rate; })), good: rated.filter(function (t) { return t.rate >= 4; }).length }
+  };
+}
+function supTick_() {                        // every hour: open tickets past their resolution time are escalated once
+  var now = now_(), ts = supRows_(), staff = null, n = 0;
+  ts.forEach(function (t) {
+    if (!supOverdue_(t, now) || /overdue/.test(t.esc)) return;
+    t.esc = t.esc ? t.esc + ", overdue" : "overdue"; t.up = now; supWrite_(t);
+    supMsg_(t.ref, null, "escalate", "Escalated automatically: not resolved within " + (SUP_SLA_[t.pri] || 72) + " hours (" + t.pri + " priority).");
+    staff = staff || supStaff_(); supNotify_(t.as ? staff.filter(function (u) { return u.u === t.as || u.admin; }) : staff, { ref: t.ref, title: "Overdue support ticket", text: t.ref + " · " + t.subj, pri: "high" }); n++;
+  });
+  if (n) log_("Server", "Support escalation", "", "", n + " overdue ticket(s)");
+  return n;
+}
+function sup_(q, user) {
+  var now = now_();
+  if (q.a === "supData") {                   // what the person sees: their own requests, the announcements, the articles, the team
+    var ts = supRows_(), msgs = supMsgs_(), mine = ts.filter(function (t) { return t.u === user.u; }).reverse();
+    return { ok: true, me: { u: user.u, nm: user.nm, r: user.r, staff: !!user.sup }, mine: mine.map(function (t) { var p = supPub_(t); p.unread = supUnread_(t, user, msgs); return p; }),
+      ann: supAnn_(false), kb: supKb_().filter(function (k) { return user.sup || k.on; }), agents: supStaff_().map(function (u) { return { u: u.u, nm: u.nm, r: u.r }; }),
+      cats: SUP_CATS_, pri: SUP_PRI_, sla: SUP_SLA_, st: SUP_ST_, annK: SUP_ANN_K_, t: now };
+  }
+  if (q.a === "supGet") {
+    var t = supRows_().filter(function (x) { return x.ref === String(q.ref || ""); })[0];
+    if (!t || !supSee_(t, user)) return { ok: false, error: "This request cannot be opened." };
+    if (t.u === user.u) t.useen = now; else t.sseen = now;
+    supWrite_(t);
+    var p = supPub_(t, supMsgs_(t.ref), !!user.sup);
+    p.over = supOverdue_(t, now);
+    return { ok: true, tkt: p, staff: !!user.sup, agents: user.sup ? supStaff_().map(function (u) { return { u: u.u, nm: u.nm }; }) : [] };
+  }
+  if (q.a === "supMedia") {
+    var mm = supMsgs_().filter(function (m) { return m.id === String(q.id || ""); })[0], tt = mm && supRows_().filter(function (x) { return x.ref === mm.ref; })[0];
+    if (!mm || !mm.f || !tt || !supSee_(tt, user) || (mm.k === "note" && !user.sup)) return { ok: false, error: "This picture cannot be opened." };
+    return { ok: true, mime: mm.mime, b64: Utilities.base64Encode(DriveApp.getFileById(mm.f).getBlob().getBytes()) };
+  }
+  if (q.a === "supDash") {
+    if (!user.sup) return { ok: false, error: "Only the support team can open the dashboard." };
+    var all = supRows_(), ms = supMsgs_();
+    return { ok: true, stats: supStats_(all, ms, now), list: all.slice().reverse().map(function (t) { var p = supPub_(t); p.over = supOverdue_(t, now); p.unread = supUnread_(t, user, ms); return p; }),
+      ann: supAnn_(true), kb: supKb_(), agents: supStaff_().map(function (u) { return { u: u.u, nm: u.nm, r: u.r }; }), t: now };
+  }
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (q.a === "supNew") {
+      var type = SUP_TYPES_[q.type] ? q.type : "", subj = supTxt_(q.subj, 140), text = supTxt_(q.text, 4000);
+      if (!type) return { ok: false, error: "Choose what you want to send." };
+      if (!subj) return { ok: false, error: type === "feedback" ? "Give your suggestion a short title." : "Write a short subject." };
+      if (!text) return { ok: false, error: "Write a few words about it." };
+      var pri = type === "issue" && SUP_PRI_.indexOf(q.pri) >= 0 ? q.pri : type === "feedback" ? "Low" : "Medium";
+      var cat = SUP_CATS_[type].indexOf(q.cat) >= 0 ? q.cat : SUP_CATS_[type][SUP_CATS_[type].length - 1];
+      var staff = supStaff_(), to = type === "contact" && q.to ? staff.filter(function (u) { return u.u === String(q.to); })[0] : null;
+      if (type === "contact" && q.to && !to) return { ok: false, error: "Choose a person from the support team." };
+      var shot = supShot_(q, user); if (shot.err) return { ok: false, error: shot.err };
+      var ref = supRef_(type), rate = type === "feedback" ? Math.max(0, Math.min(5, Math.round(Number(q.stars) || 0))) : 0;
+      var t2 = { ref: ref, type: type, at: now, u: user.u, nm: user.nm, r: user.r || "", mod: supTxt_(q.mod, 60) || "General", cat: cat, pri: pri, subj: subj, st: "Open", as: to ? to.u : "",
+        esc: pri === "Critical" ? "critical" : "", up: now, res: "", rate: rate, rnote: "", dev: supTxt_(q.dev, 160), last: user.u, useen: now, sseen: "" };
+      sheet_("SupTickets").appendRow([t2.ref, t2.type, t2.at, t2.u, t2.nm, t2.r, t2.mod, t2.cat, t2.pri, t2.subj, t2.st, t2.as, t2.esc, t2.up, t2.res, t2.rate || "", t2.rnote, t2.dev, t2.last, t2.useen, t2.sseen]);
+      supMsg_(ref, user, "reply", text, shot.f, shot.mime);
+      supMsg_(ref, null, "created", ({ issue: "Issue reported", feedback: "Suggestion received", contact: "Message to the support team" })[type] + " from " + user.nm + (user.r ? " (" + user.r + ")" : "") + " on " + t2.mod + (type === "issue" ? " · " + pri + " priority" : "") + (to ? " · for " + to.nm : "") + ".");
+      if (pri === "Critical") supMsg_(ref, null, "escalate", "Escalated at once: critical priority.");
+      log_(user.nm, "Support " + type, "", "", ref);
+      var who = to ? staff.filter(function (u) { return u.u === to.u || u.admin; }) : staff;
+      supNotify_(who.filter(function (u) { return u.u !== user.u; }), { ref: ref, title: pri === "Critical" ? "Critical issue reported" : ({ issue: "New issue", feedback: "New suggestion", contact: "New support message" })[type], text: user.nm + ": " + subj, pri: pri === "Critical" || pri === "High" ? "high" : "normal" });
+      return { ok: true, ref: ref, shotLost: !!shot.lost };
+    }
+    var tk = supRows_().filter(function (x) { return x.ref === String(q.ref || ""); })[0];
+    if (!tk || !supSee_(tk, user)) return { ok: false, error: "This request cannot be found." };
+    var owner = users_().filter(function (u) { return u.u === tk.u; }), staffNow = function () { return supStaff_().filter(function (u) { return u.u !== user.u && (!tk.as || u.u === tk.as || u.admin); }); };
+    if (q.a === "supReply") {
+      var note = !!q.note && !!user.sup, tx = supTxt_(q.text, 4000);
+      if (!tx && !q.b64) return { ok: false, error: "Write your message." };
+      if (SUP_DONE_.test(tk.st) && tk.type !== "feedback" && !user.sup) return { ok: false, error: "This request is closed. Reopen it to write again." };
+      var sh2 = supShot_(q, user); if (sh2.err) return { ok: false, error: sh2.err };
+      supMsg_(tk.ref, user, note ? "note" : "reply", tx || "(picture)", sh2.f, sh2.mime);
+      tk.up = now; tk.last = user.u;
+      if (tk.u === user.u) { tk.useen = now; if (tk.st === "Pending") { tk.st = "Open"; supMsg_(tk.ref, null, "status", "Status: Open (the person answered)."); } }
+      else { tk.sseen = now; if (!note && tk.st === "Open" && tk.type !== "feedback") { tk.st = "In progress"; supMsg_(tk.ref, user, "status", "Status: In progress."); } if (!tk.as && !note) tk.as = user.u; }
+      supWrite_(tk);
+      if (!note) { if (tk.u === user.u) supNotify_(staffNow(), { ref: tk.ref, title: "Reply on " + tk.ref, text: user.nm + ": " + (tx || "a picture").slice(0, 100) }); else supNotify_(owner, { ref: tk.ref, title: "Support answered " + tk.ref, text: (tx || "a picture").slice(0, 100) }); }
+      return { ok: true };
+    }
+    if (q.a === "supRate") {
+      if (tk.u !== user.u) return { ok: false, error: "Only the person who sent it can rate it." };
+      if (!SUP_DONE_.test(tk.st)) return { ok: false, error: "You can rate it once it is resolved." };
+      var s = Math.round(Number(q.stars)); if (!(s >= 1 && s <= 5)) return { ok: false, error: "Choose 1 to 5 stars." };
+      tk.rate = s; tk.rnote = supTxt_(q.note, 400); tk.up = now; supWrite_(tk);
+      supMsg_(tk.ref, user, "rating", s + " of 5" + (tk.rnote ? ": " + tk.rnote : ""));
+      return { ok: true };
+    }
+    if (q.a === "supReopen") {
+      if (tk.u !== user.u && !user.sup) return { ok: false, error: "Only the person who sent it can reopen it." };
+      if (!SUP_DONE_.test(tk.st)) return { ok: true };
+      tk.st = "Open"; tk.res = ""; tk.up = now; supWrite_(tk); supMsg_(tk.ref, user, "status", "Reopened" + (q.why ? ": " + supTxt_(q.why, 300) : "."));
+      supNotify_(staffNow(), { ref: tk.ref, title: "Reopened " + tk.ref, text: tk.subj });
+      return { ok: true };
+    }
+    if (q.a === "supSet") {
+      if (!user.sup) return { ok: false, error: "Only the support team can change a request." };
+      var ch = [];
+      if (q.st && q.st !== tk.st) { if ((SUP_ST_[tk.type] || []).indexOf(q.st) < 0) return { ok: false, error: "Unknown status." }; ch.push(["status", "Status: " + q.st + "."]); tk.st = q.st; tk.res = SUP_DONE_.test(q.st) ? now : ""; }
+      if (q.pri && q.pri !== tk.pri) { if (SUP_PRI_.indexOf(q.pri) < 0) return { ok: false, error: "Unknown priority." }; ch.push(["priority", "Priority: " + tk.pri + " → " + q.pri + "."]); tk.pri = q.pri; if (q.pri === "Critical" && !/critical/.test(tk.esc)) { tk.esc = tk.esc ? tk.esc + ", critical" : "critical"; ch.push(["escalate", "Escalated: critical priority."]); } }
+      if (q.cat && q.cat !== tk.cat) { if ((SUP_CATS_[tk.type] || []).indexOf(q.cat) < 0) return { ok: false, error: "Unknown category." }; ch.push(["category", "Category: " + q.cat + "."]); tk.cat = q.cat; }
+      if (q.as !== undefined && String(q.as) !== tk.as) {
+        var ag = q.as ? supStaff_().filter(function (u) { return u.u === String(q.as); })[0] : null;
+        if (q.as && !ag) return { ok: false, error: "Choose a person from the support team." };
+        ch.push(["assign", ag ? "Assigned to " + ag.nm + "." : "Unassigned."]); tk.as = ag ? ag.u : "";
+        if (ag && ag.u !== user.u) supNotify_([ag], { ref: tk.ref, title: "Assigned to you: " + tk.ref, text: tk.subj, pri: tk.pri === "Critical" || tk.pri === "High" ? "high" : "normal" });
+      }
+      if (q.esc) { tk.esc = tk.esc ? tk.esc + ", manual" : "manual"; ch.push(["escalate", "Escalated by " + user.nm + (q.why ? ": " + supTxt_(q.why, 300) : ".")]); supNotify_(supStaff_().filter(function (u) { return u.admin && u.u !== user.u; }), { ref: tk.ref, title: "Escalated: " + tk.ref, text: tk.subj, pri: "high" }); }
+      if (!ch.length) return { ok: true };
+      tk.up = now; tk.sseen = now; tk.last = user.u; supWrite_(tk);
+      ch.forEach(function (c) { supMsg_(tk.ref, user, c[0], c[1]); });
+      if (q.st) supNotify_(owner.filter(function (u) { return u.u !== user.u; }), { ref: tk.ref, title: tk.ref + " · " + tk.st, text: tk.subj });
+      log_(user.nm, "Support change", "", "", tk.ref + ": " + ch.map(function (c) { return c[1]; }).join(" "));
+      return { ok: true };
+    }
+    return { ok: false, error: "Unknown request." };
+  } finally { lock.releaseLock(); }
+}
+function supAdm_(q, user) {                  // announcements and articles (the support team)
+  if (!user.sup) return { ok: false, error: "Only the support team can do this." };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (q.a === "supAnnSave") {
+      var tt = supTxt_(q.title, 140), bd = supTxt_(q.text, 3000), k = SUP_ANN_K_.indexOf(q.k) >= 0 ? q.k : "Update";
+      if (!tt || !bd) return { ok: false, error: "The title and the text are needed." };
+      var fr = L.isISO(q.from) ? q.from : today_(), un = L.isISO(q.until) ? q.until : "";
+      if (un && un < fr) return { ok: false, error: "The end date is before the start date." };
+      var ex = q.id ? supAnn_(true).filter(function (a) { return a.id === String(q.id); })[0] : null, sh = sheet_("SupAnn");
+      if (q.id && !ex) return { ok: false, error: "This announcement is no longer there." };
+      var row = [ex ? ex.id : "a" + Date.now(), ex ? ex.at : now_(), ex ? ex.by : user.nm, k, tt, bd, fr, un, q.on === false ? "no" : "yes", q.pin ? "yes" : "no"];
+      if (ex) sh.getRange(ex.row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+      log_(user.nm, ex ? "Edited announcement" : "Published announcement", "", fr, tt);
+      if (!ex && q.on !== false && fr <= today_()) supNotify_(users_().filter(function (u) { return u.active && u.u !== user.u; }), { ann: row[0], title: k === "Alert" ? "Important: " + tt : k === "Maintenance" ? "Maintenance: " + tt : "LUNA OPS update: " + tt, text: bd.slice(0, 120), pri: k === "Alert" ? "high" : "normal" });
+      return { ok: true, id: row[0] };
+    }
+    if (q.a === "supKbSave") {
+      var t2 = supTxt_(q.title, 140), b2 = supTxt_(q.body, 6000);
+      if (!t2 || !b2) return { ok: false, error: "The title and the steps are needed." };
+      var id = supTxt_(q.id, 40) || "kb" + Date.now(), have = supKb_().filter(function (x) { return x.id === id; })[0], sh2 = sheet_("SupKb");
+      var r2 = [id, supTxt_(q.cat, 60) || "General", t2, b2, supTxt_(q.tags, 300), q.on === false ? "no" : "yes", now_(), user.nm];
+      if (have) sh2.getRange(have.row, 1, 1, r2.length).setValues([r2]); else sh2.appendRow(r2);
+      log_(user.nm, have ? "Edited article" : "Added article", "", "", t2);
+      return { ok: true, id: id };
+    }
+    return { ok: false, error: "Unknown request." };
+  } finally { lock.releaseLock(); }
 }
 function people_() {
   return users_().filter(function (u) { return u.active; }).map(function (u) { return { u: u.u, nm: u.nm, r: u.r }; });
@@ -5139,6 +5416,7 @@ function remindLog_() {
 function remindTick(force) {
   stdMasters_();
   try { mmTick_(); } catch (e) { log_("Server", "MM report not sent", "", "", String(e && e.message || e)); }
+  try { supTick_(); } catch (e) { log_("Server", "Support escalation failed", "", "", String(e && e.message || e)); }
   try { dailyWaitTick_(); } catch (e) { log_("Server", "Daily report not sent", "", "", String(e && e.message || e)); }                                    // products, species and customers added in the app
   var cfg = remindCfg_(), t = today_(), hm = now_().slice(11), wd = new Date(t + "T00:00:00Z").getUTCDay();
   if (!force && (!cfg.on || hm < cfg.from || hm >= cfg.to || (wd === 0 && !cfg.sun))) return { skipped: true };
