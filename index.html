@@ -11428,7 +11428,9 @@ var XL = (function () {
         k.sheets.map(function (x) { return "<tr><td>" + esc(x.n) + '</td><td class="n">' + esc(x.rows) + '</td><td class="n">' + esc(x.cells) + '</td><td class="n">' + esc(x.bad === null ? "–" : x.bad) + (x.first ? " (" + esc(x.first) + ")" : "") + "</td></tr>"; }).join("") +
         '<tr><td>Opening data of each user</td><td class="n" colspan="3">' + esc(k.usersSame) + " of " + esc(k.users) + " the same" + (k.usersDiff.length ? ": different for " + esc(k.usersDiff.join(", ")) : "") + "</td></tr>" +
         '<tr><td>Read the seven sheets from Google</td><td class="n" colspan="3">' + esc(k.sheetsMs) + " ms</td></tr>" +
-        '<tr><td>Read the ready copy</td><td class="n" colspan="3">' + esc(k.copyMs === null ? "–" : k.copyMs + " ms") + "</td></tr></table></div>";
+        '<tr><td>Read the ready copy</td><td class="n" colspan="3">' + esc(k.copyMs === null ? "–" : k.copyMs + " ms") + "</td></tr>" +
+        (R.openMs ? '<tr><td>Server work for one open, from the sheets</td><td class="n" colspan="3">' + esc(R.openMs.sheets) + " ms</td></tr>" +
+          '<tr><td>Server work for one open, from the ready copy</td><td class="n" colspan="3">' + esc(R.openMs.copy === null ? "–" : R.openMs.copy + " ms") + "</td></tr>" : "") + "</table></div>";
     }
     return h + '<div class="sx-chips"><button id="supRcC">Check now</button><button id="supRcB">Rebuild ready copy</button><button id="supRcO">' + (R.on ? "Switch off" : "Switch on") + "</button></div>";
   }

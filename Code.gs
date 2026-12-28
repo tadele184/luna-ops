@@ -3425,7 +3425,17 @@ function rc_(q, user) {
     });
     // the opening data of every active user, built from the master sheets and from the ready copy
     var people = users_().filter(function (u) { return u.active; }), same = 0, diff = [];
-    var saveRC = RC_; 
+    var saveRC = RC_, med0 = function (a) { var z = a.slice().sort(function (x, y) { return x - y; }); return z.length ? z[Math.floor(z.length / 2)] : null; };
+    // the work of one open for this admin: team list (masters and Users) and opening data, from the sheets and from the copy
+    var open1 = function (useCopy) {
+      var t1 = Date.now();
+      RC_ = useCopy ? { use: true, gen: gen, bundle: null, hit: false } : { use: false };
+      stdMasters_(); people_(); ctx_(user, loadData_());
+      return Date.now() - t1;
+    };
+    var oS = [], oC = [];
+    for (var o = 0; o < runs; o++) { oS.push(open1(false)); if (got) oC.push(open1(true)); }
+    out.openMs = { sheets: med0(oS), copy: got ? med0(oC) : null };
     people.forEach(function (u) {
       RC_ = { use: false }; var x = JSON.stringify(ctx_(u, loadData_()));
       RC_ = { use: !!got, gen: gen, bundle: got, hit: true }; var y = JSON.stringify(ctx_(u, loadData_()));
