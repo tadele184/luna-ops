@@ -1,5 +1,9 @@
 # Changelog
 
+## 41.0.1
+- The goat now peeks in every time the app opens (it was once per browser session), as soon as no notice, form or panel is in the way. Its picture is fetched at once, so a slow connection has up to 30 seconds.
+- The support panel's "Show the goat" button (bottom of the panel) brings it back at any time.
+
 ## 41.0
 - Support & Assistance Center: a LUNA button at the bottom right of every screen opens the help panel with Ask LUNA, Report an issue, My requests, Knowledge base, Suggestions & feedback, Announcements and Contact support.
 - Each request is saved with an automatic reference number (TKT-, FBK-, MSG- with year, month and number), the person, role, screen and device. Screenshots are kept in the LUNA Media folder.
