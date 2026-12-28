@@ -1,5 +1,10 @@
 # Changelog
 
+## 41.0.2
+- The goat picture is 70% smaller (560 KB instead of 1.9 MB) and is kept on the phone, so it no longer downloads again on every open. On a slow line the old picture often took longer than the app waited, and the goat never appeared.
+- Notifications and the goat greeting ring with Tadele's Ting sound (luna-ting.mp3, trimmed to 3 seconds), at the volume chosen in the notification settings.
+- On a weak signal the app opens from the copy saved on the phone after 3 seconds, instead of waiting for the whole page (1.3 MB) to download; the fresh page is saved for next time and new releases still come in by themselves.
+
 ## 41.0.1
 - The goat now peeks in every time the app opens (it was once per browser session), as soon as no notice, form or panel is in the way. Its picture is fetched at once, so a slow connection has up to 30 seconds.
 - The support panel's "Show the goat" button (bottom of the panel) brings it back at any time.
