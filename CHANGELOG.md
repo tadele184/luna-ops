@@ -1,5 +1,8 @@
 # Changelog
 
+## 41.2.4 (app only)
+- Check now sends a step again, up to 2 more times, when the network drops it (a weak mobile signal), and keeps the results it already has on screen when a step still fails.
+
 ## 41.2.3
 - Check now also shows where the time of one open goes on the server: each step (update check, master sheets, team list, sign-in, the Data sheet, the opening data, the notice, the support count, making the answer) and the ten slowest server parts, timed on the real data. Nothing is written. The ready copy stays as it was (off unless switched on).
 
