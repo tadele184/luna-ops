@@ -7,7 +7,7 @@
 - Support dashboard for the support team (the super admin, and anyone with "support" in the Forms column of Users): total, open, pending, resolved, overdue and escalated tickets, average resolution and first response time, satisfaction, priority and resolution time, recurring issues, tickets by category and screen, team performance, suggestions.
 - Critical issues are escalated at once; open tickets past their time (Critical 4 h, High 24 h, Medium 3 days, Low 7 days) are escalated by the hourly server check.
 - In-app alerts with an optional sound; no email is sent by the support center.
-- A pop-out greeting: Tadele's male goat (his animation, background removed) peeks in from the bottom right corner with a loud goat bleat, BAAAAH three times, and says hello. Tapping the goat opens support. Sound and greeting can be switched off in the panel.
+- A pop-out greeting: Tadele's male goat (his animation, background removed) peeks in from the bottom right corner with the LUNA chime, a short, clear notification sound, and says hello. Tapping the goat opens support; tapping the LUNA button plays one soft bell note. Sound and greeting can be switched off in the panel.
 - Nothing else changes: existing forms, reports, data and permissions stay as they were.
 
 ## 40.0

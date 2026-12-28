@@ -10447,7 +10447,7 @@ var XL = (function () {
     if (!f) {
       f = document.createElement("button"); f.id = "supFab"; f.className = "sx-fab"; f.setAttribute("aria-label", "Support and help");
       f.innerHTML = '<span class="sx-fab-in"><img alt="" src="' + ICON + '"></span><i class="sx-on"></i><b class="sx-bdg" hidden></b><span class="sx-tip">Need help?</span>';
-      f.onclick = function () { haptic(); supPop(true); var lm = $("supGoat"); if (lm && lm.parentNode) lm.parentNode.removeChild(lm); supOpen(); };
+      f.onclick = function () { haptic(); supPop(); var lm = $("supGoat"); if (lm && lm.parentNode) lm.parentNode.removeChild(lm); supOpen(); };
       document.body.appendChild(f);
       try { if (!sessionStorage.getItem("supTip")) { sessionStorage.setItem("supTip", "1"); setTimeout(function () { if (supPopPref()) supMascot(); else { f.classList.add("tip"); setTimeout(function () { f.classList.remove("tip"); }, 4200); } }, 1600); } } catch (e) {}
     }
@@ -10907,39 +10907,35 @@ var XL = (function () {
     var i = $("supDQ"), tm = 0; if (i) i.oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { SUP.q = v; supRender(); var n = $("supDQ"); n.focus(); n.setSelectionRange(v.length, v.length); }, 250); };
   };
   // ---------------------------------------------------------------- 41.0 (Tadele): the pop-out greeting. Once per session the
-  // goat peeks in by itself; tapping the LUNA button plays a bubble pop. Sound and greeting can be switched off in the panel.
+  // goat peeks in by itself with the LUNA chime; tapping the LUNA button plays one soft bell note. Sound and greeting can be switched off in the panel.
   function supPopPref() { try { return localStorage.getItem("supPop") !== "0"; } catch (e) { return true; } }
-  function supPop(big) {                     // a loud, wet bubble pop made on the phone (no sound file)
+  function supPop() {                       // tapping the LUNA button: one soft, clear bell note (D6), the first sound of the chime family
     if (!supPref()) return;
     var a = ac(); if (!a) return;
-    if (a.state !== "running") { SUP.owePop = big ? 2 : 1; return; }
+    if (a.state !== "running") { SUP.owePop = 1; return; }
     try {
-      var t = a.currentTime, g = a.createGain(), o = a.createOscillator(), v = big ? 0.95 : 0.7;
-      o.type = "sine"; o.frequency.setValueAtTime(big ? 260 : 320, t); o.frequency.exponentialRampToValueAtTime(big ? 1450 : 1250, t + 0.045); o.frequency.exponentialRampToValueAtTime(420, t + 0.13);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.18);
-      var n = Math.floor(a.sampleRate * 0.03), buf = a.createBuffer(1, n, a.sampleRate), ch = buf.getChannelData(0);
-      for (var i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-      var s = a.createBufferSource(), bp = a.createBiquadFilter(), g2 = a.createGain(); s.buffer = buf; bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.9; g2.gain.value = v * 0.9;
-      s.connect(bp); bp.connect(g2); g2.connect(a.destination); s.start(t);
-      if (big) { var o2 = a.createOscillator(), g3 = a.createGain(); o2.type = "triangle"; o2.frequency.setValueAtTime(700, t + 0.09); o2.frequency.exponentialRampToValueAtTime(1900, t + 0.13);
-        g3.gain.setValueAtTime(0.0001, t + 0.09); g3.gain.exponentialRampToValueAtTime(v * 0.6, t + 0.1); g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o2.connect(g3); g3.connect(a.destination); o2.start(t + 0.09); o2.stop(t + 0.22); }
+      var t = a.currentTime, g = a.createGain(), o = a.createOscillator(), o2 = a.createOscillator(), g2 = a.createGain();
+      o.type = "sine"; o.frequency.value = 1174.66; o2.type = "sine"; o2.frequency.value = 2349.3;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(0.12, t + 0.004); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); o2.connect(g2); g.connect(a.destination); g2.connect(a.destination); o.start(t); o2.start(t); o.stop(t + 0.34); o2.stop(t + 0.14);
     } catch (e) {}
   }
-  document.addEventListener("pointerdown", function () { if (SUP.owePop) { var b = SUP.owePop === 2; SUP.owePop = 0; setTimeout(function () { supPop(b); }, 40); } }, true);
+  document.addEventListener("pointerdown", function () { if (SUP.owePop) { SUP.owePop = 0; setTimeout(supPop, 40); } }, true);
   // 41.0 (Tadele, Dec 28): the mascot is his male goat (his own animation, background cut out: goat.webp), peeking in
-  // from the bottom right corner with a loud goat bleat, BAAAAH three times (goat-baa.mp3, made for the app).
-  var SUP_BAA = null;
-  function supBaa(once) {
+  // from the bottom right corner with the LUNA chime (luna-chime.mp3, made for the app: a short rising G-B-D bell
+  // arpeggio, under one second, soft attack, loud but not harsh, as app notification sounds usually are).
+  var SUP_CHIME = null;
+  function supChime() {
     if (!supPref()) return;
     var a = ac();
-    if (!a || a.state !== "running") { SUP.oweBaa = once ? 1 : 3; return; }
-    var play = function (buf) { try { var s = a.createBufferSource(), g = a.createGain(), c = a.createDynamicsCompressor(); s.buffer = buf; g.gain.value = 1.6; c.threshold.value = -8; c.ratio.value = 8; c.attack.value = 0.002; c.release.value = 0.08; s.connect(g); g.connect(c); c.connect(a.destination); s.start(0, 0, once ? 0.66 : buf.duration); } catch (e) {} };
-    if (SUP_BAA) return play(SUP_BAA);
-    fetch("goat-baa.mp3").then(function (r) { return r.arrayBuffer(); }).then(function (b) { return new Promise(function (ok, no) { a.decodeAudioData(b, ok, no); }); })
-      .then(function (buf) { SUP_BAA = buf; play(buf); }).catch(function () { try { var el = new Audio("goat-baa.mp3"); el.volume = 1; el.play(); } catch (e) {} });
+    if (!a || a.state !== "running") { SUP.oweChime = 1; return; }
+    var play = function (buf) { try { var s = a.createBufferSource(), g = a.createGain(), c = a.createDynamicsCompressor(); s.buffer = buf; g.gain.value = 1.5; c.threshold.value = -6; c.ratio.value = 6; c.attack.value = 0.003; c.release.value = 0.12; s.connect(g); g.connect(c); c.connect(a.destination); s.start(0); } catch (e) {} };
+    if (SUP_CHIME) return play(SUP_CHIME);
+    fetch("luna-chime.mp3").then(function (r) { return r.arrayBuffer(); }).then(function (b) { return new Promise(function (ok, no) { a.decodeAudioData(b, ok, no); }); })
+      .then(function (buf) { SUP_CHIME = buf; play(buf); }).catch(function () { try { var el = new Audio("luna-chime.mp3"); el.volume = 1; el.play(); } catch (e) {} });
   }
-  document.addEventListener("pointerdown", function () { if (SUP.oweBaa && $("supGoat")) { var o = SUP.oweBaa === 1; SUP.oweBaa = 0; setTimeout(function () { supBaa(o); }, 40); } else SUP.oweBaa = 0; }, true);
+  document.addEventListener("pointerdown", function () { if (SUP.oweChime && $("supGoat")) { SUP.oweChime = 0; setTimeout(supChime, 40); } else SUP.oweChime = 0; }, true);
   function supMascot(force) {
     var f = $("supFab"); if (!f || f.hidden || SUP.open || $("supGoat")) return;
     if (!force && !supPopPref()) return;
@@ -10952,7 +10948,7 @@ var XL = (function () {
     var gone = function () { tm.forEach(clearTimeout); m.classList.remove("in"); m.classList.add("out"); setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 700); };
     m.querySelector(".gt-x").onclick = function (e) { e.stopPropagation(); gone(); };
     m.onclick = function () { gone(); supOpen(); };
-    var img = m.querySelector(".gt-img"), go = function () { requestAnimationFrame(function () { m.classList.add("in"); }); supBaa(); at(500, function () { say("Hello, " + supFirst() + "!"); }); at(3400, function () { say("Need help? Tap me."); }); at(10200, gone); };
+    var img = m.querySelector(".gt-img"), go = function () { requestAnimationFrame(function () { m.classList.add("in"); }); supChime(); at(500, function () { say("Hello, " + supFirst() + "!"); }); at(3400, function () { say("Need help? Tap me."); }); at(10200, gone); };
     if (img.complete && img.naturalWidth) go(); else { var late = setTimeout(function () { if (m.parentNode && !m.classList.contains("in")) m.parentNode.removeChild(m); }, 8000); img.onload = function () { clearTimeout(late); if (m.parentNode) go(); }; img.onerror = function () { clearTimeout(late); if (m.parentNode) m.parentNode.removeChild(m); }; }
   }
   // ---------------------------------------------------------------- alerts from the server (in-app notifications)
