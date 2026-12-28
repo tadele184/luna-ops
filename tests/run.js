@@ -1342,6 +1342,15 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     const p4 = call({ a: "rcCheck", part: "open" });
     ok("41.2.2 ready copy: the check times one open from the sheets and from the copy", p4.ok && typeof p4.check.openMs.sheets === "number" && typeof p4.check.openMs.copy === "number");
   }
+  {   // 41.3: opening the app reads each sheet once; with the copy on, only Users (sign-in), Settings and Messages
+    const R = Object.getPrototypeOf(st.sheets.Data.getDataRange()), g = R.getValues; let names = {};
+    R.getValues = function () { names[this.sh.name] = (names[this.sh.name] || 0) + 1; return g.call(this); };
+    call({ a: "ctx" }); const on = names; names = {};
+    call({ a: "rcSet", on: false }); names = {}; call({ a: "ctx" }); const off = names;
+    R.getValues = g; call({ a: "rcSet", on: true });
+    ok("41.3 ready copy on: an open reads only the Users, Settings and Messages sheets", Object.keys(on).sort().join() === "Messages,Settings,Users", on);
+    ok("41.3 ready copy off: an open reads each master sheet once (customers were read 3 times, items twice)", off.customer_master === 1 && off.item_master === 1, off);
+  }
   r = call({ a: "rcSet", on: false });
   ok("41.2 ready copy: switched off again, the app reads the master sheets", r.ok && r.on === false && ctxOf("tadele").indexOf("added outside the app") >= 0);
   ok("41.2 ready copy: only opening the app (team list and ctx) reads the copy; saves and admin changes read the master sheets", /var RC_READ_ = \{ people: 1, ctx: 1 \}/.test(gs) && /users_\(true\)/.test(gs));

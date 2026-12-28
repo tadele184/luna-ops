@@ -61,7 +61,10 @@ function makeEnv(file, state) {
     ctx.doPost = function (e) {
       let a = "?"; try { a = JSON.parse(e.postData.contents).a; } catch (x) {}
       const on = props.rcon === "1", before = look(), g0 = props.rcgen, out = orig.call(this, e);
-      if (on && props.rcon === "1" && look() !== before && props.rcgen === g0) global.RC_WATCH.push(a);
+      if (on && props.rcon === "1" && look() !== before && props.rcgen === g0) {
+        const b = JSON.parse(before), now = JSON.parse(look()), which = ctx.RC_SHEETS_.filter((n, i) => JSON.stringify(b[i]) !== JSON.stringify(now[i]));
+        global.RC_WATCH.push(a + ":" + which.join("+") + (process.env.RC_WHY ? " " + which.map(n => JSON.stringify(b[ctx.RC_SHEETS_.indexOf(n)]).slice(0, 80) + " -> " + JSON.stringify(now[ctx.RC_SHEETS_.indexOf(n)]).slice(0, 160)).join(" ") : ""));
+      }
       return out;
     };
   }

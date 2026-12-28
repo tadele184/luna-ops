@@ -1,5 +1,11 @@
 # Changelog
 
+## 41.3
+- Opening the app reads each sheet once: the customer list was read 3 times and the item list twice per open (the switched-off items read them again). Applies with the ready copy off too.
+- The ready copy also holds the support tickets, support messages, announcements, notice acknowledgments and actions, so with it on an open reads only Users (sign-in), Settings and Messages from Google (was 18 sheet reads). Support, notice and action changes mark the copy old, also the hourly escalation and a ticket marked as seen.
+- Check now times one open both ways (from the sheet and with the ready copy), step by step.
+- Includes 41.2.4 (Check now retries a step the network dropped).
+
 ## 41.2.4 (app only)
 - Check now sends a step again, up to 2 more times, when the network drops it (a weak mobile signal), and keeps the results it already has on screen when a step still fails.
 

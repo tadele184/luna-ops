@@ -2120,7 +2120,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "41.2";
+var VERSION = "41.3";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
@@ -2312,6 +2312,7 @@ function sheet_(name) {
     sh.setFrozenRows(1);
     if (TEXT_COLS[name]) sh.getRange(1, 1, sh.getMaxRows(), TEXT_COLS[name]).setNumberFormat("@");
     else sh.getRange(2, 1, sh.getMaxRows() - 1, 1).setNumberFormat("yyyy-mm-dd");      // entry_date is a real date (for SUMIFS)
+    if (typeof RC_SHEETS_ !== "undefined" && RC_SHEETS_.indexOf(name) >= 0) rcTouch_("new sheet " + name);   // 41.3
   }
   return sh;
 }
@@ -2837,10 +2838,10 @@ function roles20_(us) {
 }
 // items and customers the admin switched off in the master sheets (active = N)
 function activeMaster_() {
-  var off = {}, ss = SpreadsheetApp.getActiveSpreadsheet();
+  var off = {};
   ["item_master", "customer_master"].forEach(function (n) {
-    var sh = ss.getSheetByName(n); if (!sh) return;
-    var v = sh.getDataRange().getValues(), col = n === "item_master" ? 8 : 3;
+    var sh = rcSheet_(n); if (!sh) return;                // 41.3: the read already made for this request, or the ready copy
+    var v = sh.lastRow ? sh.rng(1, 1, sh.lastRow, sh.lastCol) : [[""]], col = n === "item_master" ? 8 : 3;
     for (var i = 1; i < v.length; i++) if (String(v[i][col]).trim().toUpperCase() === "N") off[String(v[i][0]).trim()] = 1;
   });
   return off;
@@ -2949,7 +2950,7 @@ function noticeCfg_() {
   return c;
 }
 function noticeAcks_(id) {
-  var v = sheet_("NoticeAck").getDataRange().getValues(), out = [];
+  var v = vals_("NoticeAck"), out = [];
   for (var i = 1; i < v.length; i++) if (String(v[i][3]) === id) out.push({ at: at_(v[i][0]), u: String(v[i][1]), nm: String(v[i][2]) });
   return out;
 }
@@ -3005,7 +3006,7 @@ function supTxt_(v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u00
 function supT_(s) { var m = String(s || "").match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; }
 function supHrs_(a, b) { var x = supT_(a), y = supT_(b); return isNaN(x) || isNaN(y) ? null : Math.max(0, (y - x) / 3600000); }
 function supRows_() {
-  var v = sheet_("SupTickets").getDataRange().getValues(), out = [];
+  var v = vals_("SupTickets"), out = [];
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!r[0]) continue;
     out.push({ ref: String(r[0]), type: String(r[1]), at: at_(r[2]), u: String(r[3]), nm: String(r[4]), r: String(r[5] || ""), mod: String(r[6] || ""), cat: String(r[7] || ""),
@@ -3015,7 +3016,7 @@ function supRows_() {
   return out;
 }
 function supMsgs_(ref) {
-  var v = sheet_("SupMsgs").getDataRange().getValues(), out = [];
+  var v = vals_("SupMsgs"), out = [];
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!r[0] || (ref && String(r[1]) !== ref)) continue;
     out.push({ id: String(r[0]), ref: String(r[1]), at: at_(r[2]), u: String(r[3]), nm: String(r[4]), k: String(r[5]), t: String(r[6] || ""), f: String(r[7] || ""), mime: String(r[8] || "") });
@@ -3024,10 +3025,12 @@ function supMsgs_(ref) {
 }
 function supWrite_(t) {
   sheet_("SupTickets").getRange(t.row, 1, 1, HEAD.SupTickets.length).setValues([[t.ref, t.type, t.at, t.u, t.nm, t.r, t.mod, t.cat, t.pri, t.subj, t.st, t.as, t.esc, t.up, t.res, t.rate || "", t.rnote, t.dev, t.last, t.useen, t.sseen]]);
+  rcTouch_("support ticket " + t.ref);
 }
 function supMsg_(ref, user, k, text, file, mime) {
   var id = "m" + Date.now() + Math.floor(Math.random() * 1000);
   sheet_("SupMsgs").appendRow([id, ref, now_(), user ? user.u : "system", user ? user.nm : "LUNA OPS", k, String(text || "").slice(0, 4000), file || "", mime || ""]);
+  rcTouch_("support message");
   return id;
 }
 function supRef_(type) {
@@ -3058,7 +3061,7 @@ function supPub_(t, msgs, staff) {          // a ticket as the app shows it (int
     msgs: msgs ? msgs.filter(function (m) { return staff || m.k !== "note"; }).map(function (m) { return { id: m.id, at: m.at, u: m.u, nm: m.nm, k: m.k, t: m.t, img: !!m.f, staff: m.u !== t.u && m.u !== "system" }; }) : undefined };
 }
 function supAnn_(all) {
-  var v = sheet_("SupAnn").getDataRange().getValues(), out = [], t = today_();
+  var v = vals_("SupAnn"), out = [], t = today_();
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!r[0]) continue;
     var a = { id: String(r[0]), at: at_(r[1]), by: String(r[2] || ""), k: String(r[3] || "Update"), title: String(r[4] || ""), text: String(r[5] || ""), from: iso_(r[6]), until: iso_(r[7]), on: yes_(r[8]), pin: yes_(r[9]), row: i + 1 };
@@ -3293,11 +3296,14 @@ var SIDE_ = { sl: "Slaughtered heads", rcv: "Deliveries", rm: "Remarks", liv: "L
 // so the next open reads the master sheets again and makes a new copy. The Google Sheet is never changed by this.
 // Off until the admin switches it on in the Support dashboard. If anything is missing, broken or too big, the server
 // reads the master sheets, as before.
-var RC_SHEETS_ = ["Data", "Users", "item_master", "customer_master", "offal_master", "pack_master", "pack_item_master"];
+var RC_SHEETS_ = ["Data", "Users", "item_master", "customer_master", "offal_master", "pack_master", "pack_item_master",
+  "SupTickets", "SupMsgs", "SupAnn", "NoticeAck", "Actions"];          // 41.3: and the sheets of the support count, the notice and the actions
 var RC_READ_ = { people: 1, ctx: 1 };                     // the only requests that may read the ready copy
 // Requests that never write any of the seven sheets (checked by the tests on every request they make). Any other
 // request marks the ready copy old when it ends, whether it changed something or not.
-var RC_KEEP_ = /^(people|ctx|msg|sup|call|notice|mnote|ca[A-Z]|fs[A-Z]|svt|mm[A-Z]|srv|export$|brief$|trainDone$|wkGet$|masterHistory$|masterCustomerHistory$|admin$|rc[A-Z])/;
+// 41.3: support, notice and action requests that change those sheets are no longer kept (supGet and the hourly escalation
+// mark the copy old themselves when they write, through supWrite_ and supMsg_).
+var RC_KEEP_ = /^(people|ctx|msg|supGet$|supDash$|supData$|supMedia$|call|noticeList$|mnote|caList$|fs[A-Z]|svt|mm[A-Z]|srv|export$|brief$|trainDone$|wkGet$|masterHistory$|masterCustomerHistory$|admin$|rc[A-Z])/;
 var RC_CHUNK_ = 90000, RC_MAX_CHUNKS_ = 80, RC_TTL_ = 21600;
 var RC_ = null;                                          // this request: { use, gen, bundle, hit, ms, why }
 function rcProps_() { try { return PropertiesService.getScriptProperties(); } catch (e) { return null; } }
@@ -3306,7 +3312,7 @@ function rcBump_(why) {                                  // marks the ready copy
   try { p.setProperty("rcgen", String(Date.now()) + "-" + Math.floor(Math.random() * 1e6)); if (why) p.setProperty("rcwhy", String(why).slice(0, 80)); } catch (e) {}
 }
 function rcStart_(a) {
-  RC_ = { use: false, gen: "", bundle: null, hit: false, ms: 0, why: "" };
+  RC_ = { use: false, gen: "", bundle: null, hit: false, ms: 0, why: "", read: !!RC_READ_[a], memo: {} };
   if (!RC_READ_[a]) return;
   var p = rcProps_(); if (!p) return;
   var all = {}; try { all = p.getProperties() || {}; } catch (e) { return; }
@@ -3320,6 +3326,13 @@ function rcEnd_(a) {                                     // after a request: any
   try { SpreadsheetApp.flush(); } catch (e) {}
   rcBump_(a);
 }
+// 41.3: a write outside a request's end (the hourly support escalation, a ticket marked seen): mark the copy old now
+function rcTouch_(why) {
+  var p = rcProps_(); if (!p) return;
+  try { if (p.getProperty("rcon") !== "1") return; } catch (e) { return; }
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  rcBump_(why);
+}
 function rcKey_(gen) { return "rc|" + VERSION + "|" + gen; }
 function rcEnc_(o) {                                     // JSON that keeps dates as dates
   return JSON.stringify(o, function (k, v) { var x = this[k]; return Object.prototype.toString.call(x) === "[object Date]" ? { "\u0000d": x.getTime() } : v; });
@@ -3330,7 +3343,8 @@ function rcDec_(s) {
 function rcSum_(s) { var h = 0; for (var i = 0; i < s.length; i += 7) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ":" + s.length; }
 function rcFresh_() {                                    // the seven sheets, read from Google
   var ss = SpreadsheetApp.getActiveSpreadsheet(), out = {};
-  RC_SHEETS_.forEach(function (n) { var sh = ss.getSheetByName(n); out[n] = sh ? sh.getDataRange().getValues() : null; });
+  RC_SHEETS_.forEach(function (n) {                    // the master sheets may be missing (then null); the others are made, as the app does
+    var sh = /_master$/.test(n) ? ss.getSheetByName(n) : sheet_(n); out[n] = sh ? sh.getDataRange().getValues() : null; });
   return out;
 }
 function rcLoad_(gen) {                                  // the ready copy of this generation, or null (with the reason)
@@ -3378,6 +3392,10 @@ function rcBundle_() {
 function vals_(name) {
   var b = rcBundle_();
   if (b) return b[name] ? b[name].map(function (row) { return row.slice(); }) : (sheet_(name).getDataRange().getValues());
+  if (RC_ && RC_.read) {                                 // 41.3: opening the app reads each sheet once, even with the copy off
+    if (!RC_.memo[name]) RC_.memo[name] = sheet_(name).getDataRange().getValues();
+    return RC_.memo[name].map(function (row) { return row.slice(); });
+  }
   return sheet_(name).getDataRange().getValues();
 }
 function rcSheet_(name) {                                // { lastRow, lastCol, rng(r, c, nr, nc) } from the ready copy or the sheet
@@ -3389,6 +3407,12 @@ function rcSheet_(name) {                                // { lastRow, lastCol, 
   }
   if (b && b[name] === null) return null;
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); if (!sh) return null;
+  if (RC_ && RC_.read) {                                 // 41.3: one read per sheet while opening the app
+    if (!RC_.memo[name]) RC_.memo[name] = sh.getDataRange().getValues();
+    var m0 = RC_.memo[name], lr0 = m0.length === 1 && m0[0].every(function (x) { return x === ""; }) ? 0 : m0.length;
+    return { lastRow: lr0, lastCol: lr0 ? m0[0].length : 0, rng: function (r, c, nr, nc) {
+      var out = []; for (var i = 0; i < nr; i++) { var row = []; for (var j = 0; j < nc; j++) { var v = (m0[r - 1 + i] || [])[c - 1 + j]; row.push(v === undefined ? "" : v); } out.push(row); } return out; } };
+  }
   return { lastRow: sh.getLastRow(), lastCol: sh.getLastColumn(), rng: function (r, c, nr, nc) { return sh.getRange(r, c, nr, nc).getValues(); } };
 }
 function rcSame_(a, b) {                                 // exactly the same values: type, dates to the millisecond
@@ -3403,7 +3427,7 @@ function rcSame_(a, b) {                                 // exactly the same val
 // 41.2.2: where the time of one open goes. Every server function (name ending in "_") is timed while the server does
 // the work of one open for this admin from the Google Sheet (team list, sign-in, opening data, notice, support count),
 // nothing is written. "self" is the time spent in the function itself, without the functions it calls.
-function rcProfile_(user) {
+function rcProfile_(user, gen) {             // gen: time it with the ready copy of this generation; null: from the sheets
   var G = typeof globalThis !== "undefined" ? globalThis : (function () { return this; })();
   var skip = /^(rc|now_$|today_$|json_$|doPost$|doGet$|onEdit$|log_$|setSetting_$|apkSeen_$)/, stat = {}, stack = [], saved = {};
   Object.keys(G).forEach(function (n) {
@@ -3419,6 +3443,7 @@ function rcProfile_(user) {
       }
     };
   });
+  RC_ = gen ? { use: true, gen: gen, bundle: null, hit: false, read: true, memo: {} } : { use: false, read: true, memo: {} };
   var t0 = Date.now(), steps = [], step = function (nm, fn) { var a = Date.now(), r = fn(); steps.push({ n: nm, ms: Date.now() - a }); return r; };
   try {
     step("update check", function () { upgrade_(); });
@@ -3430,7 +3455,7 @@ function rcProfile_(user) {
     step("system notice", function () { try { cx.notice = noticeFor_(me); } catch (e) {} });
     step("support count", function () { try { cx.sup = supBadge_(me); } catch (e) {} });
     var size = step("make the answer", function () { return JSON.stringify({ ok: true, ctx: cx }).length; });
-  } finally { Object.keys(saved).forEach(function (n) { G[n] = saved[n]; }); }
+  } finally { Object.keys(saved).forEach(function (n) { G[n] = saved[n]; }); RC_ = { use: false }; }
   var top = Object.keys(stat).map(function (k) { return stat[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 12);
   return { ms: Date.now() - t0, steps: steps, top: top, kb: Math.round((size || 0) / 1024) };
 }
@@ -3488,7 +3513,7 @@ function rc_(q, user) {
     if (!part || part === "open") {
       var open1 = function (useCopy) {
         var t1 = Date.now();
-        RC_ = useCopy ? { use: true, gen: gen, bundle: null, hit: false } : { use: false };
+        RC_ = useCopy ? { use: true, gen: gen, bundle: null, hit: false, read: true, memo: {} } : { use: false, read: true, memo: {} };
         stdMasters_(); people_(); ctx_(user, loadData_());
         return Date.now() - t1;
       };
@@ -3497,7 +3522,7 @@ function rc_(q, user) {
       RC_ = saveRC;
       out.openMs = { sheets: med(oS), copy: hasCopy ? med(oC) : null };
       out.check.openMs = out.openMs;
-      RC_ = { use: false }; out.check.parts = rcProfile_(user); RC_ = saveRC;
+      out.check.parts = rcProfile_(user, null); out.check.partsCopy = hasCopy ? rcProfile_(user, gen) : null; RC_ = saveRC;
     }
     if (!part) {
       out.check.runs = runs;
@@ -4623,7 +4648,7 @@ function mmTick_() {
 var CA_ST = ["Open", "In progress", "Resolved", "Closed"];
 function mgmt_(u) { return !!u && (u.admin || u.mgr || canBrief_(u) || isMd_(u)); }
 function actions_() {
-  var v = sheet_("Actions").getDataRange().getValues(), out = [];
+  var v = vals_("Actions"), out = [];
   for (var i = 1; i < v.length; i++) {
     if (!v[i][0]) continue;
     out.push({ id: String(v[i][0]), at: at_(v[i][1]), by: String(v[i][2]), d: iso_(v[i][3]), pb: String(v[i][4]), ru: String(v[i][5]), rn: String(v[i][6]), ac: String(v[i][7]),
