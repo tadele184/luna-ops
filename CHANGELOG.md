@@ -1,6 +1,9 @@
 # Changelog
 
-## 41.2 (built and tested, not released)
+## 41.2.1
+- Check now (Support dashboard, ready copy) runs in three short steps with progress (the sheets cell by cell, each user's opening data a few at a time, the timing of one open), and waits up to 3 minutes per step. In 41.2 it ran as one long request and the app gave up after 30 seconds ("Cannot reach the server").
+
+## 41.2 (installed with the ready copy switched off)
 - Server "ready copy": the seven sheets the app opens with (Data, Users and the five master sheets) are kept, exactly as Sheets returns them (dates included), compressed in the script cache in parts under the 100 KB limit, for 6 hours at most. Only opening the app (the team list and "ctx") reads it. Saves, corrections and admin changes still read and write the Google Sheet under the same lock as before, and any request that may have written marks the copy old, so the next open reads the sheet and makes a new copy. The Google Sheet itself is never changed by it.
 - Safety: sign-in always reads the Users sheet (a PIN changed in the sheet works at once); an edit typed into one of the seven sheets marks the copy old (onEdit); a row added or removed outside the app is noticed by a row count check; a missing, broken or expired copy, or one too big for the cache, falls back to the sheet.
 - Support dashboard (admin): "Speed · ready copy" with Check now (cell-by-cell comparison of the copy with the sheet, the opening data of every active user from both, and timings), Rebuild ready copy, and the on/off switch. Off by default.

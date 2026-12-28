@@ -3411,41 +3411,60 @@ function rc_(q, user) {
   if (q.a === "rcRebuild") { var t0 = Date.now(), st = { ok: false }; try { st = rcStore_(gen, rcFresh_()); } catch (eB) { st = { ok: false, err: String(eB && eB.message || eB) }; } out.rebuilt = { ok: st.ok, ms: Date.now() - t0, size: st.size, parts: st.n, err: st.err }; }
   var meta = function () { var m0 = null; try { m0 = JSON.parse(CacheService.getScriptCache().get(rcKey_(gen) + "|m") || "null"); } catch (e) {} return m0; }, m = meta();
   if (q.a === "rcCheck") {
-    var runs = Math.max(1, Math.min(5, Number(q.runs) || 3)), tf = [], tc = [], fresh = null, got = null;
-    for (var i = 0; i < runs; i++) { var a0 = Date.now(); fresh = rcFresh_(); tf.push(Date.now() - a0); }
-    if (!m) { try { rcStore_(gen, fresh); } catch (eS) { out.copyWhy = String(eS && eS.message || eS); } }
-    for (var k = 0; k < runs; k++) { var b0 = Date.now(), r = rcLoad_(gen); tc.push(Date.now() - b0); got = r.b || null; if (!got) { out.copyWhy = r.why; break; } }
-    var sheets = RC_SHEETS_.map(function (n) {
-      var f = fresh[n], c = got ? got[n] : undefined, bad = 0, first = "";
-      if (got) {
-        var rows = Math.max(f ? f.length : 0, c ? c.length : 0);
-        for (var r2 = 0; r2 < rows; r2++) if (!rcSame_((f || [])[r2], (c || [])[r2])) { bad++; if (!first) first = "row " + (r2 + 1); }
+    // The check comes in parts so that each request stays well under a minute on Google's server:
+    // part "sheets" (read the sheets and the copy, compare cell by cell, time both), part "users" (the opening data of
+    // the active users from both, a few at a time: from = where to go on), part "open" (time the server work of one open).
+    // With no part (the tests), everything at once.
+    var part = String(q.part || ""), runs = Math.max(1, Math.min(5, Number(q.runs) || (part ? 1 : 3))), start = Date.now();
+    var med = function (a) { var s0 = a.slice().sort(function (x, y) { return x - y; }); return s0.length ? s0[Math.floor(s0.length / 2)] : null; };
+    var loadCopy = function () { var r0 = rcLoad_(gen); if (!r0.b) out.copyWhy = r0.why; return r0.b || null; };
+    out.check = { at: now_(), part: part || "all" };
+    if (!part || part === "sheets") {
+      var tf = [], tc = [], fresh = null, got = null;
+      for (var i = 0; i < runs; i++) { var a0 = Date.now(); fresh = rcFresh_(); tf.push(Date.now() - a0); }
+      if (!m) { try { rcStore_(gen, fresh); } catch (eS) { out.copyWhy = String(eS && eS.message || eS); } }
+      for (var k = 0; k < runs; k++) { var b0 = Date.now(); got = loadCopy(); tc.push(Date.now() - b0); if (!got) break; }
+      out.check.sheetsMs = med(tf); out.check.copyMs = got ? med(tc) : null;
+      out.check.sheets = RC_SHEETS_.map(function (n) {
+        var f = fresh[n], c = got ? got[n] : undefined, bad = 0, first = "";
+        if (got) { var rows = Math.max(f ? f.length : 0, c ? c.length : 0); for (var r2 = 0; r2 < rows; r2++) if (!rcSame_((f || [])[r2], (c || [])[r2])) { bad++; if (!first) first = "row " + (r2 + 1); } }
+        return { n: n, rows: f ? f.length : 0, cols: f && f.length ? f[0].length : 0, cells: f ? f.reduce(function (s, x) { return s + x.length; }, 0) : 0, bad: got ? bad : null, first: first };
+      });
+      out.check.sheetsSame = !!got && out.check.sheets.every(function (s) { return s.bad === 0; });
+    }
+    var saveRC = RC_;
+    if (!part || part === "users") {
+      var cp = loadCopy(), people = users_().filter(function (u) { return u.active; }), from = Math.max(0, Number(q.from) || 0), same = 0, diff = [], done = from;
+      if (cp) for (var ui = from; ui < people.length; ui++) {
+        if (part && ui > from && Date.now() - start > 20000) break;      // go on in the next request
+        var u = people[ui];
+        RC_ = { use: false }; var x = JSON.stringify(ctx_(u, loadData_()));
+        RC_ = { use: true, gen: gen, bundle: cp, hit: true }; var y = JSON.stringify(ctx_(u, loadData_()));
+        if (x === y) same++; else diff.push(u.nm);
+        done = ui + 1;
       }
-      return { n: n, rows: f ? f.length : 0, cols: f && f.length ? f[0].length : 0, cells: f ? f.reduce(function (s, x) { return s + x.length; }, 0) : 0, bad: got ? bad : null, first: first };
-    });
-    // the opening data of every active user, built from the master sheets and from the ready copy
-    var people = users_().filter(function (u) { return u.active; }), same = 0, diff = [];
-    var saveRC = RC_, med0 = function (a) { var z = a.slice().sort(function (x, y) { return x - y; }); return z.length ? z[Math.floor(z.length / 2)] : null; };
-    // the work of one open for this admin: team list (masters and Users) and opening data, from the sheets and from the copy
-    var open1 = function (useCopy) {
-      var t1 = Date.now();
-      RC_ = useCopy ? { use: true, gen: gen, bundle: null, hit: false } : { use: false };
-      stdMasters_(); people_(); ctx_(user, loadData_());
-      return Date.now() - t1;
-    };
-    var oS = [], oC = [];
-    for (var o = 0; o < runs; o++) { oS.push(open1(false)); if (got) oC.push(open1(true)); }
-    out.openMs = { sheets: med0(oS), copy: got ? med0(oC) : null };
-    people.forEach(function (u) {
-      RC_ = { use: false }; var x = JSON.stringify(ctx_(u, loadData_()));
-      RC_ = { use: !!got, gen: gen, bundle: got, hit: true }; var y = JSON.stringify(ctx_(u, loadData_()));
-      if (x === y) same++; else diff.push(u.nm);
-    });
-    RC_ = saveRC;
-    var med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }); return s.length ? s[Math.floor(s.length / 2)] : null; };
-    out.check = { at: now_(), runs: runs, sheetsMs: med(tf), copyMs: got ? med(tc) : null, sheets: sheets,
-      allSame: !!got && sheets.every(function (s) { return s.bad === 0; }) && !diff.length, users: people.length, usersSame: same, usersDiff: diff };
-    log_(user.nm, "Ready copy", "", "", "check: " + (out.check.allSame ? "100% match" : "MISMATCH") + ", sheets " + out.check.sheetsMs + " ms, copy " + out.check.copyMs + " ms");
+      RC_ = saveRC;
+      out.check.users = people.length; out.check.usersFrom = from; out.check.usersDone = cp ? done : from; out.check.usersSame = same; out.check.usersDiff = diff;
+    }
+    if (!part || part === "open") {
+      var open1 = function (useCopy) {
+        var t1 = Date.now();
+        RC_ = useCopy ? { use: true, gen: gen, bundle: null, hit: false } : { use: false };
+        stdMasters_(); people_(); ctx_(user, loadData_());
+        return Date.now() - t1;
+      };
+      var hasCopy = !!rcLoad_(gen).b, oS = [], oC = [];
+      for (var o = 0; o < runs; o++) { oS.push(open1(false)); if (hasCopy) oC.push(open1(true)); }
+      RC_ = saveRC;
+      out.openMs = { sheets: med(oS), copy: hasCopy ? med(oC) : null };
+      out.check.openMs = out.openMs;
+    }
+    if (!part) {
+      out.check.runs = runs;
+      out.check.allSame = out.check.sheetsSame && !out.check.usersDiff.length && out.check.usersSame === out.check.users;
+    }
+    out.check.ms = Date.now() - start;
+    log_(user.nm, "Ready copy", "", "", "check " + out.check.part + ": " + JSON.stringify({ s: out.check.sheetsSame, sm: out.check.sheetsMs, cm: out.check.copyMs, u: out.check.usersSame, ud: out.check.usersDiff, o: out.check.openMs, ms: out.check.ms }).slice(0, 400));
   }
   m = meta(); out.copy = m ? { at: m.at, size: m.size, parts: m.n, rows: m.rows } : null;
   return out;
