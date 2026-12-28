@@ -1,5 +1,8 @@
 # Changelog
 
+## 41.2.3
+- Check now also shows where the time of one open goes on the server: each step (update check, master sheets, team list, sign-in, the Data sheet, the opening data, the notice, the support count, making the answer) and the ten slowest server parts, timed on the real data. Nothing is written. The ready copy stays as it was (off unless switched on).
+
 ## 41.2.2
 - Check now makes a new ready copy of the sheets as they are at that moment before comparing (it used to reuse a copy made at an earlier check, which can be older than the sheet while the copy is switched off).
 - The opening data of each user is built from the sheet and from the copy with the clock held still, so a new minute between the two no longer counts as a difference; a difference names the part that differs.

@@ -3400,6 +3400,40 @@ function rcSame_(a, b) {                                 // exactly the same val
   if (a && typeof a === "object") { var ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false; for (var j = 0; j < ka.length; j++) if (!rcSame_(a[ka[j]], b[ka[j]])) return false; return true; }
   return typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b);
 }
+// 41.2.2: where the time of one open goes. Every server function (name ending in "_") is timed while the server does
+// the work of one open for this admin from the Google Sheet (team list, sign-in, opening data, notice, support count),
+// nothing is written. "self" is the time spent in the function itself, without the functions it calls.
+function rcProfile_(user) {
+  var G = typeof globalThis !== "undefined" ? globalThis : (function () { return this; })();
+  var skip = /^(rc|now_$|today_$|json_$|doPost$|doGet$|onEdit$|log_$|setSetting_$|apkSeen_$)/, stat = {}, stack = [], saved = {};
+  Object.keys(G).forEach(function (n) {
+    if (!/_$/.test(n) || skip.test(n) || typeof G[n] !== "function") return;
+    var f = G[n]; saved[n] = f;
+    G[n] = function () {
+      var t = Date.now(); stack.push(0);
+      try { return f.apply(this, arguments); }
+      finally {
+        var d = Date.now() - t, kids = stack.pop(), x = stat[n] || (stat[n] = { n: n, ms: 0, self: 0, calls: 0 });
+        x.ms += d; x.self += d - kids; x.calls++;
+        if (stack.length) stack[stack.length - 1] += d;
+      }
+    };
+  });
+  var t0 = Date.now(), steps = [], step = function (nm, fn) { var a = Date.now(), r = fn(); steps.push({ n: nm, ms: Date.now() - a }); return r; };
+  try {
+    step("update check", function () { upgrade_(); });
+    step("master sheets", function () { stdMasters_(); });
+    step("team list", function () { people_(); });
+    var me = step("sign-in (Users sheet)", function () { return users_(true).filter(function (u) { return u.u === user.u; })[0] || user; });
+    var map = step("read the Data sheet", function () { return loadData_(); });
+    var cx = step("build the opening data", function () { return ctx_(me, map); });
+    step("system notice", function () { try { cx.notice = noticeFor_(me); } catch (e) {} });
+    step("support count", function () { try { cx.sup = supBadge_(me); } catch (e) {} });
+    var size = step("make the answer", function () { return JSON.stringify({ ok: true, ctx: cx }).length; });
+  } finally { Object.keys(saved).forEach(function (n) { G[n] = saved[n]; }); }
+  var top = Object.keys(stat).map(function (k) { return stat[k]; }).sort(function (a, b) { return b.self - a.self; }).slice(0, 12);
+  return { ms: Date.now() - t0, steps: steps, top: top, kb: Math.round((size || 0) / 1024) };
+}
 // The admin's controls (Support dashboard): status, switch on or off, rebuild now, and the check that compares the
 // ready copy with the master sheets cell by cell and the opening data (ctx) of every active user, and times both.
 function rc_(q, user) {
@@ -3463,6 +3497,7 @@ function rc_(q, user) {
       RC_ = saveRC;
       out.openMs = { sheets: med(oS), copy: hasCopy ? med(oC) : null };
       out.check.openMs = out.openMs;
+      RC_ = { use: false }; out.check.parts = rcProfile_(user); RC_ = saveRC;
     }
     if (!part) {
       out.check.runs = runs;
