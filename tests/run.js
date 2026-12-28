@@ -3,6 +3,7 @@
 const fs = require("fs"), path = require("path"), { makeEnv } = require("./gas-mock.js");
 const ROOT = path.join(__dirname, ".."), CODE = path.join(ROOT, "Code.gs");
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), gs = fs.readFileSync(CODE, "utf8");
+global.RC_WATCH = [];      // 41.2: every request that changes a sheet of the ready copy must mark the copy old
 let fails = 0, passes = 0;
 const ok = (name, cond, extra) => { if (process.env.TEST_LIST) console.log((cond ? "PASS  " : "FAIL  ") + name); if (cond) passes++; else { fails++; console.log("FAIL  " + name + (extra !== undefined ? "  " + JSON.stringify(extra).slice(0, 300) : "")); } };
 
@@ -293,6 +294,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("note via messages: an old server accepts the parts as private messages", c6({ a: "msgSend", kind: "text", to: "tadele", topic: "mn|" + d + "|7|1|2", text: "x MN:" + J.slice(0, half) }).ok && c6({ a: "msgSend", kind: "text", to: "tadele", topic: "mn|" + d + "|7|2|2", text: "x MN:" + J.slice(half) }).ok);
   s6.sheets.MgmtNotes.data = s6.sheets.MgmtNotes.data.slice(0, 1);
   s6.sheets.Settings.data = s6.sheets.Settings.data.filter(r => r[0] !== "mnmsg" && r[0] !== "setupv");
+  if (s6.cache) delete s6.cache.setupv;       // the script cache lasts between requests (as on Google), so the update check is asked again
   c6({ a: "ctx" }, "tadele");
   const b6 = c6({ a: "brief", w: "day", d }, "tadele");
   ok("note via messages: the new server copies it into MgmtNotes once and the briefing shows it", s6.sheets.MgmtNotes.data.length === 2 && b6.mnotes && b6.mnotes[d] && b6.mnotes[d].note.ch[0] === "Power cut 2 hours" && s6.sheets.Settings.data.some(r => r[0] === "mnmsg"));
@@ -1275,6 +1277,63 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("41.0.2 app: the goat picture is small (under 700 KB) and cached, and notifications ring with the Ting sound", fs.statSync(path.join(ROOT, "luna-goat.webp")).size < 700000 && !/goat\.webp\?v=/.test(html) && /supTing\(g, 0\)/.test(html) && /luna-ting\.mp3/.test(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8")));
   ok("41.0.2 app: on a weak signal the saved copy of the app opens after 3 seconds instead of waiting", /setTimeout\(function \(\) \{ saved\(\)/.test(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8")));
   ok("41.0 app: the floating support button with the LUNA logo, the six services and the dashboard", /id="supFab"|supFab/.test(html) && /Ask LUNA/.test(html) && /Report an issue/.test(html) && /Knowledge base/.test(html) && /Suggestions & feedback/.test(html) && /Announcements/.test(html) && /Contact support/.test(html) && /Support dashboard/.test(html));
+}
+// ---------------------------------------------------------------- 41.2: the ready copy
+{
+  const keys = () => Object.keys(st.cache || {}).filter(k => k.indexOf("rc|") === 0);
+  const ppl = call({ a: "people" }).people.map(p => p.u);
+  const ctxOf = u => { const c = call({ a: "ctx" }, u); return c.ok ? JSON.stringify(c.ctx) : "ERR " + c.error; };
+  const offAll = {}; ppl.forEach(u => { offAll[u] = ctxOf(u); });
+  if (!process.env.RC_FORCE) ok("41.2 ready copy: off by default, nothing kept in the cache", !keys().length && call({ a: "rcStatus" }).on === false);
+  ok("41.2 ready copy: only the admin can switch it", call({ a: "rcSet", on: true }, "robel").ok === false);
+  let r = call({ a: "rcSet", on: true });
+  ok("41.2 ready copy: the admin switches it on", r.ok && r.on === true, r);
+  const t0 = call({ a: "people" });
+  ok("41.2 ready copy: the first open makes the copy (compressed, in parts under the 100 KB cache limit)", keys().length >= 2 && keys().every(k => String(st.cache[k]).length <= 100000), keys());
+  let same = 0; ppl.forEach(u => { if (ctxOf(u) === offAll[u]) same++; });
+  ok("41.2 ready copy: the opening data of every user is exactly the same as from the master sheets", same === ppl.length && ppl.length >= 8, [same, ppl.length]);
+  ok("41.2 ready copy: the team list is the same", JSON.stringify(call({ a: "people" }).people) === JSON.stringify(t0.people));
+  const ck = call({ a: "rcCheck", runs: 2 });
+  ok("41.2 ready copy: the check finds a 100% match, cell by cell, dates included, and for every user", ck.ok && ck.check.allSame && ck.check.sheets.every(x => x.bad === 0) && ck.check.usersSame === ck.check.users, ck.check);
+  // a save marks the copy old, and the next open shows the new numbers
+  const g1 = st.props.rcgen;
+  r = call({ a: "save", k: "offal", d, rows: [{ c: "VLIV", pcs: 4, kg: 7.4 }, { c: "SBIL", pcs: 30, kg: 0.06 }], why: "ready copy test" });
+  ok("41.2 ready copy: saving still works and marks the copy old", r.ok && st.props.rcgen !== g1, r.error);
+  const after = JSON.parse(ctxOf("tadele"));
+  ok("41.2 ready copy: the next open shows the saved correction", JSON.stringify(after.data.offal || {}).indexOf("7.4") >= 0);
+  // a change typed into the sheet in Google Sheets (onEdit) marks the copy old
+  call({ a: "ctx" });
+  const row = st.sheets.Data.data.findIndex(x => x[0] === "offal" && x[1] === d), g2 = st.props.rcgen;
+  st.sheets.Data.data[row][2] = st.sheets.Data.data[row][2].replace("7.4", "7.6");
+  makeEnv(CODE, st).onEdit({ range: { getSheet: () => ({ getName: () => "Data" }) } });
+  ok("41.2 ready copy: an edit typed in the sheet marks the copy old, and the app shows it", st.props.rcgen !== g2 && JSON.stringify(JSON.parse(ctxOf("tadele")).data.offal || {}).indexOf("7.6") >= 0);
+  // a row added outside the app with no edit event: the row count check reads the master sheet again
+  call({ a: "ctx" });
+  st.sheets.Data.data.push(["rm", d, JSON.stringify({ rows: [{ fm: "lv", t: "added outside the app", by: "x", at: "2026-12-11 10:00" }] }), "x", "2026-12-11 10:00"]);
+  ok("41.2 ready copy: a row added outside the app is seen at once (row count check)", ctxOf("tadele").indexOf("added outside the app") >= 0);
+  // a broken or missing part: the server reads the master sheets and makes a new copy
+  call({ a: "ctx" });
+  keys().filter(k => /\|0$/.test(k)).forEach(k => { st.cache[k] = "broken" + st.cache[k].slice(6); });
+  const fb = ctxOf("tadele");
+  ok("41.2 ready copy: a broken copy falls back to the master sheets with the same result", fb === JSON.stringify(JSON.parse(ctxOf("tadele"))) && fb.indexOf("added outside the app") >= 0);
+  keys().forEach(k => delete st.cache[k]);
+  ok("41.2 ready copy: a copy that expired is made again from the master sheets", ctxOf("tadele").indexOf("added outside the app") >= 0 && keys().length >= 2);
+  // too big for the cache: nothing is stored and the server reads the master sheets
+  keys().forEach(k => delete st.cache[k]); call({ a: "rcRebuild" }); keys().forEach(k => delete st.cache[k]);
+  const env = makeEnv(CODE, st); env.RC_MAX_CHUNKS_ = 0;
+  const big = JSON.parse(env.doPost({ postData: { contents: JSON.stringify({ u: "tadele", pin: "1234", a: "ctx" }) } }).s);
+  ok("41.2 ready copy: when the data would be too big for the cache, nothing is stored and the app still opens", big.ok && !keys().length);
+  r = call({ a: "rcRebuild" });
+  ok("41.2 ready copy: the admin's Rebuild makes a new copy at once", r.ok && r.rebuilt && r.rebuilt.ok && r.copy && r.copy.parts >= 1, r);
+  // sign-in always reads the Users sheet: a PIN changed in the sheet works at once
+  const ur = st.sheets.Users.data.findIndex(x => x[0] === "robel"), oldPin = st.sheets.Users.data[ur][3];
+  st.sheets.Users.data[ur][3] = "5678";
+  ok("41.2 ready copy: a PIN changed in the sheet works at once, and the old one stops working", call({ a: "ctx" }, "robel").ok === false && JSON.parse(makeEnv(CODE, st).doPost({ postData: { contents: JSON.stringify({ u: "robel", pin: "5678", a: "ctx" }) } }).s).ok);
+  st.sheets.Users.data[ur][3] = oldPin; if (st.cache) Object.keys(st.cache).filter(k => /^fail_/.test(k)).forEach(k => delete st.cache[k]);
+  r = call({ a: "rcSet", on: false });
+  ok("41.2 ready copy: switched off again, the app reads the master sheets", r.ok && r.on === false && ctxOf("tadele").indexOf("added outside the app") >= 0);
+  ok("41.2 ready copy: only opening the app (team list and ctx) reads the copy; saves and admin changes read the master sheets", /var RC_READ_ = \{ people: 1, ctx: 1 \}/.test(gs) && /users_\(true\)/.test(gs));
+  ok("41.2 ready copy: every request in these tests that changed one of the seven sheets marked the copy old", !global.RC_WATCH.length, global.RC_WATCH);
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

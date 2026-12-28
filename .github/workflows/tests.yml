@@ -16,3 +16,5 @@ jobs:
           node-version: 20
       - name: Calculation, server and save/correct/export tests
         run: node tests/run.js
+      - name: The same tests with the ready copy switched on (41.2)
+        run: RC_FORCE=1 node tests/run.js

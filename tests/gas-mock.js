@@ -34,12 +34,18 @@ function makeEnv(file, state) {
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)), getSheets: () => Object.values(sheets), deleteSheet: s => { delete sheets[s.name]; }, setActiveSheet() {}, getId: () => "ss1" };
   const fmt = (d, tz, f) => { const z = new Date(d.getTime() + 3 * 3600e3), p = n => String(n).padStart(2, "0");
     return f.replace("yyyy", z.getUTCFullYear()).replace("MM", p(z.getUTCMonth() + 1)).replace("dd", p(z.getUTCDate())).replace("HH", p(z.getUTCHours())).replace("mm", p(z.getUTCMinutes())); };
-  const cache = {};
+  const cache = state.cache = state.cache || {};                     // the script cache and properties last between requests, as on Google
+  const props = state.props = state.props || (process.env.RC_FORCE ? { rcon: "1" } : {});   // RC_FORCE=1: run every test with the ready copy on
+  const gz = require("zlib");
+  const blob = (bytes, type) => ({ bytes: Buffer.from(bytes), type, getBytes() { return [...this.bytes]; }, getDataAsString() { return this.bytes.toString("utf8"); }, setName() { return this; }, getContentType() { return this.type; } });
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }) },
-    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {}, newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { if (String(v).length > 100000) throw new Error("Argument too large"); cache[k] = String(v); }, remove: k => { delete cache[k]; },
+      getAll: ks => { const o = {}; ks.forEach(k => { if (k in cache) o[k] = cache[k]; }); return o; }, putAll: o => { Object.keys(o).forEach(k => { if (String(o[k]).length > 100000) throw new Error("Argument too large"); cache[k] = String(o[k]); }); } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); return this; }, getProperties: () => Object.assign({}, props), deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock() { return true; }, releaseLock() {} }) },
-    Utilities: { formatDate: (d, tz, f) => fmt(state.now ? new Date(state.now) : d, tz, f), getUuid: () => (Math.random().toString(36).slice(2) + "0000000000000000").slice(0, 16), base64Encode: s => Buffer.from(s).toString("base64"), base64Decode: s => [...Buffer.from(s, "base64")], newBlob: () => ({ setName() { return this; } }) },
+    Utilities: { formatDate: (d, tz, f) => fmt(state.now ? new Date(state.now) : d, tz, f), getUuid: () => (Math.random().toString(36).slice(2) + "0000000000000000").slice(0, 16), base64Encode: s => Buffer.from(s).toString("base64"), base64Decode: s => [...Buffer.from(s, "base64")],
+      newBlob: (d, type) => blob(typeof d === "string" ? Buffer.from(d, "utf8") : Buffer.from(d || []), type), gzip: b => blob(gz.gzipSync(b.bytes), "application/x-gzip"), ungzip: b => blob(gz.gunzipSync(b.bytes), "application/octet-stream") },
     ContentService: { MimeType: { JSON: "json" }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     ScriptApp: { getScriptId: () => "SCRIPT1", getOAuthToken: () => "tok", getProjectTriggers: () => (state.triggers || []).map(h => ({ getHandlerFunction: () => h })), newTrigger: (h) => ({ timeBased() { return this; }, atHour() { return this; }, everyDays() { return this; }, everyHours() { return this; }, inTimezone() { return this; }, create() { (state.triggers = state.triggers || []).push(h); } }) },
     DriveApp: { createFolder: () => ({ getId: () => "f1" }), getFolderById: () => ({}), getFileById: () => ({}) },
@@ -48,6 +54,17 @@ function makeEnv(file, state) {
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: "Code.gs" });
+  // 41.2: with global.RC_WATCH (the tests), every request is checked: if it changed one of the seven sheets of the
+  // ready copy, it must have marked the copy old (a new "rcgen"), or the next open could show old numbers.
+  if (global.RC_WATCH && ctx.doPost && ctx.RC_SHEETS_) {
+    const orig = ctx.doPost, look = () => JSON.stringify(ctx.RC_SHEETS_.map(n => sheets[n] ? sheets[n].data : null));
+    ctx.doPost = function (e) {
+      let a = "?"; try { a = JSON.parse(e.postData.contents).a; } catch (x) {}
+      const on = props.rcon === "1", before = look(), g0 = props.rcgen, out = orig.call(this, e);
+      if (on && props.rcon === "1" && look() !== before && props.rcgen === g0) global.RC_WATCH.push(a);
+      return out;
+    };
+  }
   return ctx;
 }
 module.exports = { makeEnv, Sheet };

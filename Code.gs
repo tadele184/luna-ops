@@ -2120,7 +2120,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "41.0";
+var VERSION = "41.2";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
@@ -2211,7 +2211,7 @@ function upgrade_() {
   var c = CacheService.getScriptCache(); if (c.get("setupv") === VERSION) return;
   if (settingsRaw_("setupv") !== VERSION) {
     var lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
-    try { if (settingsRaw_("setupv") !== VERSION) { migrate_(); log_("server", "Updated to " + VERSION, "", "", "migrations done online"); } }
+    try { if (settingsRaw_("setupv") !== VERSION) { migrate_(); rcBump_("server update " + VERSION); log_("server", "Updated to " + VERSION, "", "", "migrations done online"); } }
     catch (e) { log_("server", "Update " + VERSION + " needs attention", "", "", String(e && e.message || e)); return; }
     finally { lock.releaseLock(); }
   }
@@ -2299,6 +2299,7 @@ function setup() {
   var first = ss.getSheetByName("Sheet1");
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
   ss.setActiveSheet(us);
+  rcBump_("setup");
   Logger.log("Ready. Open the Users tab to see each person's PIN.");
 }
 
@@ -2380,27 +2381,27 @@ function masters_() {
 }
 // v19: the offal standards and the packing material per animal, from the offal_master and pack_master sheets
 function stdMasters_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), read = function (n) {
-    var sh = ss.getSheetByName(n); if (!sh || sh.getLastRow() < 2) return null;
-    return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD[n].length).getValues().filter(function (r) { return String(r[0]).trim(); });
+  var read = function (n) {
+    var sh = rcSheet_(n); if (!sh || sh.lastRow < 2) return null;
+    return sh.rng(2, 1, sh.lastRow - 1, HEAD[n].length).filter(function (r) { return String(r[0]).trim(); });
   };
   L.setMasters(read("offal_master"), read("pack_master"), read("pack_item_master"));
   L.setItems(itemRows_(), cusRows_().map(function (c) { return [c[0], c[1]]; }));     // v20: products, species and customers added in the app
 }
 // v20: the item_master and customer_master rows as the app uses them
 function itemRows_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("item_master"); if (!sh || sh.getLastRow() < 2) return null;
-  var w = Math.min(10, sh.getLastColumn());
-  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(function (r) {
+  var sh = rcSheet_("item_master"); if (!sh || sh.lastRow < 2) return null;
+  var w = Math.min(10, sh.lastCol);
+  return sh.rng(2, 1, sh.lastRow - 1, w).map(function (r) {
     var t = function (i) { return String(r[i] == null ? "" : r[i]).trim(); };
     return [t(0).toUpperCase(), t(1).toUpperCase(), t(2).toUpperCase(), t(3), t(4).toUpperCase(), t(5).toUpperCase() === "Y" ? "Y" : "N", t(6).toUpperCase() === "Y" ? "Y" : "N",
       Number(r[7]) || 0, t(8).toUpperCase() === "N" ? "N" : "Y", w > 9 ? t(9).toUpperCase() : ""];
   }).filter(function (r) { return r[0]; });
 }
 function cusRows_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("customer_master"); if (!sh || sh.getLastRow() < 2) return [];
-  var w = Math.max(4, Math.min(11, sh.getLastColumn()));
-  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(function (r) {
+  var sh = rcSheet_("customer_master"); if (!sh || sh.lastRow < 2) return [];
+  var w = Math.max(4, Math.min(11, sh.lastCol));
+  return sh.rng(2, 1, sh.lastRow - 1, w).map(function (r) {
     var t = function (i) { return String(r[i] == null ? "" : r[i]).trim(); };
     return [t(0), t(1), t(2), t(3).toUpperCase() === "N" ? "N" : "Y", t(4), t(5), t(6), t(7), t(8), t(9), t(10)];
   }).filter(function (r) { return r[0] && r[1]; });
@@ -2852,6 +2853,7 @@ function doPost(e) {
   try {
     var q = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     upgrade_();
+    rcStart_(q.a);        // 41.2: opening the app may read the ready copy
     stdMasters_();
     if (q.a === "people") { var nc0 = noticeCfg_(); return json_({ ok: true, people: people_(), notice: nc0.on ? { date: nc0.date } : null }); }
     var user = auth_(q);
@@ -2875,13 +2877,21 @@ function doPost(e) {
     if (/^fs[A-Z]/.test(q.a)) return json_(fs_(q, user));
     if (/^svt[A-Z]/.test(q.a)) return json_(svt_(q, user));
     if (/^srv[A-Z]/.test(q.a)) return json_(srv_(q, user));
+    if (/^rc[A-Z]/.test(q.a)) return json_(rc_(q, user));
     if (/^admin/.test(q.a)) return json_(user.admin ? admin_(q, user) : { ok: false, error: "Only the admin can do this." });
     return json_({ ok: false, error: "Unknown request." });
   } catch (err) {
     var msg = String(err && err.message ? err.message : err);
     if (/DriveApp|MailApp|ScriptApp|auth\/drive|permission|authori/i.test(msg)) return json_({ ok: false, error: "The server needs one more permission for photos, videos and voice notes. Admin: open the Google Sheet, Extensions > Apps Script, choose setup and click Run, allow access, then Deploy > Manage deployments > New version." });
     return json_({ ok: false, error: "Server error: " + msg });
+  } finally {
+    try { rcEnd_(q && q.a); } catch (eR) {}     // 41.2: a request that may have written marks the ready copy old
+    RC_ = null;
   }
+}
+// 41.2: an edit typed into one of the seven sheets in Google Sheets marks the ready copy old
+function onEdit(e) {
+  try { var n = e && e.range && e.range.getSheet().getName(); if (RC_SHEETS_.indexOf(n) >= 0) rcBump_("edited in the sheet: " + n); } catch (x) {}
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -2904,8 +2914,8 @@ function forms_(v, admin) {
   return ["lv", "am", "order", "prod", "pm", "stock", "offal", "pack"].filter(function (k) { return out.indexOf(k) >= 0; });
 }
 
-function users_() {
-  var sh = sheet_("Users"), v = sh.getDataRange().getValues(), out = [];
+function users_(fresh) {                 // fresh: read the sheet even when the ready copy is on (sign-in always does)
+  var v = fresh ? sheet_("Users").getDataRange().getValues() : vals_("Users"), out = [];
   for (var i = 1; i < v.length; i++) {
     var u = String(v[i][0] || "").trim().toLowerCase().replace(/^@/, "");
     if (!u) continue;
@@ -3255,7 +3265,7 @@ function auth_(q) {
   var name = String(q.u || "").trim().toLowerCase(), pin = String(q.pin == null ? "" : q.pin).trim();
   var cache = CacheService.getScriptCache(), key = "fail_" + name, fails = Number(cache.get(key) || 0);
   if (fails >= 5) return { error: "Too many wrong PINs. Wait 15 minutes, then try again." };
-  var user = users_().filter(function (u) { return u.u === name && u.active; })[0];
+  var user = users_(true).filter(function (u) { return u.u === name && u.active; })[0];
   var good = user && pin && (user.pin === pin || (/^\d+$/.test(pin) && /^\d+$/.test(user.pin) && Number(user.pin) === Number(pin)));
   if (!good) {
     cache.put(key, String(fails + 1), 900);
@@ -3275,8 +3285,164 @@ function pin_(q, user) {
 // ---------------------------------------------------------------- data
 // 26.0: documents saved together with a form, each with History and Audit like any entry
 var SIDE_ = { sl: "Slaughtered heads", rcv: "Deliveries", rm: "Remarks", liv: "Liver inspection", wk: "Weekly production" };
+// ---------------------------------------------------------------- 41.2 (Tadele): the ready copy
+// Opening the app ("people" and "ctx") used to read the Data sheet, Users and the five master sheets from Google every
+// time, and the Data sheet grows every day. The ready copy keeps those seven sheets, exactly as Sheets returns them
+// (dates included), compressed in the script cache. Only "people" and "ctx" read from it; every save, correction and
+// admin change reads and writes the master sheets as before, and a change marks the ready copy old (a new "generation"),
+// so the next open reads the master sheets again and makes a new copy. The Google Sheet is never changed by this.
+// Off until the admin switches it on in the Support dashboard. If anything is missing, broken or too big, the server
+// reads the master sheets, as before.
+var RC_SHEETS_ = ["Data", "Users", "item_master", "customer_master", "offal_master", "pack_master", "pack_item_master"];
+var RC_READ_ = { people: 1, ctx: 1 };                     // the only requests that may read the ready copy
+// Requests that never write any of the seven sheets (checked by the tests on every request they make). Any other
+// request marks the ready copy old when it ends, whether it changed something or not.
+var RC_KEEP_ = /^(people|ctx|msg|sup|call|notice|mnote|ca[A-Z]|fs[A-Z]|svt|mm[A-Z]|srv|export$|brief$|trainDone$|wkGet$|masterHistory$|masterCustomerHistory$|admin$|rc[A-Z])/;
+var RC_CHUNK_ = 90000, RC_MAX_CHUNKS_ = 80, RC_TTL_ = 21600;
+var RC_ = null;                                          // this request: { use, gen, bundle, hit, ms, why }
+function rcProps_() { try { return PropertiesService.getScriptProperties(); } catch (e) { return null; } }
+function rcBump_(why) {                                  // marks the ready copy old: the next open reads the master sheets
+  var p = rcProps_(); if (!p) return;
+  try { p.setProperty("rcgen", String(Date.now()) + "-" + Math.floor(Math.random() * 1e6)); if (why) p.setProperty("rcwhy", String(why).slice(0, 80)); } catch (e) {}
+}
+function rcStart_(a) {
+  RC_ = { use: false, gen: "", bundle: null, hit: false, ms: 0, why: "" };
+  if (!RC_READ_[a]) return;
+  var p = rcProps_(); if (!p) return;
+  var all = {}; try { all = p.getProperties() || {}; } catch (e) { return; }
+  if (all.rcon !== "1") return;
+  RC_.use = true; RC_.gen = String(all.rcgen || "0");
+}
+function rcEnd_(a) {                                     // after a request: anything that may have written marks the copy old
+  if (RC_KEEP_.test(String(a || ""))) return;
+  var p = rcProps_(); if (!p) return;
+  try { if (p.getProperty("rcon") !== "1") return; } catch (e) { return; }     // off: nothing to mark (switching on starts a new generation)
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  rcBump_(a);
+}
+function rcKey_(gen) { return "rc|" + VERSION + "|" + gen; }
+function rcEnc_(o) {                                     // JSON that keeps dates as dates
+  return JSON.stringify(o, function (k, v) { var x = this[k]; return Object.prototype.toString.call(x) === "[object Date]" ? { "\u0000d": x.getTime() } : v; });
+}
+function rcDec_(s) {
+  return JSON.parse(s, function (k, v) { return v && typeof v === "object" && !Array.isArray(v) && typeof v["\u0000d"] === "number" && Object.keys(v).length === 1 ? new Date(v["\u0000d"]) : v; });
+}
+function rcSum_(s) { var h = 0; for (var i = 0; i < s.length; i += 7) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ":" + s.length; }
+function rcFresh_() {                                    // the seven sheets, read from Google
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), out = {};
+  RC_SHEETS_.forEach(function (n) { var sh = ss.getSheetByName(n); out[n] = sh ? sh.getDataRange().getValues() : null; });
+  return out;
+}
+function rcLoad_(gen) {                                  // the ready copy of this generation, or null (with the reason)
+  var c = CacheService.getScriptCache(), key = rcKey_(gen), meta = null;
+  try { meta = JSON.parse(c.get(key + "|m") || "null"); } catch (e) { meta = null; }
+  if (!meta || !(meta.n > 0)) return { why: "no ready copy yet" };
+  var keys = []; for (var i = 0; i < meta.n; i++) keys.push(key + "|" + i);
+  var got = c.getAll(keys), s = "";
+  for (var j = 0; j < keys.length; j++) { if (typeof got[keys[j]] !== "string") return { why: "part of the ready copy expired" }; s += got[keys[j]]; }
+  if (rcSum_(s) !== meta.sum) return { why: "the ready copy failed its check" };
+  try {
+    var txt = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(s), "application/x-gzip")).getDataAsString();
+    var b = rcDec_(txt);
+    if (!b || typeof b !== "object" || RC_SHEETS_.some(function (n) { return !(n in b); })) return { why: "the ready copy is incomplete" };
+    return { b: b, meta: meta };
+  } catch (e) { return { why: "the ready copy could not be read" }; }
+}
+function rcStore_(gen, b) {                              // false when it would be too big for the cache (then the sheets are read)
+  var s = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(rcEnc_(b), "application/json")).getBytes());
+  var n = Math.ceil(s.length / RC_CHUNK_); if (n > RC_MAX_CHUNKS_) return { ok: false, size: s.length, n: n };
+  var key = rcKey_(gen), put = {};
+  for (var i = 0; i < n; i++) put[key + "|" + i] = s.slice(i * RC_CHUNK_, (i + 1) * RC_CHUNK_);
+  var c = CacheService.getScriptCache(); c.putAll(put, RC_TTL_);
+  c.put(key + "|m", JSON.stringify({ n: n, sum: rcSum_(s), at: now_(), size: s.length, rows: (b.Data || []).length }), RC_TTL_);
+  return { ok: true, size: s.length, n: n };
+}
+// The ready copy for this request: loaded once, checked against the Data sheet's row count (a cheap check that
+// catches rows added or removed outside the app), and rebuilt from the master sheets when needed.
+function rcBundle_() {
+  if (!RC_ || !RC_.use) return null;
+  if (RC_.bundle) return RC_.bundle;
+  var t0 = Date.now(), r = rcLoad_(RC_.gen);
+  if (r.b) {
+    var ds = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Data"), last = ds ? ds.getLastRow() : 0;
+    if ((r.b.Data ? r.b.Data.length : 0) === last || (!r.b.Data && !ds)) { RC_.bundle = r.b; RC_.hit = true; RC_.ms = Date.now() - t0; return RC_.bundle; }
+    r.why = "the Data sheet has a different number of rows";
+  }
+  RC_.why = r.why || "";
+  var b = rcFresh_(); RC_.bundle = b; RC_.ms = Date.now() - t0;
+  try { rcStore_(RC_.gen, b); } catch (e) { RC_.why += "; not stored: " + String(e && e.message || e); }
+  return b;
+}
+// Every read of the seven sheets goes through these two: from the ready copy when this request may use it,
+// otherwise from Google exactly as before. vals_ = getDataRange().getValues(); rng_ = getRange(r, c, nr, nc).getValues().
+function vals_(name) {
+  var b = rcBundle_();
+  if (b) return b[name] ? b[name].map(function (row) { return row.slice(); }) : (sheet_(name).getDataRange().getValues());
+  return sheet_(name).getDataRange().getValues();
+}
+function rcSheet_(name) {                                // { lastRow, lastCol, rng(r, c, nr, nc) } from the ready copy or the sheet
+  var b = rcBundle_();
+  if (b && b[name]) {
+    var g = b[name], lr = g.length === 1 && g[0].every(function (x) { return x === ""; }) ? 0 : g.length, lc = lr ? g[0].length : 0;
+    return { lastRow: lr, lastCol: lc, rng: function (r, c, nr, nc) {
+      var out = []; for (var i = 0; i < nr; i++) { var row = []; for (var j = 0; j < nc; j++) { var v = (g[r - 1 + i] || [])[c - 1 + j]; row.push(v === undefined ? "" : v); } out.push(row); } return out; } };
+  }
+  if (b && b[name] === null) return null;
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); if (!sh) return null;
+  return { lastRow: sh.getLastRow(), lastCol: sh.getLastColumn(), rng: function (r, c, nr, nc) { return sh.getRange(r, c, nr, nc).getValues(); } };
+}
+function rcSame_(a, b) {                                 // exactly the same values: type, dates to the millisecond
+  if (a === b) return true;
+  var da = Object.prototype.toString.call(a), db = Object.prototype.toString.call(b);
+  if (da !== db) return false;
+  if (da === "[object Date]") return a.getTime() === b.getTime();
+  if (Array.isArray(a)) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (!rcSame_(a[i], b[i])) return false; return true; }
+  if (a && typeof a === "object") { var ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false; for (var j = 0; j < ka.length; j++) if (!rcSame_(a[ka[j]], b[ka[j]])) return false; return true; }
+  return typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b);
+}
+// The admin's controls (Support dashboard): status, switch on or off, rebuild now, and the check that compares the
+// ready copy with the master sheets cell by cell and the opening data (ctx) of every active user, and times both.
+function rc_(q, user) {
+  if (!user.admin) return { ok: false, error: "Only the admin can do this." };
+  var p = rcProps_(); if (!p) return { ok: false, error: "The server cannot keep the ready copy switch." };
+  if (q.a === "rcSet") { p.setProperty("rcon", q.on ? "1" : "0"); rcBump_("switched " + (q.on ? "on" : "off")); log_(user.nm, "Ready copy", "", "", q.on ? "switched on" : "switched off"); }
+  if (q.a === "rcRebuild") { rcBump_("rebuilt by " + user.nm); log_(user.nm, "Ready copy", "", "", "rebuilt"); }
+  var all = p.getProperties() || {}, gen = String(all.rcgen || "0"), out = { ok: true, on: all.rcon === "1", why: all.rcwhy || "" };
+  if (q.a === "rcRebuild") { var t0 = Date.now(), st = { ok: false }; try { st = rcStore_(gen, rcFresh_()); } catch (eB) { st = { ok: false, err: String(eB && eB.message || eB) }; } out.rebuilt = { ok: st.ok, ms: Date.now() - t0, size: st.size, parts: st.n, err: st.err }; }
+  var meta = function () { var m0 = null; try { m0 = JSON.parse(CacheService.getScriptCache().get(rcKey_(gen) + "|m") || "null"); } catch (e) {} return m0; }, m = meta();
+  if (q.a === "rcCheck") {
+    var runs = Math.max(1, Math.min(5, Number(q.runs) || 3)), tf = [], tc = [], fresh = null, got = null;
+    for (var i = 0; i < runs; i++) { var a0 = Date.now(); fresh = rcFresh_(); tf.push(Date.now() - a0); }
+    if (!m) { try { rcStore_(gen, fresh); } catch (eS) { out.copyWhy = String(eS && eS.message || eS); } }
+    for (var k = 0; k < runs; k++) { var b0 = Date.now(), r = rcLoad_(gen); tc.push(Date.now() - b0); got = r.b || null; if (!got) { out.copyWhy = r.why; break; } }
+    var sheets = RC_SHEETS_.map(function (n) {
+      var f = fresh[n], c = got ? got[n] : undefined, bad = 0, first = "";
+      if (got) {
+        var rows = Math.max(f ? f.length : 0, c ? c.length : 0);
+        for (var r2 = 0; r2 < rows; r2++) if (!rcSame_((f || [])[r2], (c || [])[r2])) { bad++; if (!first) first = "row " + (r2 + 1); }
+      }
+      return { n: n, rows: f ? f.length : 0, cols: f && f.length ? f[0].length : 0, cells: f ? f.reduce(function (s, x) { return s + x.length; }, 0) : 0, bad: got ? bad : null, first: first };
+    });
+    // the opening data of every active user, built from the master sheets and from the ready copy
+    var people = users_().filter(function (u) { return u.active; }), same = 0, diff = [];
+    var saveRC = RC_; 
+    people.forEach(function (u) {
+      RC_ = { use: false }; var x = JSON.stringify(ctx_(u, loadData_()));
+      RC_ = { use: !!got, gen: gen, bundle: got, hit: true }; var y = JSON.stringify(ctx_(u, loadData_()));
+      if (x === y) same++; else diff.push(u.nm);
+    });
+    RC_ = saveRC;
+    var med = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }); return s.length ? s[Math.floor(s.length / 2)] : null; };
+    out.check = { at: now_(), runs: runs, sheetsMs: med(tf), copyMs: got ? med(tc) : null, sheets: sheets,
+      allSame: !!got && sheets.every(function (s) { return s.bad === 0; }) && !diff.length, users: people.length, usersSame: same, usersDiff: diff };
+    log_(user.nm, "Ready copy", "", "", "check: " + (out.check.allSame ? "100% match" : "MISMATCH") + ", sheets " + out.check.sheetsMs + " ms, copy " + out.check.copyMs + " ms");
+  }
+  m = meta(); out.copy = m ? { at: m.at, size: m.size, parts: m.n, rows: m.rows } : null;
+  return out;
+}
+
 function loadData_() {
-  var v = sheet_("Data").getDataRange().getValues(), map = {};
+  var v = vals_("Data"), map = {};
   for (var i = 1; i < v.length; i++) {
     var k = String(v[i][0] || "").trim(), d = iso_(v[i][1]);
     if (!(L.KINDS[k] || SIDE_[k]) || !L.isISO(d)) continue;     // side documents: "sl" slaughtered heads, "rcv" deliveries, "rm" remarks, "liv" liver inspection
