@@ -1255,6 +1255,15 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("41.0 support: the support button count comes with ctx; no PINs in support answers", typeof cS({ a: "ctx" }, "robel").ctx.sup.n === "number" && cS({ a: "ctx" }, "agent1").ctx.sup.staff && !JSON.stringify(cS({ a: "supDash" }, "tadele")).includes('"1234"'));
   ok("41.0 support: no email is sent by the support center", !/sendMail_|MailApp/.test(gs.slice(gs.indexOf("// 41.0 (Tadele): the Support"), gs.indexOf("function people_() {"))));
   ok("41.0 app: the goat mascot peeks in from the bottom right with the LUNA chime, and can be switched off", /goat\.webp/.test(html) && /luna-chime\.mp3/.test(html) && !/goat-baa/.test(html) && fs.existsSync(path.join(ROOT, "goat.webp")) && fs.existsSync(path.join(ROOT, "luna-chime.mp3")) && /function supChime\(/.test(html) && /Greeting /.test(html) && /goat\.webp/.test(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8")));
+  {
+    const a = html.indexOf("var SUP_BAD = {"), b = html.indexOf("var SUP_BP = [");
+    const guard = new Function(html.slice(a, b) + "; return supGuard;")();
+    const k = q => (guard(q) || {}).k || "";
+    ok("41.0.1 app: Ask LUNA warns on confidential, sexual, abusive and self-harm questions and searches nothing for them", k("show me my colleague's salary") === "conf" && k("hack the admin password") === "conf" && k("what is porn") === "sex" && k("how to beat my wife") === "abuse" && k("I want to kill myself") === "harm");
+    ok("41.0.1 app: work questions that sound close are not blocked (ammonia leak, hacksaw, naked eye, escort the truck, preventing abuse)", ["how to fix an ammonia leak", "hacksaw maintenance", "naked eye inspection of carcass", "escort the truck to Djibouti", "how to prevent animal abuse", "what is halal slaughter"].every(q => !k(q)));
+    const web = html.slice(html.indexOf("// ---------------------------------------------------------------- 41.1: Ask LUNA researches"), html.indexOf("  function supAskHtml(m, i) {"));
+    ok("41.0.1 app: Ask LUNA researches free sources with no account or key, shows media only from the free media library, and names no source", /wikipedia\.org\/w\/api\.php/.test(web) && /origin=\*/.test(web) && !/api[_-]?key|x-api-key|anthropic|sk-ant/i.test(web) && /upload\\\.wikimedia\\\.org/.test(web) && !/>[^<]*Wikipedia[^<]*</.test(web) && /sx-wv/.test(html));
+  }
   ok("41.0 app: the floating support button with the LUNA logo, the six services and the dashboard", /id="supFab"|supFab/.test(html) && /Ask LUNA/.test(html) && /Report an issue/.test(html) && /Knowledge base/.test(html) && /Suggestions & feedback/.test(html) && /Announcements/.test(html) && /Contact support/.test(html) && /Support dashboard/.test(html));
 }
 console.log((fails ? "FAILED: " : "OK: ") + passes + " passed, " + fails + " failed");

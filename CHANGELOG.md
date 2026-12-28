@@ -3,6 +3,9 @@
 ## 41.0.1
 - The goat now peeks in every time the app opens (it was once per browser session), as soon as no notice, form or panel is in the way. Its picture is fetched at once, so a slow connection has up to 30 seconds.
 - The support panel's "Show the goat" button (bottom of the panel) brings it back at any time.
+- The goat pops out of the LUNA button itself, fully on screen above it, and the button gives a small pop as it comes out.
+- Ask LUNA now researches general questions on the open web from free sources (no account, no key, no cost): a short answer in the panel, and a full answer window with key points, sections, pictures, videos, related topics and LUNA best practices (hygiene, cold chain, HACCP, halal, animal welfare, inspection, safety, maintenance, waste, export, stock, customers, quality). Questions in Amharic search the Amharic encyclopedia.
+- Ask LUNA warns and answers nothing for questions that seek other people's confidential data or the company's records, sexual or adult content, or harm to people or animals, and gives caring guidance for self-harm.
 
 ## 41.0
 - Support & Assistance Center: a LUNA button at the bottom right of every screen opens the help panel with Ask LUNA, Report an issue, My requests, Knowledge base, Suggestions & feedback, Announcements and Contact support.

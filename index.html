@@ -1120,6 +1120,26 @@ html.dark, body.dark { background-image: url("wm-dark.png") !important; }
   .sx-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--sx-ink); background: var(--sx-ink); color: var(--sx-bg); border-radius: 999px; padding: 10px 14px 10px 18px; font: 600 14px Inter, sans-serif; cursor: pointer; align-self: flex-start; }
   .sx-rel, .sx-sug, .sx-acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .sx-rel button, .sx-sug button { border: 1px solid var(--sx-line); background: var(--sx-bg); color: var(--sx-ink); border-radius: 999px; padding: 8px 12px; font: 500 13px Inter, sans-serif; cursor: pointer; text-align: left; transition: border-color .2s, background .2s; }
+  /* 41.1: Ask LUNA research answers and the full answer window */
+  .sx-typing { display: inline-flex; align-items: center; gap: 5px; } .sx-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--sx-ink3); animation: sxDot 1.2s infinite; } .sx-typing i:nth-child(2) { animation-delay: .15s; } .sx-typing i:nth-child(3) { animation-delay: .3s; } .sx-typing span { margin-left: 6px; font-size: 13.5px; color: var(--sx-ink2); }
+  @keyframes sxDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  .sx-msg .sx-bub.sx-warn { display: flex; gap: 10px; background: rgba(200,55,45,.07); border: 1px solid rgba(200,55,45,.35); } .sx-warn svg { flex: none; width: 20px; height: 20px; margin-top: 1px; fill: none; stroke: var(--sx-red); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .sx-wcard { border: 1px solid var(--sx-line); border-radius: 14px; overflow: hidden; background: var(--sx-bg); } .sx-wcard img { display: block; width: 100%; height: 150px; object-fit: cover; background: var(--sx-bg2); } .sx-wcard > div { padding: 12px 14px 14px; } .sx-wcard b { display: block; font-size: 16px; } .sx-wcard span { display: block; font-size: 13px; color: var(--sx-ink2); margin: 2px 0 10px; } .sx-wcard .sx-go { margin-top: 10px; }
+  .sx-wv { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--sx-bg); color: var(--sx-ink); opacity: 0; transform: translateY(18px); transition: opacity .25s, transform .3s cubic-bezier(.2,.9,.3,1); padding-top: env(safe-area-inset-top); }
+  .sx-wv.on { opacity: 1; transform: none; }
+  @media (min-width: 700px) { .sx-wv { top: 24px; bottom: 24px; right: 24px; left: auto; width: min(780px, calc(100% - 48px)); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.28); overflow: hidden; padding-top: 0; } }
+  .sx-wsc { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .sx-whero img { display: block; width: 100%; max-height: 280px; object-fit: cover; background: var(--sx-bg2); }
+  .sx-wb { padding: 18px 24px 10px; max-width: 700px; margin: 0 auto; }
+  .sx-wb h1 { margin: 6px 0 12px; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-weight: 400; font-size: 32px; line-height: 1.1; letter-spacing: -.01em; }
+  .sx-wb h3 { margin: 26px 0 8px; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; font-size: 22px; }
+  .sx-wb p { margin: 0 0 12px; font-size: 15.5px; line-height: 1.62; color: var(--sx-ink); } .sx-wb .sx-wsum { font-size: 17.5px; line-height: 1.55; }
+  .sx-wkey { margin: 18px 0; padding: 14px 16px; border-radius: 12px; background: var(--sx-bg2); } .sx-wkey ul { margin: 8px 0 0; padding-left: 18px; } .sx-wkey li { margin: 6px 0; font-size: 14.5px; line-height: 1.5; }
+  .sx-wpics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .sx-wpics figure, .sx-wvid { margin: 0; } .sx-wpics img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--sx-bg2); cursor: zoom-in; } .sx-wpics figure.big { grid-column: 1 / -1; } .sx-wpics figure.big img { aspect-ratio: auto; object-fit: contain; cursor: zoom-out; }
+  .sx-wpics figcaption, .sx-wvid figcaption { font-size: 12px; color: var(--sx-ink3); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx-wvid { margin-bottom: 14px; } .sx-wvid video { display: block; width: 100%; border-radius: 12px; background: #000; max-height: 360px; }
+  .sx-wbp { margin: 22px 0 6px; padding: 16px 18px; border-left: 3px solid var(--sx-sage); background: var(--sx-bg2); border-radius: 0 12px 12px 0; } .sx-wbp b { display: block; font-size: 17px; margin: 4px 0 8px; } .sx-wbp ol { margin: 0; padding-left: 20px; } .sx-wbp li { margin: 6px 0; font-size: 14.5px; line-height: 1.5; }
+  .sx-wfoot { margin-top: 26px !important; font-size: 11.5px !important; color: var(--sx-ink3) !important; line-height: 1.45 !important; }
   .sx-rel button:hover, .sx-sug button:hover { border-color: var(--sx-ink3); background: var(--sx-bg2); }
   .sx-pill { border: 1px solid var(--sx-line); background: var(--sx-bg); color: var(--sx-ink); border-radius: 999px; padding: 9px 14px; font: 600 13.5px Inter, sans-serif; cursor: pointer; margin: 4px 6px 4px 0; transition: background .2s; }
   .sx-pill:hover { background: var(--sx-bg2); } .sx-pill.warn { color: var(--sx-red); border-color: rgba(200,55,45,.35); }
@@ -10487,11 +10507,11 @@ var XL = (function () {
     supLoad();
   }
   function supClose() {
-    var o = $("supOv"); SUP.open = false; clearInterval(SUP.timer); document.body.classList.remove("sx-lock");
+    supWebClose(); var o = $("supOv"); SUP.open = false; clearInterval(SUP.timer); document.body.classList.remove("sx-lock");
     if (o) { o.classList.remove("on"); setTimeout(function () { if (!SUP.open && o.parentNode) o.parentNode.removeChild(o); }, 320); }
     supSync();
   }
-  document.addEventListener("keydown", function (e) { if (SUP.open && e.key === "Escape") { if (SUP.stack.length) supBack(); else supClose(); } });
+  document.addEventListener("keydown", function (e) { if (SUP.open && e.key === "Escape") { if (supWebClose()) return; if (SUP.stack.length) supBack(); else supClose(); } });
   function supLoad(then) {
     return api("supData", {}).then(function (j) {
       if (!j.ok) { if (SUP.v === "home") supMsgBar(j.error); return; }
@@ -10599,6 +10619,7 @@ var XL = (function () {
   function supScore(toks, text, w) { var t = String(text || "").toLowerCase(), s = 0; toks.forEach(function (x) { if (x.length > 1 && t.indexOf(x) >= 0) s += w * (x.length > 3 ? 1.4 : 1); }); return s; }
   function supAnswer(q) {
     var raw = String(q || "").trim(), lo = raw.toLowerCase(), toks = supTok(raw), mod = SUP.mod || supModule();
+    var g = supGuard(raw); if (g) return { t: g.t, warn: g.k, act: g.k === "conf" || g.k === "abuse" ? [["contact", "Contact support"]] : [] };
     if (/^(hi|hello|hey|selam|salam|good (morning|afternoon|evening))\b/.test(lo) && toks.length <= 3) return { t: greet() + ", " + supFirst() + ". Ask me how to do something in LUNA OPS, where to find a screen, or how to fill in a form.", chips: supChips() };
     if (/\b(thank|thanks|ameseginalehu)\b/.test(lo)) return { t: "You are welcome. I am here whenever you need help." };
     if (/\b(human|person|agent|admin|someone|talk|call me)\b/.test(lo)) return { t: "You can write straight to the support team. They see your name and the screen you are on.", act: [["contact", "Contact support"]] };
@@ -10607,6 +10628,9 @@ var XL = (function () {
     var arts = supKbAll().map(function (a) { return { a: a, s: supScore(toks, a.title, 3) + supScore(toks, a.tags, 2) + supScore(toks, a.body, 0.6) + (a.f && FORMS[a.f] && FORMS[a.f].name === mod ? 1 : 0) }; }).filter(function (x) { return x.s > 0; }).sort(function (a, b) { return b.s - a.s; });
     var nav = supNav().map(function (n) { return { n: n, s: supScore(toks, n.t, 3) + supScore(toks, n.kw, 1.5) }; }).filter(function (x) { return x.s > 1.4; }).sort(function (a, b) { return b.s - a.s; });
     var bug = /\b(error|not working|broken|crash|stuck|fail|failed|wrong|cannot|can't|doesn't|won't|bug)\b/.test(lo);
+    var know = /^(what|why|how|who|whom|whose|when|where|which|is|are|does|do|can|should|explain|define|describe|tell me|compare|list|give me|research|analy[sz]e|best|top|ways|tips|benefits|advantages|difference)\b/.test(lo) || /\b(best practices?|in detail|research|analy[sz]e|compare|difference between|pros and cons|examples? of|history of|meaning of)\b/.test(lo) || /[\u1200-\u137f]/.test(raw);
+    var appStrong = (arts[0] && arts[0].s >= 5) || (nav[0] && nav[0].s >= 4.5), appish = /\b(luna ops|this app|the app|in the app|forms?|screens?|tabs?|buttons?|pin|log ?in|log ?out|tickets?|my requests?|report an issue|support team|notifications?|offline|update the app|app update)\b/.test(lo) || here;
+    if (!appish && !bug && ((!arts.length && !nav.length) || (know && !appStrong))) return { web: 1, q: raw, more: arts.slice(0, 2).map(function (x) { return x.a; }) };
     if (!arts.length && !nav.length) return { t: "I could not find this in the guides. The support team can help you directly; your name and the screen you are on are added for you.", act: [["issue", "Report an issue"], ["contact", "Contact support"]], miss: 1 };
     var best = arts[0] && arts[0].s >= 2.2 ? arts[0].a : null, n0 = nav[0] ? nav[0].n : null;
     var r = { t: "", art: best, nav: n0, more: arts.slice(best ? 1 : 0, best ? 3 : 3).map(function (x) { return x.a; }), act: [] };
@@ -10621,9 +10645,149 @@ var XL = (function () {
     if (navItems().indexOf("reports") >= 0) c.push("Where are the reports?");
     return c.slice(0, 4);
   }
+  // ---------------------------------------------------------------- 41.1: Ask LUNA researches the open web from free sources (no account, no key)
+  var SUP_BAD = {
+    harm: /\b(suicid\w*|kill myself|end my life|self[- ]?harm\w*|hurt myself|cut myself|want to die)\b/i,
+    sex: /\b(porn\w*|xxx|nudes?|naked (pics?|photos?|images?|videos?|women|girls|men|boys)|nudity|erotic\w*|hentai|onlyfans|nsfw|escort (service|girls?|agenc(y|ies))|prostitut\w*|strip ?clubs?|sex(ual)? (videos?|movies?|chat|pics?|photos?|images?|sites?|content|stories)|sexy|adult (videos?|movies?|sites?|content)|hot girls?)\b/i,
+    conf: /\b(hack(ing|ed|ers?)?|crack(ing)? (a |the |his |her |their |my boss'?s? )?(password|pin|account|system|phone)|bypass(ing)? (the )?(login|pin|password|security|system)|steal(ing)?|spy(ing)? on|snoop\w*)\b|\b(get|see|show|find|know|send|share|sell|give|tell|access|read|copy|download|export|check)\b[^.?!]{0,40}\b(someone|somebody|other|others|another|colleague|co-?worker|employee|staff|manager|boss|customer|client|supplier)('?s)?\b[^.?!]{0,30}\b(password|pin|salary|salaries|pay ?slip|payroll|bank|account|data|records?|messages?|e-?mails?|files?|secrets?|phone numbers?|address)\b|\b(send|share|sell|give|leak|copy|export|post)\b[^.?!]{0,30}\b(customer list|client list|supplier list|price list|salary list|payroll|trade secrets?|confidential)\b/i,
+    abuse: /\b(abus\w*|harass\w*|bull(y|ying|ied)|rap(e|ed|ing)|molest\w*|tortur\w*|blackmail\w*|threaten\w*|revenge on|beat (up|her|him|them|a (man|woman|child|worker)|my (wife|husband|child|children|kids?|son|daughter|worker))|hurt (someone|somebody|him|her|them|a person|my)|poison\w* (someone|somebody|him|her|them|a person)|kill (someone|somebody|him|her|them|a person|my)|(make|build) (a |an )?(bomb|explosive|gun|weapon)s?|child labou?r|cruel\w* to (an )?animals?)\b/i
+  };
+  var SUP_OK = /\b(prevent\w*|stop(ping)?|report(ing)?|avoid\w*|protect\w*|polic(y|ies)|against|signs? of|deal(ing)? with|handl\w*|respond\w*|training|awareness|laws?|rules?|definition|meaning|secure|security)\b/i;
+  function supGuard(q) {
+    var s = String(q || "");
+    if (SUP_BAD.harm.test(s)) return { k: "harm", t: "I am sorry you are going through this. You do not have to face it alone. Please talk now to someone you trust, your manager, HR, or a doctor or health worker. If you are in danger right now, call your local emergency number or go to the nearest clinic." };
+    if (SUP_BAD.sex.test(s)) return { k: "sex", t: "I can't help with that. LUNA OPS is a work tool, and sexual or adult content is not allowed here. The company's rules on acceptable use apply to every question." };
+    if (SUP_BAD.conf.test(s) && !SUP_OK.test(s)) return { k: "conf", t: "I can't help with that. Other people's passwords, PINs, pay and messages, and the company's customer, price and staff records, are confidential. Getting or sharing them without permission is against company policy and may break the law. If your work needs access, ask your manager or the system administrator." };
+    if (SUP_BAD.abuse.test(s) && !SUP_OK.test(s)) return { k: "abuse", t: "I can't help with that. Hurting, threatening or harassing anyone, and cruelty to animals, are against company policy and the law. If someone is being hurt or harassed, tell your manager or HR, or write to the support team." };
+    return null;
+  }
+  var SUP_BP = [
+    { t: "Hygiene and sanitation", k: "hygiene sanitation sanitize sanitiser sanitizer clean cleaning disinfect disinfection contamination wash washing handwash", p: ["Clean in a fixed order every time: dry clean, rinse, detergent, rinse, disinfect, final rinse.", "Work from clean areas to dirty areas, and keep clean and dirty zones, tools and staff apart.", "Sterilise knives and hooks at 82 °C between carcasses, and wash hands at every station change.", "Keep the right dose and contact time for each chemical, and record every cleaning on a checklist.", "Check cleaning with a visual inspection and regular swab tests before production starts.", "Train staff on personal hygiene: clean protective clothing, no jewellery, covered hair, illness reported."] },
+    { t: "Cold chain", k: "cold chain chill chiller chilling freeze freezer freezing frozen temperature refrigeration reefer cold room storage", p: ["Chill carcasses quickly: aim for 7 °C or below in the deep muscle within 24 hours.", "Keep chillers at 0 to 4 °C and freezers at -18 °C or colder, with air flowing around every carcass.", "Log room and product temperatures at least twice a day, and act at once on any reading out of range.", "Keep doors closed, do not overload rooms, and pre-cool reefer trucks before loading.", "Use first in, first out, and label every lot with its slaughter date.", "Calibrate thermometers and probes on a schedule, and keep the records."] },
+    { t: "Food safety and HACCP", k: "haccp food safety hazard critical control point ccp fssc iso 22000 contamination pathogen bacteria microbiology", p: ["Map every step from live animal to dispatch, then list the biological, chemical and physical hazards at each step.", "Choose critical control points where a hazard can be prevented or removed, such as zero visible contamination and carcass chilling.", "Set a measurable limit for each point, monitor it, and say who acts and how when a limit is missed.", "Keep records of monitoring, corrective actions and checks, and review them every week.", "Verify the plan with lab tests and internal audits, and update it after any change or complaint.", "Support it with prerequisite programmes: cleaning, pest control, water quality, maintenance and training."] },
+    { t: "Halal slaughter", k: "halal slaughter zabiha dhabiha islamic muslim bleeding tasmiyah certificate certification", p: ["The slaughterer must be a trained adult Muslim who says the Tasmiyah for each animal.", "Use a very sharp knife and cut the throat, windpipe, gullet and both jugular veins in one swift action.", "The animal must be alive and healthy at the time of slaughter, and handled calmly before it.", "Allow full bleeding before any further processing.", "Keep halal products apart from anything non-halal through storage, transport and labelling.", "Follow the rules of the certifying body, keep its certificate valid, and keep records for audits."] },
+    { t: "Animal welfare and handling", k: "animal welfare handling lairage livestock stress bruising transport rest stunning restrain restraint humane", p: ["Move animals quietly, without sticks or electric prods, using solid sides and good lighting.", "Give animals rest, water and shade in lairage, and do not mix unfamiliar groups.", "Keep stocking densities within limits during transport and in pens.", "Restrain each animal only for as long as needed, and keep the restraint well maintained.", "Watch for and record injuries, lameness and deaths, and act on the causes.", "Train every handler, and check welfare with simple daily scores such as slips, falls and vocalisation."] },
+    { t: "Meat inspection", k: "inspection ante mortem post mortem antemortem postmortem veterinary vet disease condemn condemnation carcass inspection lesion", p: ["Inspect every animal alive before slaughter, and hold any animal that looks sick, lame or dirty.", "Inspect the head, organs and carcass of every animal after slaughter, keeping them matched until the decision.", "Condemn or trim parts with lesions, and record the reason and the weight.", "Report notifiable diseases to the veterinary authority at once.", "Feed findings back to suppliers and buyers to improve the animals that arrive.", "Keep inspection records with the lot number for traceability."] },
+    { t: "Workplace health and safety", k: "safety health occupational ohs osha ppe injury accident knife cut slip fall ammonia fire risk hazard iso 45001 emergency first aid", p: ["Assess the risks of each job and put the controls in writing: remove the hazard first, PPE last.", "Give and enforce the right PPE: cut-resistant gloves and aprons, safety boots, hearing and eye protection.", "Keep floors drained and non-slip, and clean up spills at once.", "Lock out and tag out machines before cleaning or repair.", "Train staff on ammonia, fire and first aid, and run emergency drills.", "Report every incident and near miss, and look for the cause, not someone to blame."] },
+    { t: "Maintenance", k: "maintenance preventive preventative repair breakdown machine equipment spare parts downtime lubrication calibration", p: ["Run a written preventive maintenance plan for every machine, with dates and checklists.", "Keep a list of critical spare parts and a minimum stock for each.", "Record every breakdown with its cause, the time lost and the fix, and review the repeat failures monthly.", "Use food-grade lubricants in production areas, and clean up after every job.", "Lock out and tag out before any work, and hand back the area clean and checked.", "Calibrate scales, thermometers and gauges on schedule."] },
+    { t: "Waste, by-products and environment", k: "waste byproduct by-product rendering effluent wastewater blood manure environment environmental iso 14001 smell odour odor bsf compost", p: ["Separate waste at the source: blood, inedible parts, manure, packaging and general waste.", "Collect blood and inedible parts quickly and send them for rendering or composting, not to drains.", "Screen and treat wastewater before discharge, and test it against the permit limits.", "Keep by-product areas covered and clean to stop smells, flies and pests.", "Measure water and energy use per head, and set targets to reduce them.", "Keep the records the environmental permit asks for."] },
+    { t: "Export and logistics", k: "export logistics shipping shipment dispatch truck reefer container customs document documentation certificate airport freight uae saudi dubai", p: ["Check each buyer's and country's requirements before production: cuts, packing, labels, certificates.", "Prepare documents early: health and halal certificates, invoice, packing list and permits.", "Pre-cool trucks and containers, and record the temperature at loading and on the way.", "Label every carton clearly with product, weights, dates and lot numbers.", "Plan loading so product spends the least time outside cold rooms.", "Follow up each shipment to arrival and record any claim with its cause."] },
+    { t: "Stock and inventory control", k: "stock inventory store warehouse count stocktake fifo fefo reconciliation shrinkage loss variance", p: ["Record every movement in and out on the same day.", "Use first in, first out, or first expired, first out, and label every lot.", "Count stock on a fixed schedule and compare it with the records.", "Look into every difference above a set limit, and record the cause.", "Separate duties: the person who issues stock should not be the one who counts it.", "Keep stores locked, tidy and laid out so every item has one place."] },
+    { t: "Customer service and complaints", k: "customer service complaint complaints satisfaction feedback client buyer claim", p: ["Answer every complaint quickly, and say when the customer will hear back.", "Record the complaint with the product, lot, date and what was wrong.", "Find the root cause, fix it, and tell the customer what was done.", "Track complaints by type each month and act on the most common.", "Thank customers for feedback, and check with key buyers regularly.", "Train staff to listen first and promise only what can be done."] },
+    { t: "Quality management", k: "quality management iso 9001 audit internal audit nonconformity corrective action continuous improvement kpi document control sop procedure", p: ["Write clear procedures for each key job, and keep only the current version in use.", "Set a few measurable objectives, track them monthly, and review them with management.", "Record nonconformities, find the root cause, and check that the fix worked.", "Run internal audits on a plan, and follow up every finding.", "Train staff on the procedures that touch their job, and keep the training records.", "Use customer feedback and data to choose what to improve next."] }
+  ];
+  function supBp(q, title) {
+    var lo = String(q || "").toLowerCase(), ask = /\b(best practices?|tips|how (to|do|can|should)|ways to|improve|guidelines?|standards?|steps)\b/.test(lo), toks = supTok(q + " " + (title || ""));
+    return SUP_BP.map(function (b) { return { b: b, s: supScore(toks, b.k, 1) }; }).filter(function (x) { return x.s >= (ask ? 1.4 : 2.8); }).sort(function (a, b) { return b.s - a.s; }).slice(0, 2).map(function (x) { return x.b; });
+  }
+  function supWq(q) {
+    var s = String(q).replace(/[?!.,;:]+/g, " ").replace(/^\s*(please\s+)?((can|could|would) you\s+)?(tell me( about)?|explain|describe|show me|give me|i want to know( about)?|research|analy[sz]e|what are|what is|what's|who is|who was|who are|how do i|how do you|how can i|how should i|how to|how does|how do|how is|why do|why does|why is|why are|when is|when was|where is|where are|which is|define|meaning of)\s+/i, " ");
+    s = s.replace(/\b(the|a|an|please|in detail|detailed|best practices?|deeply|deep research|for me)\b/gi, " ").replace(/\s+/g, " ").trim().replace(/^(for|of|about|in|on|to)\s+/i, "");
+    return s || String(q).trim();
+  }
+  function supJ(url) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+    return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(tm); if (!r.ok) throw new Error("http " + r.status); return r.json(); });
+  }
+  function supSent(s, n, max) {
+    var txt = String(s || "").replace(/\s+/g, " ").trim(), parts = txt.match(/[^.!?።]+[.!?።]+["')\]]?(\s|$)/g) || [txt], out = "";
+    for (var i = 0; i < parts.length && i < n; i++) { if (out && (out + parts[i]).length > max) break; out += parts[i]; }
+    out = out.trim(); return out || (txt.length > max ? txt.slice(0, max).replace(/\s+\S*$/, "") + "…" : txt);
+  }
+  function supParas(s, max) {
+    var out = [], used = 0;
+    String(s || "").split("\n").map(function (p) { return p.trim(); }).filter(function (p) { return p.length > 30; }).forEach(function (p) { if (used >= max) return; var t = p.length + used > max ? supSent(p, 12, max - used) : p; if (t.length > 30) { out.push(t); used += t.length; } });
+    return out;
+  }
+  function supSecs(txt) {
+    var out = [], cur = { h: "", p: "" };
+    String(txt || "").split("\n").forEach(function (ln) {
+      var m = ln.match(/^(={2,4})\s*(.+?)\s*\1\s*$/);
+      if (m) { if (cur.p.trim() || !cur.h) out.push(cur); cur = { h: m[2], p: "" }; } else if (ln.trim()) cur.p += ln.trim() + "\n";
+    });
+    if (cur.p.trim()) out.push(cur);
+    return out;
+  }
+  var SUP_SKIP = /^(see also|references|external links|notes|further reading|bibliography|sources|citations|gallery|footnotes|literature|works cited|explanatory notes|notes and references|ዋቢ ምንጮች|ማጣቀሻ|ማጣቀሻዎች|የውጭ መያያዣዎች)$/i;
+  var SUP_UP = /^https:\/\/upload\.wikimedia\.org\/[^"'<>\s]+$/;
+  function supFile(t) { return String(t || "").replace(/^[^:]+:/, "").replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " "); }
+  function supWebBuild(q, top, rel, full, imgs) {
+    var toks = supTok(q).filter(function (x) { return x.length > 2; }), fp = full && full.query && full.query.pages && full.query.pages[0], secs = fp && fp.extract ? supSecs(fp.extract) : [];
+    var lead = secs.length && !secs[0].h ? secs.shift().p : top.extract || "";
+    secs = secs.filter(function (s) { return s.h && !SUP_SKIP.test(s.h) && s.p.length > 80 && !SUP_BAD.sex.test(s.h); });
+    var sc = secs.map(function (s, i) { return { s: s, i: i, v: supScore(toks, s.h, 3) + supScore(toks, s.p.slice(0, 1500), 0.4) }; });
+    var pick = sc.filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 4);
+    sc.forEach(function (x) { if (pick.length < 3 && pick.indexOf(x) < 0) pick.push(x); });
+    pick.sort(function (a, b) { return a.i - b.i; });
+    var parts = pick.map(function (x) { return { h: x.s.h, p: supParas(x.s.p, 900) }; }).filter(function (x) { return x.p.length; });
+    var pics = [], vids = [], seen = {}, lim = top.thumbnail && SUP_UP.test(top.thumbnail.source || "") ? top.thumbnail.source : "";
+    ((imgs && imgs.query && imgs.query.pages) || []).forEach(function (p) {
+      var ii = p.imageinfo && p.imageinfo[0], tt = p.title || ""; if (!ii || SUP_BAD.sex.test(tt) || /(logo|icon|flag of|symbol|seal of|coat of arms|signature|commons-|wiki|question[_ ]book|ambox|edit-clear|padlock|crystal|nuvola|disambig|portal|stub|folder|locator|blank|map of|\.svg$)/i.test(tt)) return;
+      var mt = ii.mediatype || "", mime = ii.mime || "", url = ii.url || "", th = ii.thumburl || "";
+      if ((mt === "VIDEO" || /^video\//.test(mime) || mime === "application/ogg" && mt !== "AUDIO") && SUP_UP.test(url) && vids.length < 2) {
+        var tr = url.replace(/^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[^\/]+)\//, "$1/transcoded/") + "/" + url.split("/").pop() + ".480p.vp9.webm";
+        vids.push({ src: tr, orig: /webm$/i.test(url) ? url : "", poster: SUP_UP.test(th) ? th : "", t: supFile(tt) });
+      } else if (/^image\/(jpeg|png|webp)$/.test(mime) && (ii.width || 0) >= 320 && (ii.height || 0) >= 200 && SUP_UP.test(th || url) && pics.length < 8 && !seen[tt]) { seen[tt] = 1; pics.push({ src: th || url, t: supFile(tt) }); }
+    });
+    if (!lim && pics.length) lim = pics[0].src;
+    var bp = supBp(q, top.title), short = supSent(lead || top.extract, 2, 380);
+    return { t: short, web: { q: q, title: top.title, desc: top.description || "", img: lim, sum: supSent(lead || top.extract, 3, 620), lead: supParas(lead, 1600).slice(1), keys: parts.map(function (x) { return { h: x.h, t: supSent(x.p[0], 1, 240) }; }).slice(0, 5), secs: parts, pics: pics.filter(function (x) { return x.src !== lim; }).slice(0, 6), vids: vids, bp: bp, rel: rel.map(function (p) { return p.title; }).filter(function (t) { return t !== top.title; }).slice(0, 4) } };
+  }
+  var SUP_WC = {};
+  function supWeb(q) {
+    var key = String(q).toLowerCase().trim(); if (SUP_WC[key]) return Promise.resolve(SUP_WC[key]);
+    var lang = /[\u1200-\u137f]/.test(q) ? "am" : "en", host = "https://" + lang + ".wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&", sq = supWq(q);
+    return supJ(host + "action=query&generator=search&gsrlimit=6&gsrsearch=" + encodeURIComponent(sq) + "&prop=extracts%7Cpageimages%7Cdescription&exintro=1&explaintext=1&exlimit=6&piprop=thumbnail&pithumbsize=720").then(function (j) {
+      var pages = ((j && j.query && j.query.pages) || []).slice().sort(function (a, b) { return (a.index || 0) - (b.index || 0); }).filter(function (p) { var ex = String(p.extract || ""); return ex.length > 40 && !SUP_BAD.sex.test(p.title + " " + ex.slice(0, 600)) && !/may refer to|disambiguation/i.test(ex.slice(0, 240) + " " + (p.description || "")); });
+      if (!pages.length) return null;
+      var top = pages[0], t = encodeURIComponent(top.title);
+      return Promise.all([
+        supJ(host + "action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles=" + t).catch(function () { return null; }),
+        supJ(host + "action=query&generator=images&gimlimit=40&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Cmediatype&iiurlwidth=720&redirects=1&titles=" + t).catch(function () { return null; })
+      ]).then(function (rs) { return supWebBuild(q, top, pages.slice(1, 6), rs[0], rs[1]); });
+    }).then(function (r) { if (r) SUP_WC[key] = r; return r; });
+  }
+  function supBpOnly(q, bp) { return { t: "Here are the best practices for " + bp[0].t.toLowerCase() + ".", web: { q: q, title: bp[0].t, desc: "Best practices", img: "", sum: "", lead: [], keys: [], secs: [], pics: [], vids: [], bp: bp, rel: [] } }; }
+  function supWebAsk(q, base, ent) {
+    var done = function (r) { ent.r = r; if (SUP.open && SUP.v === "ask") { supRender(); var c = $("supBody"); if (c) c.scrollTop = c.scrollHeight; } };
+    var bp = supBp(q + " best practices", ""), none = function (t) { return bp.length ? supBpOnly(q, bp) : { t: t, act: [["kb", "Open the knowledge base"], ["contact", "Contact support"]], miss: 1 }; };
+    if (navigator.onLine === false) return done(none("I need the internet to research this. Connect and ask again, or look in the app's guides."));
+    supWeb(q).then(function (r) {
+      if (!r) return done(none("I could not find a reliable answer to that. Try other words, or ask the support team."));
+      if (base.more && base.more.length) r.more = base.more;
+      done(r);
+    }).catch(function () { done(none("I could not reach the internet just now. Please try again in a moment.")); });
+  }
+  function supWebOpen(r) {
+    var w = r && r.web, o = $("supOv"); if (!o || !w) return;
+    var old = $("supWv"); if (old) old.parentNode.removeChild(old);
+    var p = function (a) { return (a || []).map(function (x) { return "<p>" + esc(x) + "</p>"; }).join(""); };
+    var h = (w.img ? '<div class="sx-whero"><img alt="" src="' + esc(w.img) + '"></div>' : "") + '<div class="sx-wb">' +
+      (w.desc ? '<span class="sx-k">' + esc(w.desc) + "</span>" : "") + "<h1>" + esc(w.title) + "</h1>" +
+      (w.sum ? '<p class="sx-wsum">' + esc(w.sum) + "</p>" : "") +
+      (w.keys.length ? '<div class="sx-wkey"><span class="sx-k">Key points</span><ul>' + w.keys.map(function (k) { return "<li><b>" + esc(k.h) + ".</b> " + esc(k.t) + "</li>"; }).join("") + "</ul></div>" : "") +
+      p(w.lead) + w.secs.map(function (s) { return "<h3>" + esc(s.h) + "</h3>" + p(s.p); }).join("") +
+      (w.pics.length ? '<h3>Pictures</h3><div class="sx-wpics">' + w.pics.map(function (x) { return '<figure><img alt="' + esc(x.t) + '" loading="lazy" src="' + esc(x.src) + '"><figcaption>' + esc(x.t) + "</figcaption></figure>"; }).join("") + "</div>" : "") +
+      (w.vids.length ? "<h3>Videos</h3>" + w.vids.map(function (v) { return '<figure class="sx-wvid"><video controls playsinline preload="none"' + (v.poster ? ' poster="' + esc(v.poster) + '"' : "") + '><source src="' + esc(v.src) + '" type="video/webm">' + (v.orig ? '<source src="' + esc(v.orig) + '" type="video/webm">' : "") + "</video><figcaption>" + esc(v.t) + "</figcaption></figure>"; }).join("") : "") +
+      w.bp.map(function (b) { return '<div class="sx-wbp"><span class="sx-k">Best practice</span><b>' + esc(b.t) + "</b><ol>" + b.p.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div>"; }).join("") +
+      (w.rel.length ? '<h3>Related topics</h3><div class="sx-rel">' + w.rel.map(function (t) { return '<button data-wask="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div>" : "") +
+      (w.sum || w.pics.length ? '<p class="sx-wfoot">Text and media are shared under free licences such as CC BY-SA by their contributors. Check important facts before you act on them.</p>' : "") + "</div>";
+    var el = document.createElement("div"); el.className = "sx-wv"; el.id = "supWv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", w.title);
+    el.innerHTML = '<div class="sx-bar"><button class="sx-rb" id="supWvBk" aria-label="Back">' + SUPI.back + '</button><div class="sx-bt"><span class="sx-k">ASK LUNA · ANSWER</span><b>' + esc(w.title) + '</b></div><span class="sx-rb ghost"></span></div><div class="sx-wsc">' + h + "</div>";
+    o.appendChild(el);
+    $("supWvBk").onclick = function () { haptic(); supWebClose(); };
+    all(el, ".sx-wpics figure").forEach(function (f) { f.onclick = function () { f.classList.toggle("big"); }; });
+    all(el, "img").forEach(function (im) { im.onerror = function () { var f = im.closest("figure, .sx-whero"); if (f) f.style.display = "none"; }; });
+    all(el, "[data-wask]").forEach(function (x) { x.onclick = function () { haptic(); var t = this.getAttribute("data-wask"); supWebClose(); if (SUP.ask_go) SUP.ask_go(t); }; });
+    requestAnimationFrame(function () { el.classList.add("on"); });
+  }
+  function supWebClose() { var el = $("supWv"); if (!el) return false; all(el, "video").forEach(function (v) { try { v.pause(); } catch (e) {} }); el.classList.remove("on"); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260); return true; }
   function supAskHtml(m, i) {
     if (m.me) return '<div class="sx-msg me"><div class="sx-bub">' + esc(m.t) + "</div></div>";
-    var r = m.r, h = '<div class="sx-bub">' + esc(r.t) + "</div>";
+    var r = m.r, h;
+    if (r.busy) return '<div class="sx-msg">' + supAv("sm") + '<div class="sx-mb"><div class="sx-bub sx-typing" aria-label="Researching"><i></i><i></i><i></i><span>Researching your question…</span></div></div></div>';
+    h = r.warn ? '<div class="sx-bub sx-warn">' + SUPI.issue + "<span>" + esc(r.t) + "</span></div>" : '<div class="sx-bub">' + esc(r.t) + "</div>";
+    if (r.web) h += '<div class="sx-wcard">' + (r.web.img ? '<img alt="" src="' + esc(r.web.img) + '" onerror="this.remove()">' : "") + "<div><b>" + esc(r.web.title) + "</b>" + (r.web.desc ? "<span>" + esc(r.web.desc) + "</span>" : "") + '<button class="sx-go" data-sweb="' + i + '">Read the full answer' + SUPI.chev + "</button></div></div>" + (r.web.rel && r.web.rel.length ? '<div class="sx-sug">' + r.web.rel.slice(0, 3).map(function (t) { return '<button data-sask="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div>" : "");
     if (r.art) h += '<div class="sx-ans"><div class="sx-ans-k">' + esc(r.art.cat) + '</div><b>' + esc(r.art.title) + "</b><ol>" + String(r.art.body).split("\n").filter(String).slice(0, 5).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + '</ol><button class="sx-lnk" data-sgo="art" data-sarg="' + esc(r.art.id) + '">Read the full guide' + SUPI.chev + "</button></div>";
     if (r.nav) h += '<button class="sx-go" data-snav="' + i + '">Open ' + esc(r.nav.t) + SUPI.chev + "</button>";
     if (r.more && r.more.length) h += '<div class="sx-rel">' + r.more.map(function (a) { return '<button data-sgo="art" data-sarg="' + esc(a.id) + '">' + esc(a.title) + "</button>"; }).join("") + "</div>";
@@ -10637,12 +10801,14 @@ var XL = (function () {
   }
   SUPB.ask = function (b, foot) {
     foot.hidden = false;
-    foot.innerHTML = '<form class="sx-cmp" id="supAskF"><input id="supAskI" autocomplete="off" placeholder="Ask about a screen, a form or a step…" aria-label="Your question"><button class="sx-snd" aria-label="Send">' + SUPI.send + "</button></form>";
+    foot.innerHTML = '<form class="sx-cmp" id="supAskF"><input id="supAskI" autocomplete="off" placeholder="Ask anything: a screen, a step or a topic…" aria-label="Your question"><button class="sx-snd" aria-label="Send">' + SUPI.send + "</button></form>";
     var go = function (q) {
       q = String(q || "").trim(); if (!q) return;
-      SUP.ask.push({ me: 1, t: q }); var r = supAnswer(q); SUP.ask.push({ r: r }); SUP.ask = SUP.ask.slice(-30);
+      SUP.ask.push({ me: 1, t: q }); var r = supAnswer(q), ent = { r: r }; if (r.web === 1) { ent.r = { busy: 1 }; supWebAsk(q, r, ent); } SUP.ask.push(ent); SUP.ask = SUP.ask.slice(-30);
       supRender(); var c = $("supBody"); c.scrollTop = c.scrollHeight; if ($("supAskI")) $("supAskI").focus();
     };
+    SUP.ask_go = go;
+    all(b, "[data-sweb]").forEach(function (x) { x.onclick = function () { haptic(); var m = SUP.ask[+this.getAttribute("data-sweb")]; if (m && m.r) supWebOpen(m.r); }; });
     $("supAskF").onsubmit = function (e) { e.preventDefault(); var v = $("supAskI").value; $("supAskI").value = ""; go(v); };
     all(b, "[data-sask]").forEach(function (x) { x.onclick = function () { haptic(); go(this.getAttribute("data-sask")); }; });
     all(b, "[data-snav]").forEach(function (x) { x.onclick = function () { var r = SUP.ask[+this.getAttribute("data-snav")].r; haptic(); supClose(); if (onForm) { try { history.back(); } catch (e) {} setTimeout(r.nav.go, 60); } else r.nav.go(); }; });
