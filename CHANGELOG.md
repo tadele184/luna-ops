@@ -1,5 +1,9 @@
 # Changelog
 
+## 42.0
+- Every week in the app runs Friday to Thursday (Tadele, Jan 1): the weekly MD briefing and its email, the weekly management briefing, week charts, the MM "This week" period, packing week groups and the Excel Daily and Weekly sheets (company week number in place of the ISO week).
+- The weekly email now goes on Fridays for the week Friday to Thursday just ended (it went on Mondays for Monday to Sunday). The email hold still applies.
+
 ## 41.3
 - Opening the app reads each sheet once: the customer list was read 3 times and the item list twice per open (the switched-off items read them again). Applies with the ready copy off too.
 - The ready copy also holds the support tickets, support messages, announcements, notice acknowledgments and actions, so with it on an open reads only Users (sign-in), Settings and Messages from Google (was 18 sheet reads). Support, notice and action changes mark the copy old, also the hourly escalation and a ticket marked as seen.

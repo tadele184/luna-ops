@@ -1369,11 +1369,11 @@ var L = (function () {
       return { c: c, nm: m.nm, an: m.an, g: g, u: o.u || m.u || "KG", pcs: o.pcs, sk: lv ? 0 : o.sk, kg: o.kg, dmg: o.dmg, net: r2(o.kg - o.dmg), y: y, st: grade(y), liv: lv, ar: o.kg > 0 ? (o.kg - o.dmg) / o.kg : null, rr: o.kg > 0 ? o.dmg / o.kg : null };
     });
   }
-  // Days grouped per day, per week (Monday start) or per month, each with its own totals (for the charts).
+  // Days grouped per day, per company week (Friday to Thursday, 42.0) or per month, each with its own totals (for the charts).
   function mdBuckets(list, by) {
     var out = [], idx = {}, M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     list.forEach(function (x) {
-      var d = x.d, k = by === "d" ? d : by === "w" ? addDays(d, -((dObj(d).getUTCDay() + 6) % 7)) : d.slice(0, 7);
+      var d = x.d, k = by === "d" ? d : by === "w" ? wkFri(d) : d.slice(0, 7);
       if (idx[k] === undefined) { idx[k] = out.length; out.push({ k: k, l: by === "d" ? dDM(d) : by === "w" ? dDM(k) : M[+k.slice(5, 7) - 1] + " " + k.slice(2, 4), days: [] }); }
       out[idx[k]].days.push(x);
     });
@@ -2120,7 +2120,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "41.3";
+var VERSION = "42.0";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
@@ -4798,7 +4798,7 @@ function canBrief_(user) { return !!user && briefUsers_().indexOf(String(user.u)
 function brief_(q, user) {
   if (!canBrief_(user)) return { ok: false, error: "This briefing is private." };
   var t = today_(), w = q.w === "week", d = L.isISO(q.d) && q.d <= t ? q.d : t;
-  var d1 = w ? L.addDays(d, -6) : d, p2 = L.addDays(d1, -1), p1 = w ? L.addDays(d1, -7) : p2;
+  var d1 = w ? L.wkFri(d) : d, p1 = w ? L.addDays(d1, -7) : L.addDays(d1, -1), p2 = w ? L.addDays(p1, L.diff(d, d1)) : p1;   // 42.0: Friday to Thursday
   var map = loadData_(), lo = L.addDays(p1, -1), docs = {};
   Object.keys(map).forEach(function (key) { var x = key.split("|")[1]; if (x >= lo && x <= d) docs[key] = { rows: map[key].rows, by: map[key].by, at: map[key].at }; });
   var led = L.ledger(stockDays_(map).concat(L.range(p1, d)), getter_(map), d).byDay, ledg = {};
@@ -5221,8 +5221,8 @@ function sendMail_(to, subject, html) {
   MailApp.sendEmail(o);
   return { ok: true, via: "google" };
 }
-// One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (the Monday to
-// Sunday week that ends the day before d, against the week before) or month (the calendar month before d's month).
+// One MD briefing as an email. w: day (the given day against the average of the 7 days before), week (42.0: the company
+// week, Friday to Thursday, that holds the day before d, against the week before) or month (the calendar month before d's month).
 // 39.0 (Tadele): the weekly production entry, one total per company week (Friday to Thursday), doc "wk". Production
 // saves it; the admin, management and the Managing Director can read it.
 function canWk_(user) { return !!user && (user.admin || user.k.indexOf("prod") >= 0); }
@@ -5277,7 +5277,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var map = loadData_(), get = getter_(map);
   var c1, c2, b1, b2, f1, by, vs, nm;
   if (w === "day") { c1 = c2 = d; b1 = L.addDays(d, -7); b2 = L.addDays(d, -1); f1 = L.addDays(d, -13); by = "d"; vs = "the average day of the week before"; nm = "Daily"; }
-  else if (w === "week") { c2 = L.addDays(d, -1); c1 = L.addDays(c2, -((new Date(c2 + "T00:00:00Z").getUTCDay() + 6) % 7)); b1 = L.addDays(c1, -7); b2 = L.addDays(c1, -1); f1 = L.addDays(c1, -49); by = "w"; vs = "last week"; nm = "Weekly"; }
+  else if (w === "week") { c2 = L.addDays(d, -1); c1 = L.wkFri(c2); b1 = L.addDays(c1, -7); b2 = L.addDays(c1, -1); f1 = L.addDays(c1, -49); by = "w"; vs = "last week"; nm = "Weekly"; }
   else { c2 = L.addDays(d.slice(0, 8) + "01", -1); c1 = c2.slice(0, 8) + "01"; b2 = L.addDays(c1, -1); b1 = b2.slice(0, 8) + "01"; f1 = c1; for (var i = 0; i < 5; i++) f1 = L.addDays(f1, -1).slice(0, 8) + "01"; by = "m"; vs = "last month"; nm = "Monthly"; }
   var led = L.ledger(stockDays_(map).concat(L.range(f1, c2)), get, c2).byDay;
   var days = L.mdDays(f1, c2, get, led), inR = function (a, b) { return days.filter(function (x) { return x.d >= a && x.d <= b; }); };
@@ -5564,7 +5564,7 @@ function opsMail_(d, map, get, H) {
   return { subject: subj_("Daily management briefing · " + H.period), html: html, find: H.B.find };
 }
 function mails_(list) { return list.map(function (u) { return u.email; }); }
-// Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Mondays, monthly on the 1st).
+// Triggers: 18:00 every day (daily briefing of today) and 07:00 every day (weekly on Fridays, monthly on the 1st).
 // 34.0 (Tadele): no daily report goes out until Production (Dr. Robel) has entered the day: the production with the
 // heads slaughtered. Until then the daily emails wait ("dailyWait" in Settings), and the hourly job sends them as soon as
 // the day is entered, up to 23:00; a day that is never entered sends nothing.
@@ -5613,7 +5613,8 @@ function dailyWaitTick_() {
 function mdMorning() {
   stdMasters_();     // 27.1: same as mdEvening
   var c = mailCfg_(), t = today_(), to = mails_(mdRecipients_()), br = mails_(briefRecipients_());
-  if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 1) { if (to.length) mdSend_("week", t, to); if (br.length) mdSend_("week", t, br, true); }
+  if (c.w && new Date(t + "T00:00:00Z").getUTCDay() === 5) {   // 42.0: Fridays, for the week Friday to Thursday just ended
+  if (to.length) mdSend_("week", t, to); if (br.length) mdSend_("week", t, br, true); }
   if (c.m && t.slice(8) === "01" && to.length) mdSend_("month", t, to);   // monthly: Managing Director only
 }
 function mdTriggers_() {

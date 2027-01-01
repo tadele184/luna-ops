@@ -403,7 +403,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   });
   const bd = call({ a: "brief", w: "day", d }, "henok"), bw = call({ a: "brief", w: "week", d }, "tadele");
   ok("brief: daily note covers the day and the day before", bd.ok && bd.d1 === d && bd.d2 === d && bd.p1 === y && Array.isArray(bd.comp) && bd.dq && typeof bd.dq.score === "number", bd.error);
-  ok("brief: weekly report covers 7 days and the 7 before", bw.ok && bw.w && L.diff(bw.d2, bw.d1) === 6 && L.diff(bw.p2, bw.p1) === 6 && bw.p2 === L.addDays(bw.d1, -1));
+  ok("42.0: company weeks run Friday to Thursday", L.wkFri("2027-01-01") === "2027-01-01" && L.wkFri("2026-12-31") === "2026-12-25" && L.wkFri("2026-12-27") === "2026-12-25");
+  ok("42.0: briefing week buckets start on Fridays", (function () { var b = L.mdBuckets(L.mdDays("2026-12-24", "2027-01-01", function () { return null; }, {}).filter(function (x) { return ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"].indexOf(x.d) >= 0; }), "w"); return b.length === 3 && b[0].k === "2026-12-18" && b[1].k === "2026-12-25" && b[1].days.length === 2 && b[2].k === "2027-01-01"; })());
+  ok("brief 42.0: weekly report starts on the Friday of its week and compares the same days of the week before", bw.ok && bw.w && new Date(bw.d1 + "T00:00:00Z").getUTCDay() === 5 && bw.d1 <= bw.d2 && L.diff(bw.d2, bw.d1) <= 6 && bw.p1 === L.addDays(bw.d1, -7) && L.diff(bw.p2, bw.p1) === L.diff(bw.d2, bw.d1));
   ok("brief: has the day's offal per item", Object.keys(bd.docs).some(k => k === "offal|" + d));
   ok("brief: access can be changed by the admin only", !call({ a: "adminBriefUsers", users: "wada" }, "henok").ok);
   const ch = call({ a: "adminBriefUsers", users: "tadele, robel" });
@@ -458,7 +460,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   const am2 = call({ a: "admin" }).mail;
   ok("md 23.0: admin sees who gets the private briefing and who has no email", am2.br.length === 1 && am2.br[0][1] === "admin@example.com" && am2.brMiss.length === 1 && /Henok/.test(am2.brMiss[0]), am2);
   const day0 = st.now; st.now = "2026-12-14T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
-  ok("md 23.0: on Monday the weekly goes to both, the Managing Director titled and the private one not", st.mail.length === 2 && /WEEKLY BRIEFING/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody), st.mail.map(m => m.to));
+  ok("md 42.0: no weekly on a Monday any more", st.mail.length === 0, st.mail.map(m => m.to));
+  st.now = "2026-12-18T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
+  ok("md 42.0: on Friday the weekly goes to both, the Managing Director titled and the private one not", st.mail.length === 2 && /WEEKLY BRIEFING/.test(st.mail[1].htmlBody) && !/MANAGING DIRECTOR/.test(st.mail[1].htmlBody), st.mail.map(m => m.to));
   call({ a: "adminMail", d: true, w: false, m: true }); st.now = "2026-12-01T04:00:00Z"; st.mail = []; makeEnv(CODE, st).mdMorning();
   ok("md 23.0: the monthly goes to the Managing Director only", st.mail.length === 1 && st.mail[0].to === "md@example.com", st.mail.map(m => m.to));
   call({ a: "adminMail", d: true, w: true, m: false }); st.now = day0;
