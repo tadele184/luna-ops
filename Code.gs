@@ -1875,6 +1875,16 @@ var L = (function () {
   // 35.0 (Tadele): the economics of service slaughter against a daily minimum volume. cfg (kept in Settings, never in
   // the code): min = heads a day per species, byp = by-product revenue per head, fee = fee per head when the price list
   // has none, src = where the rates come from. days = the days in the period. Each species stays on its own.
+  // 42.1 (Tadele, Jan 1): where no service reservation is entered, the service plan is the daily target
+  // (1,000 goat & sheep and 45 cattle a day, in the service settings) times the days of the period
+  function svcTarget(s, cfg, days) {
+    var mn = (cfg || {}).min || {}; s.tgt = { SHG: false, CAT: false }; s.tgtAny = false;
+    ["SHG", "CAT"].forEach(function (g) {
+      if (s.pl.SRV[g] > 0 || !(+mn[g] > 0)) return;
+      s.pl.SRV[g] = +mn[g] * (days || 1); s.pas[g] = s.sh[g] / s.pl.SRV[g]; s.tgt[g] = true; s.tgtAny = true;
+    });
+    return s;
+  }
   function svcEcon(sh, days, PM, cfg, dates) {
     cfg = cfg || {}; var mn = cfg.min || {}, bp = cfg.byp || {}, fe = cfg.fee || {}, out = { sp: {}, ok: false, src: cfg.src || "" };
     ["SHG", "CAT"].forEach(function (g) {
@@ -2087,7 +2097,7 @@ var L = (function () {
   return {
     cwFirst: cwFirst, cwOf: cwOf, cwLabel: cwLabel, cwYearStart: cwYearStart, cwList: cwList, cwDM: cwDM, FIN_EL: FIN_EL, finGroup: finGroup, finEff: finEff, finWeek: finWeek, finReport: finReport,
     salesEff: salesEff, salesPrice: salesPrice, salesProds: salesProds, salesWeek: salesWeek, salesReport: salesReport, fsInsight: fsInsight, pctCh: pctCh,
-    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, isLiver: isLiver, planFromOrder: planFromOrder, CARC: CARC, nextPlan: nextPlan, nextPlanText: nextPlanText, WK_AN: WK_AN, wkFri: wkFri, cleanWk: cleanWk, wkCalc: wkCalc, svcEcon: svcEcon, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet, mdFulfil: mdFulfil,
+    BYP_RX: BYP_RX, isByp: isByp, bypWeeks: bypWeeks, svcFees: svcFees, isLiver: isLiver, planFromOrder: planFromOrder, CARC: CARC, nextPlan: nextPlan, nextPlanText: nextPlanText, WK_AN: WK_AN, wkFri: wkFri, cleanWk: cleanWk, wkCalc: wkCalc, svcEcon: svcEcon, svcTarget: svcTarget, svcEconText: svcEconText, tonHead: tonHead, mdOwn: mdOwn, mdTop: mdTop, mdNet: mdNet, mdFulfil: mdFulfil,
     SVC_SP: SVC_SP, SVC_KG: SVC_KG, svcSp: svcSp, svcKgOk: svcKgOk, svcBookEff: svcBookEff, svcHcwEff: svcHcwEff, svcRun: svcRun, svcStats: svcStats, svcReport: svcReport, svcInsight: svcInsight,
     MM_TYPES: MM_TYPES, MM_TYPE: MM_TYPE, mmSigned: mmSigned, mmPrice: mmPrice, mmValue: mmValue, mmBook: mmBook, MM_BASES: MM_BASES, MM_BASE: MM_BASE, mmDayRow: mmDayRow, mmDrivers: mmDrivers, mmTotals: mmTotals, mmDaysIn: mmDaysIn, mdStock: mdStock, mdProdTypes: mdProdTypes, srvScale: srvScale, srvModel: srvModel,
     OFFAL_ROWS: function () { return OFFAL_ROWS; }, PACK_ROWS: function () { return PACK_ROWS; }, OFFAL: function () { return OFFAL; }, OFFALS: function () { return OFFALS; }, PACK: function () { return PACK; }, PACKS: function () { return PACKS; },
@@ -2120,7 +2130,7 @@ var L = (function () {
 //   Log      who saved, corrected or erased what, and when
 //   Settings the cut-off date and the dates the admin reopened
 // ============================================================================================================
-var VERSION = "42.0";
+var VERSION = "42.1";
 var TZ = "Africa/Addis_Ababa";
 var HEAD = {
   NoticeAck: ["At", "User ID", "Name", "Notice"],
@@ -5282,6 +5292,7 @@ function mdMail_(w, d, own, ops, noFin) {
   var led = L.ledger(stockDays_(map).concat(L.range(f1, c2)), get, c2).byDay;
   var days = L.mdDays(f1, c2, get, led), inR = function (a, b) { return days.filter(function (x) { return x.d >= a && x.d <= b; }); };
   var cur = L.mdSum(inR(c1, c2)), base = L.mdSum(inR(b1, b2)), PM = L.priceMap(pricesSaved_()), nd = function (a, b) { return L.diff(b, a) + 1; };
+  L.svcTarget(cur, srvEconCfg_(), nd(c1, c2)); L.svcTarget(base, srvEconCfg_(), nd(b1, b2));   // 42.1: no service reservation, the daily target is the plan
   var fc = L.mdFin(cur, PM, nd(c1, c2)), fb = base.op ? L.mdFin(base, PM, nd(b1, b2)) : null;
   var B = L.mdBrief(cur, base.op ? base : null, { avg: w === "day", vs: vs, when: w === "day" ? "on this day" : w === "week" ? "this week" : "this month", fc: fc, fb: fb });
   var period = c1 === c2 ? L.dLong(c1) : L.dShort(c1) + " to " + L.dShort(c2);
@@ -5299,16 +5310,17 @@ function mdMail_(w, d, own, ops, noFin) {
   var md = !own && !ops;     // 27.0: the Managing Director's own briefing leaves out yield and ante mortem rejections
   var grp = function (x, t) { return '<tr><td colspan="5" style="font:700 13px Arial;color:' + navy + ';background:#f7f8fa;padding:6px 8px;border-bottom:1px solid ' + line + '">' + dot(x.g) + x.l + (t || "") + "</td></tr>"; };
   var paS = function (v) { return v === null || v === undefined ? "-" : '<span style="color:' + (v >= 0.95 ? "#276C32" : "#A4431F") + '">' + pt(v) + "</span>"; };
-  var vrS = function (a, p) { if (!cur.plDays) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
+  var vrS = function (a, p, t) { if (!cur.plDays && !t) return "-"; var v = (+a || 0) - (+p || 0); return '<span style="color:' + (v >= 0 ? "#276C32" : "#A4431F") + '">' + (v > 0 ? "+" : "") + n(v) + "</span>"; };
   // 34.0 (Tadele): the plan is the confirmed plan Production enters, the actual the heads Production slaughtered; ante mortem is not reported
-  var h1 = tbl(th([md ? "Service slaughter" : "Slaughter", "Plan (reservation)", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
+  var h1 = tbl(th([md ? "Service slaughter" : "Slaughter", "Plan", "Slaughtered", "Variance", "Attainment"]) + B.sp.map(function (x) {
     if (md && !x.srv && !x.plS) return td([dot(x.g) + x.l, "-", "<b>0</b>", "-", "-"]);
     if (!x.heads && !x.plan) return grp(x, ": none");
     // 36.0 (Tadele): the Managing Director sees service slaughter only
-    if (md) return td([dot(x.g) + x.l, cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"]);
+    var tS = cur.tgt[x.g];
+    if (md) return td([dot(x.g) + x.l, cur.plDays || tS ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS, tS), cur.plDays || tS ? paS(x.paS) : "-"]);
     return grp(x) + td(["&nbsp;&nbsp;&nbsp;&nbsp;Own", cur.plDays ? n(x.plO) : "-", "<b>" + n(x.own) + "</b>", vrS(x.own, x.plO), cur.plDays ? paS(x.paO) : "-"]) +
-      td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS), cur.plDays ? paS(x.paS) : "-"]);
-  }).join("")) + (cur.plDays || md ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Production saved no confirmed plan for these days, so there is nothing to compare with.</p>');
+      td(["&nbsp;&nbsp;&nbsp;&nbsp;Service", cur.plDays || tS ? n(x.plS) : "-", "<b>" + n(x.srv) + "</b>", vrS(x.srv, x.plS, tS), cur.plDays || tS ? paS(x.paS) : "-"]);
+  }).join("")) + (cur.tgtAny ? '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Service plan = the daily target, ' + n(srvEconCfg_().min.SHG) + " goat &amp; sheep and " + n(srvEconCfg_().min.CAT) + " cattle a day, where no service reservation was entered.</p>" : "") + (cur.plDays || md ? "" : '<p style="font:12px Arial;color:' + grey + ';margin:6px 0">Production saved no confirmed plan for these days, so there is nothing to compare with.</p>');
   // per species: animals, meat produced, dispatched, stock, each with its change
   var spT = '<table style="width:100%;border-spacing:8px 0;margin:8px -8px 0"><tr>' + B.sp.map(function (x) {
     var r = function (l, v, u, c, s) { return '<tr><td style="font:12px Arial;color:' + grey + ';padding:5px 0;border-top:1px solid ' + line + '">' + l + '</td><td style="font:700 15px Arial;color:' + navy + ';text-align:right;padding:5px 0;border-top:1px solid ' + line + '">' + n(v) + ' <span style="font:11px Arial;color:' + grey + '">' + u + '</span><div style="font:11px Arial;color:' + grey + '">' + (c !== null && c !== undefined ? chg(c) + " vs " + vsS : s || "") + "</div></td></tr>"; };

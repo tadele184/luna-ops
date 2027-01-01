@@ -564,7 +564,9 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
   ok("md 22.9: findings are few and short", b.find.length <= 5 && b.find.every(f => f.t.length <= 200 && f.t.split(/\.(\s|$)/).filter(x => x && x.trim()).length <= 1), b.find.map(f => f.t));
   ok("md 22.9: the serious issue still shows (damaged offal)", b.find.some(f => /Offal damaged or condemned: .*40%/.test(f.t)));
   ok("md 22.9: the planned mark is drawn in the slaughter chart", /s\.p && \+s\.p\[i\]/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.OWN\[k\]; \}\)/.test(html) && /p: bk\.map\(function \(b\) \{ return b\.s\.pl\.SRV\[k\]; \}\)/.test(html));
-  ok("md 22.9: the email table has own and service rows", /"&nbsp;&nbsp;&nbsp;&nbsp;Own", cur\.plDays \? n\(x\.plO\)/.test(gs) && /"&nbsp;&nbsp;&nbsp;&nbsp;Service", cur\.plDays \? n\(x\.plS\)/.test(gs));
+  ok("md 22.9: the email table has own and service rows", /"&nbsp;&nbsp;&nbsp;&nbsp;Own", cur\.plDays \? n\(x\.plO\)/.test(gs) && /"&nbsp;&nbsp;&nbsp;&nbsp;Service", cur\.plDays \|\| tS \? n\(x\.plS\)/.test(gs));
+  ok("42.1: no service reservation, the plan is the daily target times the days", (function () { var s = L.mdSum(L.mdDays("2026-12-25", "2026-12-31", function () { return null; }, {})); s.sh.SHG = 4465; s.sh.CAT = 101; L.svcTarget(s, { min: { SHG: 1000, CAT: 45 } }, 7); return s.pl.SRV.SHG === 7000 && s.pl.SRV.CAT === 315 && Math.round(s.pas.SHG * 100) === 64 && Math.round(s.pas.CAT * 100) === 32 && s.tgtAny; })());
+  ok("42.1: a service reservation that was entered stays the plan", (function () { var s = L.mdSum([]); s.pl.SRV.SHG = 900; s.sh.SHG = 800; L.svcTarget(s, { min: { SHG: 1000, CAT: 45 } }, 1); return s.pl.SRV.SHG === 900 && !s.tgt.SHG && s.pl.SRV.CAT === 45 && s.tgt.CAT; })());
 }
 
 {
@@ -824,7 +826,7 @@ ok("viewer cannot save", !call({ a: "save", k: "offal", d, rows: [] }, "wada").o
     if (process.env.DUMP) { require("fs").writeFileSync("/tmp/md.html", M); require("fs").writeFileSync("/tmp/mdw.html", W); }
     ok("27 MD briefing: renders for the day and the week", M.length > 1000 && W.length > 1000 && !/^ERR/.test(M) && !/undefined|NaN/.test(M + W), M.slice(0, 400));
     ok("27 MD briefing: no yield section and no rejected column", !/Yield and performance/.test(M) && !/>Rejected</.test(M));
-    ok("27 MD briefing: planned, actual, variance and attainment", /Plan \(reservation\)/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
+    ok("27 MD briefing: planned, actual, variance and attainment", /<th[^>]*>Plan<\/th>/.test(M) && /Variance/.test(M) && /Attainment/.test(M));
     ok("35 MD briefing: minimal: carcass production and service economics, no dispatch, stock or forecast tables", ["Carcass production", "Service performance", "Daily volume"].every(t => M.indexOf(t) >= 0) && !/Stock reconciliation|Service slaughter economics|>Dispatched<|Stock at the end/.test(M));
     const OW = makeEnv(CODE, sA).mdMail_("week", D, true, false).html;
     ok("35 own briefing: keeps dispatch, stock reconciliation and the forecast", ["Carcass production and dispatch", "Stock reconciliation", "Service slaughter economics", "Missing inputs"].every(t => OW.indexOf(t) >= 0));

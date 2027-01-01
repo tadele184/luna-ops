@@ -1,5 +1,8 @@
 # Changelog
 
+## 42.1
+- Service slaughter plan (Tadele, Jan 1): where no service reservation is entered, the plan is the daily target, 1,000 goat & sheep and 45 cattle a day, times the days of the period, so variance and attainment show. A service reservation that is entered still counts as the plan. A note under the table says so.
+
 ## 42.0
 - Every week in the app runs Friday to Thursday (Tadele, Jan 1): the weekly MD briefing and its email, the weekly management briefing, week charts, the MM "This week" period, packing week groups and the Excel Daily and Weekly sheets (company week number in place of the ISO week).
 - The weekly email now goes on Fridays for the week Friday to Thursday just ended (it went on Mondays for Monday to Sunday). The email hold still applies.
